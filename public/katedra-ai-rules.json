@@ -1,0 +1,454 @@
+{
+  "schemaVersion": 1,
+  "displayOnly": true,
+  "entries": [
+    {
+      "id": "fpzg-seminar",
+      "unitId": "fpzg",
+      "workTypes": [
+        "s"
+      ],
+      "source": {
+        "title": "Smjernice za uporabu generativne umjetne inteligencije u nastavi i izradi studentskih radova",
+        "publisher": "Fakultet političkih znanosti, Zagreb",
+        "url": "https://www.fpzg.unizg.hr/_download/repository/Smjernice%20za%20uporabu%20generativne%20umjetne%20inteligencije%20u%20nastavi%20i%20izradi%20studentskih%20radova_21.5.2026%5B1%5D.pdf",
+        "adoptedOn": "2026-05-21"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "FPZG generiranje dijelova rada navodi kao neprimjerenu uporabu AI-ja. To uključuje i poglavlja koja bi napisala Katedra.",
+      "actions": {
+        "research_discovery": {
+          "answer": "allowed",
+          "where": "čl. 8. st. 1.",
+          "text": "Smiješ tražiti literaturu, uz obveznu provjeru relevantnosti i autentičnosti izvora."
+        },
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "čl. 8. st. 4.",
+          "text": "Neprimjereno je generirati ideje bez tvojeg aktivnog sudjelovanja u razvoju argumentacije."
+        },
+        "language_editing": {
+          "answer": "allowed",
+          "where": "čl. 8. st. 1.",
+          "text": "Smiješ lektorirati i jezično provjeriti vlastiti tekst."
+        },
+        "translation": {
+          "answer": "allowed",
+          "where": "čl. 8. st. 1.",
+          "text": "Smiješ prevoditi, uz obveznu provjeru značenja i terminologije."
+        },
+        "generate_submission_text": {
+          "answer": "not-allowed",
+          "where": "čl. 8. st. 4.",
+          "text": "Generiranje dijelova ili cijelih seminarskih, završnih i diplomskih radova navedeno je kao neprimjerena uporaba."
+        },
+        "generate_large_sections": {
+          "answer": "not-allowed",
+          "where": "čl. 8. st. 4.",
+          "text": "Generiranje dijelova ili cijelih seminarskih, završnih i diplomskih radova navedeno je kao neprimjerena uporaba."
+        }
+      },
+      "statement": {
+        "where": "čl. 9. st. 1.",
+        "text": "Svaki rad mora sadržavati izjavu o korištenju ili nekorištenju AI-ja: alat, svrha, faza rada i ispis razgovora."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "čl. 12. st. 2.",
+        "text": "Nastavnik u izvedbenom planu kolegija određuje pravila: može AI zabraniti, djelomično dopustiti ili poticati."
+      }
+    },
+    {
+      "id": "fpzg-zavrsni-diplomski",
+      "unitId": "fpzg",
+      "workTypes": [
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Smjernice za uporabu generativne umjetne inteligencije u nastavi i izradi studentskih radova",
+        "publisher": "Fakultet političkih znanosti, Zagreb",
+        "url": "https://www.fpzg.unizg.hr/_download/repository/Smjernice%20za%20uporabu%20generativne%20umjetne%20inteligencije%20u%20nastavi%20i%20izradi%20studentskih%20radova_21.5.2026%5B1%5D.pdf",
+        "adoptedOn": "2026-05-21"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "FPZG generiranje dijelova rada navodi kao neprimjerenu uporabu AI-ja. To uključuje i poglavlja koja bi napisala Katedra.",
+      "actions": {
+        "research_discovery": {
+          "answer": "allowed",
+          "where": "čl. 8. st. 1.",
+          "text": "Smiješ tražiti literaturu, uz obveznu provjeru relevantnosti i autentičnosti izvora."
+        },
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "čl. 8. st. 4.",
+          "text": "Neprimjereno je generirati ideje bez tvojeg aktivnog sudjelovanja u razvoju argumentacije."
+        },
+        "language_editing": {
+          "answer": "allowed",
+          "where": "čl. 8. st. 1.",
+          "text": "Smiješ lektorirati i jezično provjeriti vlastiti tekst."
+        },
+        "translation": {
+          "answer": "allowed",
+          "where": "čl. 8. st. 1.",
+          "text": "Smiješ prevoditi, uz obveznu provjeru značenja i terminologije."
+        },
+        "generate_submission_text": {
+          "answer": "not-allowed",
+          "where": "čl. 8. st. 4.",
+          "text": "Generiranje dijelova ili cijelih seminarskih, završnih i diplomskih radova navedeno je kao neprimjerena uporaba."
+        },
+        "generate_large_sections": {
+          "answer": "not-allowed",
+          "where": "čl. 8. st. 4.",
+          "text": "Generiranje dijelova ili cijelih seminarskih, završnih i diplomskih radova navedeno je kao neprimjerena uporaba."
+        }
+      },
+      "statement": {
+        "where": "čl. 9. st. 1.",
+        "text": "Svaki rad mora sadržavati izjavu o korištenju ili nekorištenju AI-ja: alat, svrha, faza rada i ispis razgovora."
+      },
+      "permission": {
+        "from": "mentor",
+        "where": "čl. 10. st. 1.",
+        "text": "Prije korištenja AI-ja u završnom ili diplomskom radu moraš se savjetovati s mentorom."
+      }
+    },
+    {
+      "id": "foi-seminar",
+      "unitId": "foi",
+      "workTypes": [
+        "s"
+      ],
+      "source": {
+        "title": "Smjernice za korištenje umjetne inteligencije u nastavi i studentskim radovima",
+        "publisher": "Fakultet organizacije i informatike, Varaždin",
+        "url": "https://dokumenti.foi.hr/document/download/362",
+        "adoptedOn": "2026-02-19"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Na FOI-ju razinu od 0 do 4 za seminar i projekt određuje nositelj kolegija. Bez te odluke Katedra ne zna što smiješ.",
+      "actions": {},
+      "statement": {
+        "where": "tablica 1. i poglavlje o referenciranju",
+        "text": "Na razinama 1 do 4 korištenje AI-ja mora biti navedeno u radu. Od razine 2 čuvaj i povijest razgovora."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "str. 5.",
+        "text": "Razinu određuje nositelj kolegija."
+      }
+    },
+    {
+      "id": "foi-zavrsni-diplomski",
+      "unitId": "foi",
+      "workTypes": [
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Smjernice za korištenje umjetne inteligencije u nastavi i studentskim radovima",
+        "publisher": "Fakultet organizacije i informatike, Varaždin",
+        "url": "https://dokumenti.foi.hr/document/download/362",
+        "adoptedOn": "2026-02-19"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Zadana je razina 0: bez AI-ja u bilo kojem koraku. Viša razina vrijedi samo ako ju je mentor dopustio pri prijavi teme.",
+      "actions": {
+        "research_discovery": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Tek uz razinu 2 ili višu."
+        },
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Tek uz razinu 2 ili višu."
+        },
+        "structure_assist": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Tek uz razinu 2 ili višu."
+        },
+        "language_editing": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Tek uz razinu 1 ili višu."
+        },
+        "translation": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Tek uz razinu 1 ili višu."
+        },
+        "paraphrase_for_submission": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Nije dopušteno na razinama 0 do 2. Razine 3 i 4 traže pisano obrazloženje i odobrenje katedre."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Nije dopušteno na razinama 0 do 2. Razine 3 i 4 traže pisano obrazloženje i odobrenje katedre."
+        },
+        "generate_large_sections": {
+          "answer": "conditional",
+          "where": "str. 10. i tablica 1.",
+          "text": "Veće dijelove teksta dopušta tek razina 4, uz pisano obrazloženje i odobrenje katedre."
+        }
+      },
+      "statement": {
+        "where": "tablica 1. i poglavlje o referenciranju",
+        "text": "Na razinama 1 do 4 korištenje AI-ja mora biti navedeno u radu. Od razine 2 čuvaj i povijest razgovora."
+      },
+      "permission": {
+        "from": "mentor",
+        "where": "str. 10.",
+        "text": "Mentor dopušta višu razinu pri prijavi teme. Razine 3 i 4 traže i pisano obrazloženje te odobrenje katedre."
+      }
+    },
+    {
+      "id": "erf-seminar",
+      "unitId": "erf",
+      "workTypes": [
+        "s"
+      ],
+      "source": {
+        "title": "Smjernice za odgovorno korištenje alata umjetne inteligencije",
+        "publisher": "Edukacijsko-rehabilitacijski fakultet, Zagreb",
+        "url": "https://www.erf.unizg.hr/_download/repository/erfunizg_smjernice_za_koristenje_UI_2026_web.pdf",
+        "adoptedOn": "2026-11-23"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Ako nastavnik nije odredio razinu, vrijedi razina 1: samo jezična i tehnička podrška, bez novih odlomaka.",
+      "actions": {
+        "research_discovery": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Tek uz razinu 2 ili višu, koju dopušta nastavnik."
+        },
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Tek uz razinu 2 ili višu, koju dopušta nastavnik."
+        },
+        "structure_assist": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Tek uz razinu 2 ili višu, koju dopušta nastavnik."
+        },
+        "language_editing": {
+          "answer": "allowed",
+          "where": "točka 4.",
+          "text": "Smiješ ispravljati gramatiku, pravopis i oblikovanje, bez utjecaja na sadržaj."
+        },
+        "paraphrase_for_submission": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Sadržajno preoblikovanje traži razinu 3 ili višu, koju dopušta nastavnik."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Novi odlomci traže razinu 3 ili višu, koju dopušta nastavnik."
+        },
+        "generate_large_sections": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Nacrti dijelova traže razinu 3, a široka upotreba razinu 4. Dopušta ih nastavnik."
+        }
+      },
+      "statement": {
+        "where": "točka 6.",
+        "text": "Izjava o korištenju alata UI prilaže se uvijek, i kad AI nije korišten."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "točka 6.",
+        "text": "Razinu određuje nastavnik u izvedbenom planu kolegija."
+      }
+    },
+    {
+      "id": "erf-ocjenski",
+      "unitId": "erf",
+      "workTypes": [
+        "z",
+        "d",
+        "p",
+        "r"
+      ],
+      "source": {
+        "title": "Smjernice za odgovorno korištenje alata umjetne inteligencije",
+        "publisher": "Edukacijsko-rehabilitacijski fakultet, Zagreb",
+        "url": "https://www.erf.unizg.hr/_download/repository/erfunizg_smjernice_za_koristenje_UI_2026_web.pdf",
+        "adoptedOn": "2026-11-23"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Zadana je razina 1: samo jezična i tehnička podrška, bez novih odlomaka. Višu razinu dopušta mentor.",
+      "actions": {
+        "research_discovery": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Tek uz razinu 2 ili višu, koju dopušta mentor."
+        },
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Tek uz razinu 2 ili višu, koju dopušta mentor."
+        },
+        "structure_assist": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Tek uz razinu 2 ili višu, koju dopušta mentor."
+        },
+        "language_editing": {
+          "answer": "allowed",
+          "where": "točka 4.",
+          "text": "Smiješ ispravljati gramatiku, pravopis i oblikovanje, bez utjecaja na sadržaj."
+        },
+        "paraphrase_for_submission": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Sadržajno preoblikovanje traži razinu 3 ili višu, koju dopušta mentor."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Novi odlomci traže razinu 3 ili višu, koju dopušta mentor."
+        },
+        "generate_large_sections": {
+          "answer": "conditional",
+          "where": "točka 4.",
+          "text": "Nacrti dijelova traže razinu 3, a široka upotreba razinu 4. Dopušta ih mentor."
+        }
+      },
+      "statement": {
+        "where": "točka 7.",
+        "text": "Izjava o korištenju alata UI prilaže se uvijek, i kad AI nije korišten."
+      },
+      "permission": {
+        "from": "mentor",
+        "where": "točka 7.",
+        "text": "Odobrenje se bilježi u prijavi teme ili u pisanoj suglasnosti i sadržava razinu, svrhu i okvirni opseg."
+      }
+    },
+    {
+      "id": "fesb-seminar",
+      "unitId": "fesb",
+      "workTypes": [
+        "s"
+      ],
+      "source": {
+        "title": "Smjernice studentima za korištenje umjetne inteligencije na studiju",
+        "publisher": "Fakultet elektrotehnike, strojarstva i brodogradnje, Split",
+        "url": "https://data.fesb.unist.hr/public/documents/general_curriculum/12_Upute-studentima-FESB-koristenje-AI.pdf",
+        "adoptedOn": "2026"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Tezu, strukturu i argumentaciju oblikuješ ti. AI može predlagati varijante, a cijeli rad ne smije biti generiran.",
+      "actions": {
+        "research_discovery": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ tražiti literaturu, uz obveznu provjeru postoje li izvori i govore li ono što alat tvrdi."
+        },
+        "brainstorming": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ razrađivati ideje i pristupe problemu."
+        },
+        "structure_assist": {
+          "answer": "conditional",
+          "where": "točka 8.2.",
+          "text": "AI smije predložiti varijante, a izbor i obrazloženje strukture su tvoji."
+        },
+        "language_editing": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ lektorirati vlastiti tekst."
+        },
+        "translation": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ prevoditi vlastiti tekst."
+        },
+        "generate_large_sections": {
+          "answer": "not-allowed",
+          "where": "točka 4.",
+          "text": "Nije dopušteno generirati cijeli rad i predati ga kao vlastiti uradak."
+        }
+      },
+      "statement": {
+        "where": "točka 6. i 8.2.",
+        "text": "U radu navedi kako si i u kojoj mjeri koristio/la AI: alat, svrhu i način obrade rezultata."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "zaključna napomena",
+        "text": "Stroža pravila pojedinog kolegija imaju prednost."
+      }
+    },
+    {
+      "id": "fesb-zavrsni-diplomski",
+      "unitId": "fesb",
+      "workTypes": [
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Smjernice studentima za korištenje umjetne inteligencije na studiju",
+        "publisher": "Fakultet elektrotehnike, strojarstva i brodogradnje, Split",
+        "url": "https://data.fesb.unist.hr/public/documents/general_curriculum/12_Upute-studentima-FESB-koristenje-AI.pdf",
+        "adoptedOn": "2026"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Uporabu AI-ja dogovori s mentorom prije početka rada. Izvorni doprinos rada ne smije biti generiran.",
+      "actions": {
+        "research_discovery": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ tražiti literaturu, uz obveznu provjeru postoje li izvori i govore li ono što alat tvrdi."
+        },
+        "brainstorming": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ razrađivati ideje i pristupe problemu."
+        },
+        "structure_assist": {
+          "answer": "conditional",
+          "where": "točka 8.2.",
+          "text": "AI smije predložiti varijante, a izbor i obrazloženje strukture su tvoji."
+        },
+        "language_editing": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ lektorirati vlastiti tekst."
+        },
+        "translation": {
+          "answer": "allowed",
+          "where": "točka 5.",
+          "text": "Smiješ prevoditi vlastiti tekst."
+        },
+        "generate_large_sections": {
+          "answer": "not-allowed",
+          "where": "točka 4.",
+          "text": "Nije dopušteno generirati cijeli rad i predati ga kao vlastiti uradak."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "točka 8.5.",
+          "text": "Izvorni doprinos rada ne smije biti generiran. Uporabu dogovori s mentorom prije početka rada."
+        }
+      },
+      "statement": {
+        "where": "točka 8.5.",
+        "text": "Izjava je obvezna i kad je AI korišten samo za lekturu. Nastavniku daješ na uvid cijelu komunikaciju s alatom."
+      },
+      "permission": {
+        "from": "mentor",
+        "where": "točka 8.5.",
+        "text": "O korištenju AI-ja dogovori se s mentorom prije početka rada."
+      }
+    }
+  ]
+}
