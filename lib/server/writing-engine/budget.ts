@@ -38,6 +38,10 @@ export interface ContextLimits {
   outlineChars: number
   /** Popis izvora: retci izvora s građom i izvaci sažetaka (source-context.ts). */
   sourcesChars: number
+  /** Cijeli sažeci izvora koje plan dodjeljuje dijelu, iznad izvadaka (source-context.ts). */
+  plannedAbstractsChars: number
+  /** Cijeli sažeci ostalih izvora: pune samo mjesto koje bi ostalo prazno. */
+  otherAbstractsChars: number
   /** Kratki retci izvora bez građe ("samo metapodaci"), buildSourceParts().metadataOnly. */
   metadataOnlyChars: number
   /** Skraćeni prikaz poglavlja za sažetak i završni pregled. */
@@ -61,6 +65,8 @@ export const FULL_LIMITS: Readonly<ContextLimits> = {
   planChars: TASK_INPUT_CAP,
   outlineChars: TASK_INPUT_CAP,
   sourcesChars: TASK_INPUT_CAP,
+  plannedAbstractsChars: TASK_INPUT_CAP,
+  otherAbstractsChars: TASK_INPUT_CAP,
   metadataOnlyChars: TASK_INPUT_CAP,
   bodyChars: TASK_INPUT_CAP,
   previousPlanChars: TASK_INPUT_CAP,

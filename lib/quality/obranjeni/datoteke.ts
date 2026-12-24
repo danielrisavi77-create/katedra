@@ -2,6 +2,7 @@
 // sastavljene pravim kodom writing-enginea, gornja granica izlaza) i staje; odgovor se dostavlja kao datoteka pa se nastavlja.
 // Sve nakon poziva modela (parsiranje plana, provjere, linter, bodovanje, sličnost, parsiranje suca) je pravi kod.
 // Idempotentno po koraku: isti zahtjev ne mijenja datoteku; promijenjen zahtjev (uputa ili granica izlaza) odlaže zastarjeli odgovor u <korak>.txt.zastarjelo.
+import { abstractExcerpt } from '../../academic/abstract-excerpt'
 import type { ManuscriptMetaV1 } from '../../manuscript/types'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -171,7 +172,7 @@ export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource 
   return {
     id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
     verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
-    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: c.abstract.slice(0, 3_000) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.volume ? { volume: c.volume } : {}), ...(c.issue ? { issue: c.issue } : {}), ...(c.pages ? { pages: c.pages } : {}), ...(c.place ? { place: c.place } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
+    ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: abstractExcerpt(c.abstract, 3_000, 1) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.volume ? { volume: c.volume } : {}), ...(c.issue ? { issue: c.issue } : {}), ...(c.pages ? { pages: c.pages } : {}), ...(c.place ? { place: c.place } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
   }
 }
 /** Upit za sudačke korake: oba rukopisa pod neutralnim oznakama A i B. */

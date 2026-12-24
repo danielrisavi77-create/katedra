@@ -212,6 +212,17 @@ export function normalizeLanguage(raw: unknown): string | null {
   return v.length === 3 || v.length === 2 ? v.slice(0, 2) : v
 }
 
+/** Domaći repozitoriji, Hrčak i ostali izvori na .hr. */
+const onCroatianHost = (url: string | null | undefined): boolean => { try { return /\.hr$/i.test(new URL(url ?? '').hostname) } catch { return false } }
+
+/**
+ * Prepoznavanje jezika iz teksta miješa hrvatski sa srpskim i bosanskim, pa je diplomski rad iz domaćeg repozitorija vođen kao "sr"
+ * ispadao na filtru jezika. Na hrvatskoj domeni takva oznaka znači hrvatski; izvor s druge domene zadržava svoju.
+ */
+export function languageOf(language: string | null | undefined, urls: ReadonlyArray<string | null | undefined>): string | null {
+  return (language === 'sr' || language === 'bs') && urls.some(onCroatianHost) ? 'hr' : language ?? null
+}
+
 export function makeId(doi: string | null, provider: ProviderId, nativeId: string): string {
   return doi ? `doi:${doi}` : `${provider}:${nativeId}`
 }
@@ -236,7 +247,7 @@ export function baseCandidate(provider: ProviderId, nativeId: string, now: Date,
     ...(fields.issue ? { issue: fields.issue } : {}),
     ...(fields.pages ? { pages: fields.pages } : {}),
     ...(fields.place ? { place: fields.place } : {}),
-    language: fields.language ?? null,
+    language: languageOf(fields.language, [fields.url, fields.oaPdfUrl]),
     citedBy: fields.citedBy ?? null,
     provider: [provider],
     peerReviewed: fields.peerReviewed ?? false,

@@ -341,6 +341,14 @@ function tooShort(text: string): boolean {
   return !(/^(?:\d{1,4}\.?\s+)?["'“„«‘(]*\p{Lu}/u.test(text) && /[.!]["'”’)]*$/.test(text) && words.length >= 4 && words.filter((word) => /^\p{Ll}/u.test(word)).length >= 2 && !new RegExp(CITATION_MARK.source, 'i').test(text))
 }
 
+/** Oznaka sudske odluke: poslovni broj, broj zahtjeva ili predmeta, ili sud s datumom odluke (hr, en, de). */
+export const DECISION = /(?<!\p{L})(?:Rev[rt]?|Gž|Kž|Kzz|Us|Usž|Usoz|Pž|Pr|P|Pn|U-I{1,3})[- ]?\s?\d+(?:&)?\/\d{2,4}|(?<!\p{L})C-\d+\/\d{2}|\b(?:no\.|br\.|zahtjev\p{L}* br\.)\s?\d{3,5}\/\d{2}|\b(?:Az\.|\d+ (?:Sa|AZR|Ca)) ?\d+\/\d{2}/u
+/**
+ * Bilješka koja prenosi odluke suda: navodi im riječi ili nabraja barem dvije. Pravni članak praksu često nosi samo u bilješkama, a
+ * godine i poslovni brojevi u njoj izgledaju kao popis literature.
+ */
+const carriesDecisions = (text: string): boolean => DECISION.test(text) && (/[“„"«][^“”„"«»]{40,}/.test(text) || (text.match(new RegExp(DECISION.source, 'gu'))?.length ?? 0) >= 2)
+
 const cache = new WeakMap<EvidenceSourceRecord, EvidencePassage[]>()
 
 /** Dijelovi dokumenta koji ne govore o temi, nego o izvorima i nastanku rada. */
@@ -376,6 +384,7 @@ export function materialPassages(record: EvidenceSourceRecord): EvidencePassage[
     if (carriesCode(text)) return false
     if (carriesFormula(text) || (carriesTable(text) && !RISK_OF_BIAS.test(text))) return true
     if (tooShort(text)) return false
+    if (carriesDecisions(text)) return true
     if (judgment) return !looksLikeHeading(text) || /^\d{1,4}\.? \p{Lu}.*[.;:]$/u.test(text)
     return !ACT_ENTRY.test(text) && !looksLikeFrontMatter(text, position.get(charStart) ?? 0) && !looksLikeListing(text) && !looksLikeReferences(text) && !looksLikeIndex(text) && !looksLikeApparatus(text) && !looksLikeFragment(text) && !looksLikeHeading(text)
   }

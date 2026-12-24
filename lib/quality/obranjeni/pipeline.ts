@@ -26,7 +26,7 @@ import { sectionRole } from '../../academic/section-roles'
 import {
   acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
 } from '../../agents/length-budget'
-import { citationEvidence } from '../../evidence/citation-evidence'
+import { citationEvidence, citationParts } from '../../evidence/citation-evidence'
 import { planEvidence, sectionEvidence } from '../../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../../evidence/types'
 import { sourceSnapshots } from '../../manuscript/ai-task-client'
@@ -34,7 +34,7 @@ import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../manuscript/ai-
 import {
   applyPlanToManuscript, assembleBody, chapterSectionsToWrite, disciplineFor, fallbackPlan, pagesToWords, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
 } from '../../manuscript/autopilot'
-import { citationCheckParts, mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
+import { mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import { priorFootnotes } from '../../manuscript/footnotes'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type CitationFinding } from '../../manuscript/citation-check'
 import { ownNumbers } from '../../empirical/data/check'
@@ -427,7 +427,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     // Provjera citata nad konačnim tekstom, samo kad nema preostalog blokirajućeg nalaza (kao na serveru).
     if (!text) { report.citationCheck = 'preskočena: poglavlje nema teksta'; continue }
     if (worstCategory(report.checks.hard)) { report.citationCheck = `preskočena: blokirajući nalaz (${worstCategory(report.checks.hard)})`; continue }
-    const chunks = citationCheckParts(text)
+    const chunks = citationParts(text, passages, msources, evidence.records)
     const outputs: string[] = []
     let waiting = false
     for (let index = 0; index < chunks.length; index += 1) {

@@ -145,8 +145,7 @@ export function mergeCitationCheckOutputs(outputs: readonly string[]): CitationM
  * Kratko poglavlje je jedan poziv i vraća izvorni odgovor nepromijenjen. Greška poziva (naplata,
  * prekid) prekida provjeru odmah, bez poziva za ostale dijelove.
  */
-export async function checkCitationsInParts(chapterText: string, check: (partText: string, index: number, total: number) => Promise<string>): Promise<{ ok: true; raw: string } | { ok: false; reason: string; part: number }> {
-  const parts = citationCheckParts(chapterText)
+export async function checkCitationsInParts(chapterText: string, check: (partText: string, index: number, total: number) => Promise<string>, parts: readonly string[] = citationCheckParts(chapterText)): Promise<{ ok: true; raw: string } | { ok: false; reason: string; part: number }> {
   const outputs: string[] = []
   for (let index = 0; index < parts.length; index += 1) outputs.push(await check(parts[index], index, parts.length))
   if (outputs.length === 1) return { ok: true, raw: outputs[0] }

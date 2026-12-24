@@ -242,7 +242,7 @@ const knownClosed = (candidate: SourceCandidate): boolean => candidate.provider.
 
 /**
  * Izvori za dohvat punog teksta: s popisa, s DOI-jem, OpenAlex ID-om, potpisanom poveznicom iz pretrage (readLink) ili PDF-om web pogotka (webPdfUrl), prvo oni za koje je kopija
- * poznata. Izvor za koji registar zna da je zatvoren ne ulazi; izvor nepoznate dostupnosti (npr. samo Crossref) ulazi.
+ * poznata, a službeni dokumenti i smjernice ispred svih. Izvor za koji registar zna da je zatvoren ne ulazi; izvor nepoznate dostupnosti (npr. samo Crossref) ulazi.
  */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
   const limit = Math.max(0, max)
@@ -251,7 +251,10 @@ export function fullTextTargets(candidates: readonly SourceCandidate[], sourceId
   // mjesta (pola granice, najmanje 3), da nerelevantan izvor s otvorenom kopijom ne istisne ključni (test engina 2026-12-20: puni tekst dobili
   // su nerelevantni izvori, a ključni francuski nisu).
   const reach = Math.max(3, limit / 2) + 0.5
-  const key = (candidate: SourceCandidate, index: number) => index - (hasOpenCopy(candidate) || candidate.webPdfUrl || (candidate.readLink && !candidate.doi) ? reach : 0)
+  const key = (candidate: SourceCandidate, index: number) => index
+    - (hasOpenCopy(candidate) || candidate.webPdfUrl || (candidate.readLink && !candidate.doi) ? reach : 0)
+    // Službeni dokument i smjernica s poznatom adresom nose norme na koje se rad poziva, a malo ih je: ne čekaju iza članaka.
+    - (candidate.type === 'report' && (candidate.webPdfUrl || candidate.readLink) ? reachable.length : 0)
   return reachable.map((candidate, index) => ({ candidate, k: key(candidate, index), index }))
     .sort((a, b) => a.k - b.k || a.index - b.index)
     .slice(0, limit)

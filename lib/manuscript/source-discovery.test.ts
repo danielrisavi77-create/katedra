@@ -101,7 +101,9 @@ describe('full text fetch', () => {
     const list = [candidate('doi:10.1000/a', UNKNOWN), candidate('web:x', { doi: null }), web]
     const all = new Set([...list, ...far].map((c) => c.id))
     expect(fullTextTargets(list, all).map((c) => c.id)).toEqual(['web:azop.hr:1', 'doi:10.1000/a'])
-    expect(fullTextTargets([...far, web], all, 6).map((c) => c.id)).not.toContain(web.id)
+    // Službeni dokument s poznatom adresom ne čeka iza članaka nepoznate dostupnosti; obična web stranica iste važnosti čeka.
+    expect(fullTextTargets([...far, web], all, 6)[0].id).toBe(web.id)
+    expect(fullTextTargets([...far, { ...web, type: 'other' }], all, 6).map((c) => c.id)).not.toContain(web.id)
     const bodies: unknown[] = []
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)))
