@@ -190,7 +190,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
   const originLog = useOriginLog(manuscript, mentorTasks, !booting && !showOnboarding)
   const [legacyChecks, setLegacyChecks] = useState<Record<string, boolean>>({})
   const [passStatus, setPassStatus] = useState<PassStatus>('idle')
-  const [passOpen, setPassOpen] = useState(false)
+  const [passOpen, setPassOpen] = useState<boolean | 'budget'>(false)
   const [studioRequest, setStudioRequest] = useState(0)
   const [checkoutNotice, setCheckoutNotice] = useState('')
   const [lektaSummary, setLektaSummary] = useState<LektaWorkspaceSummary>({ score: null, checkedAt: '', fixedTotal: 0, issues: [] })
@@ -759,8 +759,9 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       ledgerAttempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id'))
       if (!response.ok || !response.body) {
         const failure = await chatResponseFailure(response)
-        // I iskoristen proracun nudi kupnju: potrosen Pass smije se dokupiti, a proracuni se zbrajaju.
-        if (response.status === 402) setPassOpen(true)
+        // I iskoristen proracun nudi kupnju: potrosen Pass smije se dokupiti, a proracuni se zbrajaju. Sigurnosni limit
+        // projekta rjesava podrska, ne kupnja.
+        if (response.status === 402 && failure.reason !== 'cap-reached') setPassOpen(failure.reason === 'budget' ? 'budget' : true)
         throw new Error(failure.message)
       }
       const reader = response.body.getReader()
@@ -828,7 +829,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       return suggestion
     } catch (error) {
       attempt.fail()
-      if (error instanceof ChatStreamError && error.status === 402) setPassOpen(true)
+      if (error instanceof ChatStreamError && error.status === 402 && error.reason !== 'cap-reached') setPassOpen(error.reason === 'budget' ? 'budget' : true)
       throw error
     } finally {
       refreshLedger(attempt)
@@ -1151,7 +1152,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
         }
       }}
     />
-    <PassDialog open={passOpen} topUp={passStatus === 'active'} cloudSync={cloudSync.enabled} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
+    <PassDialog open={Boolean(passOpen)} topUp={passOpen === 'budget' || (Boolean(passOpen) && liveWriting.session.error?.kind === 'budget')} cloudSync={cloudSync.enabled} sellablePasses={sellablePasses} projectId={manuscript.projectId} workType={manuscript.workType} projectTitle={manuscript.title} institution={manuscript.meta.institution} program={manuscript.meta.program} mentor={manuscript.meta.mentor} deadline={manuscript.meta.deadline} onClose={() => setPassOpen(false)} />
   </>
   /** Tekst koji se smije zamijeniti: potvrđeno zapisan u povijest ili, kad to nije moguće, preuzet kao datoteka uz potvrdu. */
   const secureCurrent = async (label: string): Promise<ManuscriptV1 | null> => {
@@ -1422,8 +1423,8 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       {checkoutNotice && <div className="pis-checkout-notice" role="status"><span>{checkoutNotice}</span><button type="button" onClick={() => setCheckoutNotice('')} aria-label="Zatvori obavijest">×</button></div>}
       <MentorPermissionDialog open={Boolean(mentorBlock)} projectId={manuscript.projectId} block={mentorBlock} onClose={() => setMentorBlock(null)} onUnlocked={() => { setMentorBlock(null); liveWriting.resumeAfterPolicyUnlock() }} />
       <PassDialog
-        open={passOpen}
-        topUp={passStatus === 'active'}
+        open={Boolean(passOpen)}
+        topUp={passOpen === 'budget' || (Boolean(passOpen) && liveWriting.session.error?.kind === 'budget')}
         cloudSync={cloudSync.enabled}
         sellablePasses={sellablePasses}
         projectId={manuscript.projectId}

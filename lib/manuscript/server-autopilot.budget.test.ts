@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mapServerAutopilot, parseServerRun } from './server-autopilot'
 
 // Autopilot na serveru (Lekta 0219, ugovor v3): korak blokiran iscrpljenim proracunom Passa studio
-// prikazuje kao limit ("Limit je dosegnut"), ne kao genericku gresku ni kao poziv na kupnju Passa.
+// prikazuje kao iskoristen proracun s ponudom dokupa, ne kao genericku gresku.
 const sections = [{ id: 's1', title: 'Uvod', kind: 'chapter' as const }]
 
 function blockedRun(code: string) {
@@ -16,10 +16,10 @@ function blockedRun(code: string) {
 }
 
 describe('server autopilot: proracun Passa', () => {
-  it('pass_budget_exhausted je limit s porukom posluzitelja', () => {
+  it('pass_budget_exhausted nosi razlog proracuna i poruku posluzitelja', () => {
     const view = mapServerAutopilot(blockedRun('pass_budget_exhausted'), sections)
     expect(view.phase).toBe('failed')
-    expect(view.error).toMatchObject({ kind: 'limit', message: 'Iskorišten je proračun ovog paketa za AI pisanje.' })
+    expect(view.error).toMatchObject({ kind: 'budget', message: 'Iskorišten je proračun ovog paketa za AI pisanje.' })
     expect(view.policyBlock).toBeNull()
   })
 

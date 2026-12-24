@@ -5,7 +5,6 @@ import { useReducer } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createLiveSession, liveReducer, type LiveAction, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
-import { BUDGET_EXHAUSTED_MESSAGE } from '../../../../lib/ai/reservation-denial'
 import { LiveWritingStudio } from './live-writing-studio'
 
 afterEach(cleanup)
@@ -53,12 +52,12 @@ describe('LiveWritingStudio', () => {
   })
 
   it('uz iskorišten proračun nudi Pass, a uz drugi limit ne', () => {
-    const failed = (message: string) => build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message, kind: 'limit' }])
+    const failed = (kind: 'budget' | 'limit') => build([{ type: 'start_task', taskId: 'c1' }, { type: 'fail_task', taskId: 'c1', message: 'Poruka. Referenca: abc-1', kind }])
     const onNeedPass = vi.fn()
-    const view = render(<LiveWritingStudio session={failed(BUDGET_EXHAUSTED_MESSAGE)} onNeedPass={onNeedPass} />)
+    const view = render(<LiveWritingStudio session={failed('budget')} onNeedPass={onNeedPass} />)
     fireEvent.click(screen.getByRole('button', { name: 'Otvori Pass' }))
     expect(onNeedPass).toHaveBeenCalledTimes(1)
-    view.rerender(<LiveWritingStudio session={failed('Dnevni limit.')} onNeedPass={onNeedPass} />)
+    view.rerender(<LiveWritingStudio session={failed('limit')} onNeedPass={onNeedPass} />)
     expect(screen.queryByRole('button', { name: 'Otvori Pass' })).toBeNull()
   })
 

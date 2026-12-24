@@ -225,6 +225,25 @@ describe('ponovna kupnja za isti projekt', () => {
     w.fail.katedra_revoke_pass = { data: null, error: { code: '57014' } }
     expect(await pay('treća')).toBe('500 duplicate refund pending')
   })
+  it.each(['succeeded', 'pending'])('uplata u povratu (%s) kojoj je druga isporuka dodijelila Pass: ponavljanje ga gasi', async (status) => {
+    const w = world()
+    await pay('a')
+    w.ledger.set('cs_a', { session_id: 'cs_a', status })
+    w.fail.katedra_revoke_pass = { data: null, error: { code: '57014' } }
+    expect(await pay('a')).toBe('500 pass revocation failed')
+    delete w.fail.katedra_revoke_pass
+    expect(await pay('a')).toBe('200 ok')
+    expect(w.status('a')).toBe('refunded')
+  })
+  it('kontrola: propao povrat ne gasi dodijeljen Pass, a nečitljiva knjiga čeka ponavljanje', async () => {
+    const w = world()
+    await pay('a')
+    w.ledger.set('cs_a', { session_id: 'cs_a', status: 'failed' })
+    expect(await pay('a')).toBe('200 ok')
+    w.fail.read_katedra_pass_refund = { data: null, error: { code: '57014' } }
+    expect(await pay('a')).toBe('500 refund state unavailable')
+    expect(w.status('a')).toBe('active')
+  })
   it('potrošen Pass i obrisan projekt: baza stanje ne daje, a novac se vraća jednom', async () => {
     const w = world()
     await pay('prva')
@@ -295,6 +314,7 @@ describe('povrat i spor', () => {
     await pay('a')
     const logged = () => console.error.mock.calls.filter(([line]) => String(line).includes('manual_review_required')).length
     expect(await send({ type: 'charge.dispute.closed', data: { object: { payment_intent: 'pi_a', status: 'lost' } } })).toBe('200 ignored')
+    expect(await send({ type: 'charge.dispute.closed', data: { object: { payment_intent: 'pi_a', status: 'warning_closed' } } })).toBe('200 ignored')
     expect(logged()).toBe(0)
     expect(await send({ type: 'charge.dispute.closed', data: { object: { payment_intent: 'pi_a', status: 'won' } } })).toBe('200 ok')
     expect(await send({ type: 'refund.failed', data: { object: { id: 're_a', payment_intent: 'pi_a', status: 'failed' } } })).toBe('200 ok')

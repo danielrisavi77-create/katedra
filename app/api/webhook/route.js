@@ -157,6 +157,16 @@ async function handlePOST(req) {
            logOperationalEvent({ eventName: 'entitlement_replay_unverified', reason: recorded.state, sessionId: s.id, userId, projectId }, 'error')
            return new Response('entitlement reconciliation pending', { status: 500 })
          }
+         if (recorded.state === 'same' && recorded.active) {
+           // Istodobna isporuka mogla je vratiti novac, a gašenje joj je palo: bez ovoga bi Pass ostao uz vraćen novac.
+           const prior = await db.rpc('read_katedra_pass_refund', { p_session_id: s.id })
+           if (prior.error && prior.error.code !== 'PGRST202') return new Response('refund state unavailable', { status: 500 })
+           if (!prior.error && ['pending', 'succeeded'].includes(prior.data?.status)) {
+             const paymentIntentId = typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id
+             const revoked = await revokePass(db, { sessionId: s.id, paymentIntentId, reason: 'refund' })
+             return new Response(revoked === 'unavailable' ? 'pass revocation failed' : 'ok', { status: revoked === 'unavailable' ? 500 : 200 })
+           }
+         }
          if (recorded.state === 'same') return await settle(recorded)
 
          // Povrat i Pass iste uplate isključuju se: istodobna isporuka mogla je dodijeliti Pass, a događaj povrata

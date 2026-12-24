@@ -70,6 +70,14 @@ it.each([
   expect(result.body.error).toMatch(poruka)
 })
 
+it('dokup uz aktivan Pass vrijedi kratko, prva kupnja nema poseban rok', async () => {
+  await buy({ active: { id: 'e-1' }, lock: lockRow, state: 'spent' })
+  await buy()
+  const [dokup, prva] = mocks.create.mock.calls.map(([input]) => input.expires_at)
+  expect(dokup - Date.now() / 1000).toBeGreaterThan(30 * 60)
+  expect(dokup - Date.now() / 1000).toBeLessThan(35 * 60)
+  expect(prva).toBeUndefined()
+})
 it('prije naplate čita proračun za AI baš za kupljeni Pass', async () => {
   const { status, adminFrom, budgetEq } = await buy()
   expect(status).toBe(200)

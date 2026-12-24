@@ -233,8 +233,8 @@ function stepStatus(step: ServerRunStep, hasText: boolean, deterministic: boolea
 
 function errorKind(issue: ServerRunStep['issue']): LiveErrorKind {
   if (issue?.code === 'academic_policy_block') return 'policy'
-  // Iscrpljen proracun Passa (Lekta 0219): studio pokazuje limit, ne genericku gresku.
-  if (issue?.code === 'pass_budget_exhausted') return 'limit'
+  // Iscrpljen proracun Passa (Lekta 0219): studio nudi dokup, ne genericku gresku.
+  if (issue?.code === 'pass_budget_exhausted') return 'budget'
   return 'generic'
 }
 

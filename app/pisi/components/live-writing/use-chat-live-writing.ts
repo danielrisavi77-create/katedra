@@ -87,7 +87,7 @@ export function buildChatLiveTasks(manuscript: ManuscriptV1): LiveTask[] {
 export function classifyChatError(error: unknown): { kind: LiveErrorKind; message: string } {
   if (error instanceof ChatStreamError) {
     if (error.status === 401) return { kind: 'auth', message: error.message }
-    if (error.reason === 'budget') return { kind: 'limit', message: error.message }
+    if (error.reason === 'budget') return { kind: 'budget', message: error.message }
     if (error.status === 402) return { kind: /limit/i.test(error.message) ? 'limit' : 'billing', message: error.message }
     // Institucijska politika: fakultet ne dopušta AI tekst. Ne zaobilazi se, pisanje staje.
     if (error.status === 403) return { kind: 'policy', message: error.message }

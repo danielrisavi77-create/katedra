@@ -158,6 +158,8 @@ async function handlePOST(req) {
       },
       success_url: `${appUrl}/pisi?placeno=1`,
       cancel_url: `${appUrl}/pisi?placeno=0`,
+      // Potrošen Pass može opet dobiti dio proračuna, pa se ta uplata ne ostavlja otvorena cijeli dan (Stripeov najmanji rok je 30 minuta).
+      ...(existing ? { expires_at: Math.floor(Date.now() / 1000) + 31 * 60 } : {}),
     })
     return Response.json({ url: session.url })
   } catch (error) {
