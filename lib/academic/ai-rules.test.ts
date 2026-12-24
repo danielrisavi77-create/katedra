@@ -44,6 +44,21 @@ const EXPECTED: Record<string, Partial<Record<LegacyWorkType, [string, string | 
   fbf: { s: ['fbf-svi', 'not-allowed', 'Akademski integritet, str. 3.'], z: ['fbf-svi', 'not-allowed', 'Akademski integritet, str. 3.'], d: ['fbf-svi', 'not-allowed', 'Akademski integritet, str. 3.'] },
   pmf: { s: ['pmf-svi', 'not-allowed', 'Nedopuštena uporaba'], z: ['pmf-svi', 'not-allowed', 'Nedopuštena uporaba'], d: ['pmf-svi', 'not-allowed', 'Nedopuštena uporaba'] },
   vuv: { s: ['vuv-svi', undefined, undefined], z: ['vuv-svi', undefined, undefined], d: ['vuv-svi', undefined, undefined] },
+  ffst: { s: ['ffst-svi', undefined, undefined], z: ['ffst-svi', undefined, undefined], d: ['ffst-svi', undefined, undefined] },
+  mefst: { s: ['mefst-svi', 'not-allowed', 'čl. 9., str. 5.'], z: ['mefst-svi', 'not-allowed', 'čl. 9., str. 5.'], d: ['mefst-svi', 'not-allowed', 'čl. 9., str. 5.'] },
+  efst: { s: ['efst-svi', undefined, undefined], z: ['efst-svi', undefined, undefined], d: ['efst-svi', undefined, undefined] },
+  kbfst: { s: ['kbfst-svi', undefined, undefined], z: ['kbfst-svi', undefined, undefined], d: ['kbfst-svi', undefined, undefined] },
+  pfst: { s: ['pfst-svi', undefined, undefined], z: ['pfst-svi', undefined, undefined], d: ['pfst-svi', undefined, undefined] },
+  kifst: { s: ['kifst-svi', undefined, undefined], z: ['kifst-svi', undefined, undefined], d: ['kifst-svi', undefined, undefined] },
+  oss: { s: ['oss-svi', undefined, undefined], z: ['oss-svi', undefined, undefined], d: ['oss-svi', undefined, undefined] },
+  efos: { s: ['efos-svi', 'not-allowed', 'točka 6.'], z: ['efos-svi', 'not-allowed', 'točka 6.'], d: ['efos-svi', 'not-allowed', 'točka 6.'] },
+  ferit: { s: ['ferit-seminar', 'not-allowed', 'točka 2.1., str. 4.'], z: ['ferit-zavrsni-diplomski', 'not-allowed', 'točka 2.4., str. 6.'], d: ['ferit-zavrsni-diplomski', 'not-allowed', 'točka 2.4., str. 6.'] },
+  fdmz: { d: ['fdmz-diplomski', 'not-allowed', 'poglavlje 5., str. 16.'] },
+  foozos: { s: ['foozos-svi', 'conditional', 'razina 3, str. 3.'], z: ['foozos-svi', 'conditional', 'razina 3, str. 3.'], d: ['foozos-svi', 'conditional', 'razina 3, str. 3.'] },
+  grafos: { z: ['grafos-zavrsni-diplomski', undefined, undefined], d: ['grafos-zavrsni-diplomski', undefined, undefined] },
+  fizos: { z: ['fizos-zavrsni-diplomski', 'not-allowed', 'Pravilnik o diplomskom radu, čl. 16. i Pravilnik o završnom radu, čl. 11.'], d: ['fizos-zavrsni-diplomski', 'not-allowed', 'Pravilnik o diplomskom radu, čl. 16. i Pravilnik o završnom radu, čl. 11.'] },
+  ffos: { z: ['ffos-zavrsni-diplomski', 'not-allowed', 'Prilog 6., str. 15.'], d: ['ffos-zavrsni-diplomski', 'not-allowed', 'Prilog 6., str. 15.'] },
+  ftrr: { s: ['ftrr-svi', undefined, undefined], z: ['ftrr-svi', undefined, undefined], d: ['ftrr-svi', undefined, undefined] },
 }
 
 // Dokumenti koji vrijede samo za dio ustanove, studij ili godinu.
@@ -54,16 +69,17 @@ const ONLY_FOR: Record<string, Partial<Record<LegacyWorkType, string[]>>> = {
   effectus: { z: ['effectus-zavrsni-diplomski-2023-24'], d: ['effectus-zavrsni-diplomski-2023-24'] },
   ffzg: { z: ['ffzg-informacijske-zavrsni-diplomski'], d: ['ffzg-informacijske-zavrsni-diplomski'] },
   pmf: { s: ['pmf-biologija'], z: ['pmf-biologija'], d: ['pmf-biologija'] },
+  ffos: { s: ['ffos-informacijske'], z: ['ffos-informacijske'], d: ['ffos-informacijske'] },
 }
 
 // Domene ustanova i dviju službenih stranica koje fakulteti drže na Googleu (ADU, studij Ekonomija).
-const OFFICIAL = /^https:\/\/(?:[\w-]+\.)*(unizg|foi|unist|unipu|uniri|unios|algebra|ttf|pharma|par|pvzg|vsig|vub|vuv|mev|unidu|unin|unicath|veleknin|vevu|vuka)\.hr\/|^https:\/\/effectus\.com\.hr\/|^https:\/\/drive\.google\.com\/file\/d\/1J0Vy3nu8Skq923g6bRfO21sESTDte2h3\/|^https:\/\/sites\.google\.com\/net\.efzg\.hr\//
+const OFFICIAL = /^https:\/\/(?:[\w-]+\.)*(unizg|foi|unist|unipu|uniri|unios|algebra|ttf|pharma|par|pvzg|vsig|vub|vuv|mev|unidu|unin|unicath|veleknin|vevu|vuka|mefst|fdmz|foozos|ftrr)\.hr\/|^https:\/\/effectus\.com\.hr\/|^https:\/\/drive\.google\.com\/file\/d\/1J0Vy3nu8Skq923g6bRfO21sESTDte2h3\/|^https:\/\/sites\.google\.com\/net\.efzg\.hr\//
 
 describe('AI pravila fakulteta', () => {
   for (const [unit, byType] of Object.entries(EXPECTED)) for (const type of TYPES) it(`${unit}, vrsta ${type}`, () => {
     const result = aiRuleFor(pack, unit, type)
     const expected = byType[type]
-    if (!expected) { expect(result).toEqual({ state: 'other-work' }); return }
+    if (!expected) { expect(result.state).toBe(ONLY_FOR[unit]?.[type] ? 'partial' : 'other-work'); return }
     if (result.state !== 'known') throw new Error('pravilo nedostaje')
     expect(result.rule.onlyFor).toBeUndefined()
     const line = result.rule.actions.generate_large_sections
@@ -75,7 +91,7 @@ describe('AI pravila fakulteta', () => {
     const partial = 'partial' in result ? result.partial : []
     expect(partial.map((rule) => rule.id)).toEqual(byType[type] ?? [])
     for (const rule of partial) expect(rule.onlyFor).toBeTruthy()
-    if (!EXPECTED[unit]) expect(result.state).toBe(byType[type] ? 'partial' : 'other-work')
+    if (!EXPECTED[unit]?.[type]) expect(result.state).toBe(byType[type] ? 'partial' : 'other-work')
   })
 
   it('bez izvora nema pravila', () => {
