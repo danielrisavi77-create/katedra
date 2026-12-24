@@ -1,5 +1,6 @@
 // Građa za popravak jedne rečenice: najbliži odlomci pročitanih izvora i sažeci, te stranica koju dohvaćeni odlomak dokazuje.
 // Stranicu određuje kod iz zapisa odlomka; model bira samo odlomak. Fizički broj stranice PDF-a nikad nije tiskana oznaka.
+import { abstractExcerpt } from '../../academic/abstract-excerpt'
 import { cleanAbstract } from '../../academic/source-names'
 import { isJudgment } from '../../academic/legal-source'
 import { focusTokens, focusWeights, rankForFocus } from '../../evidence/focus'
@@ -44,11 +45,12 @@ export const withoutPagination = (sourceId: string, material: RepairMaterial): b
 
 function candidateOf(passage: EvidencePassage, material: RepairMaterial): Candidate {
   const source = material.sources.find((item) => item.id === passage.sourceId)
-  const text = clipAtWord(passage.text, REPAIR_LIMITS.passageChars)
   if (passage.id.startsWith(ABSTRACT_ID)) {
+    const text = abstractExcerpt(passage.text, REPAIR_LIMITS.abstractChars, 1)
     const first = material.abstractFirstPage && usesPages(source) && /^\d{1,5}$/.test(source?.firstPage?.trim() ?? '') ? source?.firstPage?.trim() ?? null : null
     return { ref: abstractRef(passage.sourceId), sourceId: passage.sourceId, page: first, text }
   }
+  const text = clipAtWord(passage.text, REPAIR_LIMITS.passageChars)
   const snapshot: EvidenceSnapshot = {
     sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage,
     ...(passage.part ? { part: passage.part } : {}), ...(passage.webSection !== undefined ? { webSection: passage.webSection } : {}), text,

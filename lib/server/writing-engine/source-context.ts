@@ -593,6 +593,12 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
     const count = entry.passages.filter((item) => priority.has(item)).length
     for (let n = 1; n <= count; n += 1) if (!attempt(entry, () => passageCount.set(entry, n), () => passageCount.set(entry, n - 1))) break
   }
+  // Izvoru bez odlomaka sažetak je sva građa, pa ide cijel prije općih odlomaka ostalih izvora: brojka iz njegove sredine inače izgleda kao da je nema.
+  const whole = (entry: Entry) => {
+    const before = abstractOf.get(entry)
+    if (before && entry.abstract.length > before) attempt(entry, () => abstractOf.set(entry, FULL_ABSTRACT_CHARS), () => abstractOf.set(entry, before))
+  }
+  for (const entry of entries) if (!entry.passages.length) whole(entry)
   // Odlomci punog teksta naizmjence po prikazanom izvoru, redom citiranja, dok stanu.
   for (let round = 0, added = true; added; round += 1) {
     added = false
@@ -603,11 +609,8 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
       added = true
     }
   }
-  // Ostane li mjesta, sažetak ide cijel: brojka iz sredine sažetka inače izgleda kao da je u izvoru nema. Prvo izvori bez odlomaka.
-  for (const entry of [...entries].sort((a, b) => Number(a.passages.length > 0) - Number(b.passages.length > 0))) {
-    const before = abstractOf.get(entry)
-    if (before && entry.abstract.length > before) attempt(entry, () => abstractOf.set(entry, FULL_ABSTRACT_CHARS), () => abstractOf.set(entry, before))
-  }
+  // Ostane li mjesta, cijel ide i sažetak izvora koji ima odlomke.
+  for (const entry of entries) if (entry.passages.length) whole(entry)
   return render()
 }
 
