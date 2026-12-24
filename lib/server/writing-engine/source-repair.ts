@@ -4,6 +4,8 @@
 import { cleanAbstract } from '../../academic/source-names'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import { abstractRef, passageKeys, passageRef, SOURCE_REPAIR_LIMITS as R, type SourceRepairItem } from '../../manuscript/source-repair/contract'
+import { abstractExcerpt } from '../../academic/abstract-excerpt'
+import { REPAIR_LIMITS } from '../../manuscript/source-repair/types'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import { DATA_RULE, fenceData } from './fence'
 
@@ -12,7 +14,7 @@ export const SOURCE_REPAIR_TASK_LINE = 'Zadatak: za svaku danu rečenicu odredi 
 /** Izlaz: redak JSON-a po rečenici, s jednom rečenicom teksta. */
 export const sourceRepairOutputTokens = (items: number): number => 300 + Math.max(1, items) * 450
 
-const ABSTRACT_CHARS = 700
+const PASSAGE_CHARS = REPAIR_LIMITS.passageChars
 const HEAD_CHARS = 160
 
 const PROBLEM: Readonly<Record<string, string>> = {
@@ -32,14 +34,14 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
   const texts = new Map(input.evidence.map((item) => [passageRef(item), { sourceId: item.sourceId, text: item.text }]))
   for (const source of input.sources) {
     const text = cleanAbstract(source.abstract)
-    if (text) texts.set(abstractRef(source.id), { sourceId: source.id, text: text.slice(0, ABSTRACT_CHARS) })
+    if (text) texts.set(abstractRef(source.id), { sourceId: source.id, text: abstractExcerpt(text, REPAIR_LIMITS.abstractChars, 1) })
   }
   const keys = passageKeys(input.items)
   const passages = [...keys].flatMap(([ref, key]) => {
     const item = texts.get(ref)
     if (!item) return []
     const source = sources.get(item.sourceId)
-    return [`${key} (${[source?.authors?.split(';')[0]?.trim(), source?.year, source?.title].filter(Boolean).join(', ').slice(0, HEAD_CHARS)}${ref === abstractRef(item.sourceId) ? '; sažetak' : ''}): "${item.text.slice(0, ABSTRACT_CHARS)}"`]
+    return [`${key} (${[source?.authors?.split(';')[0]?.trim(), source?.year, source?.title].filter(Boolean).join(', ').slice(0, HEAD_CHARS)}${ref === abstractRef(item.sourceId) ? '; sažetak' : ''}): "${ref === abstractRef(item.sourceId) ? item.text : item.text.slice(0, PASSAGE_CHARS)}"`]
   })
   const items = input.items.map((item, index) => [
     `${index + 1}. ${item.sentence}`,

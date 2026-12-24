@@ -17,6 +17,8 @@ export const REPAIR_LIMITS = {
   removalsPerChapter: 3,
   passagesPerItem: 6,
   passageChars: 700,
+  /** Sažetak je često sva građa izvora, pa smije biti dulji od odlomka; dulji daje nalaze i zaključak. */
+  abstractChars: 1_500,
   sentenceChars: 1_200,
   /** Novi izvori iz jedne pretrage koji idu na čitanje punog teksta. */
   newSourcesPerSearch: 3,
