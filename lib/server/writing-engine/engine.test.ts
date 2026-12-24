@@ -150,6 +150,7 @@ describe('buildTaskMessages per task kind', () => {
   it('final_review disclaims document form and reviews the drafted body', () => {
     const text = prompt({ kind: 'final_review' }, { proposed: { analiza: 'Tekst analize.' } })
     expect(text.startsWith('ZAVRŠNI PREGLED')).toBe(true)
+    expect(text).toContain('isti nalaz, razlika ili slaganje izvora opisani na dva mjesta suprotno; zaključak koji tvrdi više nego poglavlje')
     expect(text).toContain('isključivo Lekta')
     expect(text).toContain('Tekst analize.')
     expect(text).toContain('<!-- PREGLED:JSON -->')

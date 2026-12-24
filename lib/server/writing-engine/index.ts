@@ -490,7 +490,7 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
         partOfSection: Boolean(task.part && chapter?.subchapters?.length),
         writingWords: partFocus?.words || undefined,
         instruction: buildChapterInstruction({ base: task.instruction?.trim() || DRAFT_INSTRUCTION, plan: ctx.plan, section, previous, spec, sections: manuscript.sections, limits, part: task.part, revision: ctx.revision, decisions, carried, hasData: hasStudentData(manuscript), dataDisplays: Boolean(studentResults(manuscript.meta)), legal, theoretical, uncovered, materialNote, supportedWords: partFocus && chapter ? withinChapter(chapter, partFocus, partSupport(partFocus, chapter.role, partSources, ctx.evidence, manuscript.sources, materialWords(partSources, partEvidence, manuscript.sources)), ctx.evidence, manuscript.sources) : null, minShare: spec.totalWords.target > 0 ? spec.totalWords.min / spec.totalWords.target : 0, dominant: dominantSources(ctx.plan),
-          reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
+          reviewMaterial: theoretical && !legal && spec.method?.sections === REVIEW_SECTIONS && carriesSearch(chapter?.role, partFocus) ? reviewMaterialLine(manuscript.sources.length, manuscript.sources.filter((source) => fullTextIds.has(source.id)).length) : '' }),
       }), draftOrder(withActs.length, planned.length > 0), cap)
     }
     case 'summary': {
