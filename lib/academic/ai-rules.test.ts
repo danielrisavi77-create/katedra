@@ -16,6 +16,9 @@ const EXPECTED: Record<string, Partial<Record<LegacyWorkType, [string, string | 
   fpzg: { s: ['fpzg-seminar', 'not-allowed', 'čl. 8. st. 4.'], z: ['fpzg-zavrsni-diplomski', 'not-allowed', 'čl. 8. st. 4.'], d: ['fpzg-zavrsni-diplomski', 'not-allowed', 'čl. 8. st. 4.'] },
   foi: { s: ['foi-seminar', undefined, undefined], z: ['foi-zavrsni-diplomski', 'conditional', 'str. 10. i tablica 1.'], d: ['foi-zavrsni-diplomski', 'conditional', 'str. 10. i tablica 1.'] },
   erf: { s: ['erf-seminar', 'conditional', 'točka 4.'], z: ['erf-ocjenski', 'conditional', 'točka 4.'], d: ['erf-ocjenski', 'conditional', 'točka 4.'], p: ['erf-ocjenski', 'conditional', 'točka 4.'], r: ['erf-ocjenski', 'conditional', 'točka 4.'] },
+  mathos: { s: ['mathos-svi', undefined, undefined], z: ['mathos-svi', undefined, undefined], d: ['mathos-svi', undefined, undefined] },
+  apuri: { s: ['apuri-uniri', undefined, undefined], z: ['apuri-uniri', undefined, undefined], d: ['apuri-uniri', undefined, undefined] },
+  matematika: { s: ['matematika-uniri', undefined, undefined], z: ['matematika-uniri', undefined, undefined], d: ['matematika-uniri', undefined, undefined] },
   fesb: { s: ['fesb-seminar', 'not-allowed', 'točka 4.'], z: ['fesb-zavrsni-diplomski', 'not-allowed', 'točka 4.'], d: ['fesb-zavrsni-diplomski', 'not-allowed', 'točka 4.'] },
 }
 
@@ -39,7 +42,7 @@ describe('AI pravila fakulteta', () => {
     const seen = new Set<string>()
     for (const rule of pack.entries) {
       expect(units.has(rule.unitId), rule.id).toBe(true)
-      expect(rule.source.url).toMatch(/^https:\/\/[\w.-]+\.(unizg|foi|unist|unipu|uniri|unios)\.hr\/|^https:\/\/dokumenti\.foi\.hr\//)
+      expect(rule.source.url).toMatch(/^https:\/\/(?:[\w.-]+\.)?(unizg|foi|unist|unipu|uniri|unios)\.hr\/|^https:\/\/dokumenti\.foi\.hr\//)
       expect(rule.source.adoptedOn).toMatch(/^\d{4}(-\d\d-\d\d)?$/)
       expect(rule.checkedOn).toMatch(/^\d{4}-\d\d-\d\d$/)
       for (const line of [rule.statement, rule.permission, ...Object.values(rule.actions)]) { expect(line.where, rule.id).not.toBe(''); expect(line.text, rule.id).not.toBe('') }

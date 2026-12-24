@@ -449,6 +449,155 @@
         "where": "točka 8.5.",
         "text": "O korištenju AI-ja dogovori se s mentorom prije početka rada."
       }
+    },
+    {
+      "id": "mathos-svi",
+      "unitId": "mathos",
+      "workTypes": [
+        "s",
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Okvir korištenja alata umjetne inteligencije na Fakultetu primijenjene matematike i informatike",
+        "publisher": "Fakultet primijenjene matematike i informatike, Osijek",
+        "url": "https://www.mathos.unios.hr/wp-content/uploads/2025/12/ai_nacela.pdf",
+        "adoptedOn": "2025-12-01"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Na FAMI-ju AI smije pomoći oko jezika, prijevoda i ideja, uz obveznu izjavu u radu. Neprovjeren ili prikriven AI tekst nije dopušten.",
+      "actions": {
+        "brainstorming": {
+          "answer": "conditional",
+          "where": "točke 1. i 4.",
+          "text": "Za strukturiranje i prikupljanje ideja, uz Izjavu o uporabi AI alata."
+        },
+        "language_editing": {
+          "answer": "conditional",
+          "where": "točke 1. i 4.",
+          "text": "Ispravci i stilska dorada su dopušteni, uz Izjavu o uporabi AI alata."
+        },
+        "translation": {
+          "answer": "conditional",
+          "where": "točke 1. i 4.",
+          "text": "Prevođenje je dopušteno, uz Izjavu o uporabi AI alata."
+        },
+        "paraphrase_for_submission": {
+          "answer": "conditional",
+          "where": "točke 1. i 4.",
+          "text": "Preoblikovanje teksta je dopušteno, uz Izjavu o uporabi AI alata."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "točke 2. i 4.",
+          "text": "Predaja AI teksta bez kritičke provjere i dorade smatra se nečasnom, a AI sadržaj ne smije se prikazati kao vlastiti."
+        }
+      },
+      "statement": {
+        "where": "točka 4.",
+        "text": "Ako si koristio/la AI, u rad obvezno unesi „Izjavu o uporabi AI alata” prema predlošku fakulteta."
+      },
+      "permission": {
+        "from": "mentor",
+        "where": "cijeli Okvir",
+        "text": "Okvir ne spominje dopuštenje mentora."
+      }
+    },
+    {
+      "id": "apuri-uniri",
+      "unitId": "apuri",
+      "workTypes": [
+        "s",
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Smjernice za odgovorno korištenje alata umjetne inteligencije na Sveučilištu u Rijeci",
+        "publisher": "Sveučilište u Rijeci (vrijedi i za ovaj fakultet)",
+        "url": "https://uniri.hr/wp-content/uploads/2025/12/2025_12_16_Smjernice_za_odgovorno_koristenje_alata_UI-a-1.pdf",
+        "adoptedOn": "2025-12-16"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Vlastito pravilo fakulteta nismo našli. Vrijede smjernice Sveučilišta u Rijeci: korištenje AI-ja dopušta nastavnik, a u radu ga moraš navesti.",
+      "actions": {
+        "research_discovery": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Kao pomoć pri uvidu u šire područje teme, ako nastavnik dopušta."
+        },
+        "language_editing": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Uređivanje vlastitog teksta, ako nastavnik dopušta."
+        },
+        "translation": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Pomoć u prevođenju, ako nastavnik dopušta."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Doslovno kopiranje AI teksta bez navođenja izvora i provjere podataka nije dopušteno. Nastavnik može postaviti stroža pravila."
+        }
+      },
+      "statement": {
+        "where": "odjeljak „Transparentnost i akademski integritet”",
+        "text": "Navođenje AI alata je obvezno, u tekstu i u popisu literature. Smjernice preporučuju i ispis upita."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "odjeljak „Uporaba alata umjetne inteligencije u nastavnom procesu”",
+        "text": "Dopušta nastavnik, a pravila moraju biti unaprijed objavljena u nastavnom planu kolegija."
+      }
+    },
+    {
+      "id": "matematika-uniri",
+      "unitId": "matematika",
+      "workTypes": [
+        "s",
+        "z",
+        "d"
+      ],
+      "source": {
+        "title": "Smjernice za odgovorno korištenje alata umjetne inteligencije na Sveučilištu u Rijeci",
+        "publisher": "Sveučilište u Rijeci (vrijedi i za ovaj fakultet)",
+        "url": "https://uniri.hr/wp-content/uploads/2025/12/2025_12_16_Smjernice_za_odgovorno_koristenje_alata_UI-a-1.pdf",
+        "adoptedOn": "2025-12-16"
+      },
+      "checkedOn": "2026-12-24",
+      "summary": "Vlastito pravilo fakulteta nismo našli. Vrijede smjernice Sveučilišta u Rijeci: korištenje AI-ja dopušta nastavnik, a u radu ga moraš navesti.",
+      "actions": {
+        "research_discovery": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Kao pomoć pri uvidu u šire područje teme, ako nastavnik dopušta."
+        },
+        "language_editing": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Uređivanje vlastitog teksta, ako nastavnik dopušta."
+        },
+        "translation": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Pomoć u prevođenju, ako nastavnik dopušta."
+        },
+        "generate_submission_text": {
+          "answer": "conditional",
+          "where": "odjeljak „Transparentnost i akademski integritet”",
+          "text": "Doslovno kopiranje AI teksta bez navođenja izvora i provjere podataka nije dopušteno. Nastavnik može postaviti stroža pravila."
+        }
+      },
+      "statement": {
+        "where": "odjeljak „Transparentnost i akademski integritet”",
+        "text": "Navođenje AI alata je obvezno, u tekstu i u popisu literature. Smjernice preporučuju i ispis upita."
+      },
+      "permission": {
+        "from": "nastavnik",
+        "where": "odjeljak „Uporaba alata umjetne inteligencije u nastavnom procesu”",
+        "text": "Dopušta nastavnik, a pravila moraju biti unaprijed objavljena u nastavnom planu kolegija."
+      }
     }
   ]
 }
