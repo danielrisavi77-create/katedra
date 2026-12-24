@@ -48,6 +48,7 @@ function normalizeOne(value: string): string {
   if (!name) return ''
   if (name.includes(',')) {
     const [family, ...rest] = name.split(',')
+    if (!/\p{L}/u.test(rest.join(''))) return family.trim()
     const fixed = swapGivenFamily({ family: family.trim(), given: rest.join(',').trim() })
     return fixed.family === family.trim() ? name : unit(fixed.family, fixed.given)
   }
@@ -121,13 +122,20 @@ export function firstAuthorLabel(authors: string | undefined): string | undefine
   return institutionName(first) ?? first.split(',')[0].trim()
 }
 
-/** Inicijali imena: "Nicole B." daje "N. B.", "Jean-Paul" daje "J.-P.", "A.C." daje "A. C.". */
+/**
+ * Inicijali bez točke iz registara biomedicine ("AP", "Sally EM"): dva velika slova, ili tri bez samoglasnika. Tri velika slova sa
+ * samoglasnikom mogu biti ime ("IVA"), pa ostaju jedno ime.
+ */
+const BARE_INITIALS = /^(?:\p{Lu}{2}|[^AEIOU\P{Lu}]{3})$/u
+
+/** Inicijali imena: "Nicole B." daje "N. B.", "Jean-Paul" daje "J.-P.", "A.C." i "AC" daju "A. C.". */
 export function initialsOf(full: string): string {
   // Dodatak iza zareza ("Krunoslav, ml.") nije ime: ostaje iza inicijala.
   const [given, ...suffix] = full.split(/\s*,\s*/)
   const out: string[] = []
   for (const token of given.split(/\s+/).filter(Boolean)) {
     if (/^(?:\p{Lu}\.)+$/u.test(token)) { out.push(...token.match(/\p{Lu}\./gu)!); continue }
+    if (BARE_INITIALS.test(token)) { out.push(...[...token].map((letter) => `${letter}.`)); continue }
     if (/^\p{Ll}/u.test(token) && PARTICLE.test(token)) { out.push(token); continue }
     out.push(token.split('-').filter(Boolean).map((part) => `${part[0].toUpperCase()}.`).join('-'))
   }

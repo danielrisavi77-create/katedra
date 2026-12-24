@@ -162,9 +162,11 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const place = publicationPlace(source)
   const thesis = source.type === 'thesis'
   const venue = thesis ? thesisLabel(place) : place
-  const chapter = (source.type === 'chapter' || source.type === 'conference') && Boolean(venue)
-  const isBook = source.type === 'book'
   const volume = source.volume?.trim() ?? ''
+  // Sažetak s kongresa objavljen u svesku časopisa navodi se kao članak: inače iz zapisa nestanu svezak i broj.
+  const article = source.type === 'article' || (source.type === 'conference' && Boolean(volume) && !/proceedings|zbornik|conference|konferencij|lecture notes/i.test(venue))
+  const chapter = !article && (source.type === 'chapter' || source.type === 'conference') && Boolean(venue)
+  const isBook = source.type === 'book'
   const issue = fpzg ? pageRange(source.issue).replace(/–/g, '-') : pageRange(source.issue)
   const pages = fpzg ? pageRange(source.pages).replace(/–/g, '-') : pageRange(source.pages)
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
@@ -189,7 +191,7 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   }
   /** Članak s poznatim sveskom ili stranicama: "*Časopis* 39 (1): 377–406."; nepoznato se izostavlja. Vraća je li zapis nastao. */
   const journalPart = (beforeVolume: string, beforeIssue: string, beforePages: string): boolean => {
-    if (!venue || source.type !== 'article' || !(volume || pages)) return false
+    if (!venue || !article || !(volume || pages)) return false
     push(' '); push(venue.replace(/\.$/, ''), true)
     push(`${volume ? `${beforeVolume}${volume}${issue ? `${beforeIssue}(${issue})` : ''}` : ''}${pages ? `${beforePages}${pages}` : ''}.`)
     return true
@@ -221,7 +223,7 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
       if (thesis) { push(title.replace(/\.$/, ''), true); push(` [${venue}].`); tail(); break }
       titleParts()
       if (chapter) chapterPart('U')
-      else if (venue && source.type === 'article' && (volume || pages)) {
+      else if (venue && article && (volume || pages)) {
         push(' '); push(venue.replace(/\.$/, ''), true)
         if (volume) { push(', '); push(volume, true) }
         push(`${volume && issue ? `(${issue})` : ''}${pages ? `, ${pages}` : ''}.`)
@@ -238,14 +240,14 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
       push(authors ? `${authors}, ` : '')
       titleParts(true); push(',')
       if (thesis) { push(` ${lowerFirst(venue)},`) } else if (venue) { push(chapter ? ' u ' : ' '); if (venueItalic) push(venue.replace(/\.$/, ''), true); else push(venue.replace(/\.$/, '')); push(',') }
-      if (source.type === 'article' || chapter) push([volume && ` sv. ${volume},`, volume && issue && ` br. ${issue},`, pages && ` ${isArticleNumber(pages) ? 'br. članka' : 'str.'} ${pages},`].filter(Boolean).join(''))
+      if (article || chapter) push([volume && ` sv. ${volume},`, volume && issue && ` br. ${issue},`, pages && ` ${isArticleNumber(pages) ? 'br. članka' : 'str.'} ${pages},`].filter(Boolean).join(''))
       push(year ? ` ${year}.` : '.'); tail('[Online]. Dostupno: ')
       break
     }
     case 'vancouver': {
       push(authors ? `${endStop(authors)} ` : '')
       titleParts(); if (venue) push(` ${chapter ? 'U: ' : ''}${endStop(venue)}`)
-      if (source.type === 'article' && year && (volume || pages)) push(` ${year};${volume}${volume && issue ? `(${issue})` : ''}${pages ? `:${pages}` : ''}.`)
+      if (article && year && (volume || pages)) push(` ${year};${volume}${volume && issue ? `(${issue})` : ''}${pages ? `:${pages}` : ''}.`)
       else push(year ? ` ${year}${chapter && pages ? `:${pages}` : ''}.` : '')
       tail('Dostupno na: ')
       break
