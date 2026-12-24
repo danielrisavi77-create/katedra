@@ -159,7 +159,7 @@ export function figureIds(manuscripts: readonly Pick<ManuscriptV1, 'sections'>[]
     if (typeof node.attrs?.imageId === 'string') found.add(node.attrs.imageId)
     node.content?.forEach(visit)
   }
-  for (const manuscript of manuscripts) manuscript.sections?.forEach((section) => visit(section.content))
+  for (const manuscript of manuscripts) manuscript.sections?.forEach((section) => visit(section?.content))
   return [...found]
 }
 

@@ -12,7 +12,7 @@ import type { ManuscriptV1 } from './types'
 export const MANUSCRIPT_SYNC_CONSENT_VERSION = 'manuscript-sync-v1'
 export const MANUSCRIPT_SYNC_MAX_BYTES = 5 * 1024 * 1024
 const PROJECT_KEY_RE = /^[A-Za-z0-9_-]{1,100}$/
-const META_PREFIX = 'katedra-manuscript-sync-meta:'
+export const META_PREFIX = 'katedra-manuscript-sync-meta:'
 const CONSENT_PREFIX = 'katedra-manuscript-sync-consent:'
 const DEVICE_KEY = 'katedra-device-id'
 

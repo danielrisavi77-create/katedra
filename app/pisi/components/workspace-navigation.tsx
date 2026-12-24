@@ -8,20 +8,38 @@ import type { SyncStatus } from '../../../lib/manuscript/sync-status'
 import { primaryNavItems, type ProjectNavItem } from './project-navigation'
 import type { ProjectMode } from '../../../lib/manuscript/project-mode'
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+/** Gdje je tekst koji student upravo vidi. `account`: isti tekst je potvrđen na računu. */
+export type SaveStatus = 'saving' | 'saved' | 'account' | 'error'
 
 const SAVE_LABELS: Record<SaveStatus, string> = {
-  idle: 'Lokalni rukopis',
-  saving: 'Spremanje…',
+  saving: 'Sprema se…',
   saved: 'Spremljeno na ovom uređaju',
-  error: 'Spremanje nije uspjelo',
+  account: 'Spremljeno na računu',
+  error: 'Nije spremljeno',
 }
 
 const SAVE_SHORT_LABELS: Record<SaveStatus, string> = {
-  idle: 'Lokalno',
   saving: 'Sprema se…',
-  saved: 'Spremljeno',
+  saved: 'Na uređaju',
+  account: 'Na računu',
   error: 'Nije spremljeno',
+}
+
+const SAVE_DETAILS: Record<SaveStatus, string> = {
+  saving: 'Zadnje izmjene još nisu spremljene.',
+  saved: 'Zadnji tekst je u ovom pregledniku, a na računu još nije potvrđen.',
+  account: 'Zadnji tekst je na tvom računu i možeš ga otvoriti na drugom uređaju.',
+  error: 'Zadnje izmjene nisu spremljene. Ne zatvaraj karticu dok se ne spreme ili dok ne preuzmeš rad.',
+}
+
+/**
+ * Oznaka vrijedi za točno onaj tekst koji je otvoren: potvrda za stariji tekst nije potvrda za noviji, a neuspjeh stoji
+ * dok novo spremanje stvarno ne uspije.
+ */
+export function saveStatusOf<T>(current: T, last: { status: 'saved' | 'error'; value: T } | null, onAccount: boolean): SaveStatus {
+  if (onAccount) return 'account'
+  if (last?.status === 'error') return 'error'
+  return last && last.value === current ? 'saved' : 'saving'
 }
 
 const EXPORT_EMPTY_HINT = 'Izvoz je dostupan čim napišeš prve riječi.'
@@ -103,7 +121,7 @@ function WorkspaceActions({ saveStatus, syncStatus, totalWords, account, signedI
   const exportDisabled = totalWords === 0
   return (
     <div className="pis-topbar-actions">
-      <div className="pis-save-state" data-state={saveStatus} role="status" aria-live="polite" title={`${SAVE_LABELS[saveStatus]}. Tekst rukopisa sprema se na ovom uređaju.`}>
+      <div className="pis-save-state" data-state={saveStatus} role="status" aria-live="polite" title={SAVE_DETAILS[saveStatus]}>
         <i aria-hidden="true" />
         <span className="pis-save-label">{SAVE_LABELS[saveStatus]}</span>
         <span className="pis-save-short" aria-hidden="true">{SAVE_SHORT_LABELS[saveStatus]}</span>

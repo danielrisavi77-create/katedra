@@ -46,6 +46,15 @@ it('odjava iz druge kartice zatvara otvoreni rad, a prijava drugog računa ga ne
   expect(mounted.mock.calls.flat()).not.toContain('rad-ane')
 })
 
+it('stari rad bez zapisanog vlasnika ne otvara se drugome kad se zna tko ga je spremao na račun', async () => {
+  open('stari-rad')
+  localStorage.setItem('katedra-manuscript-sync-meta:ana.stari-rad', JSON.stringify({ revision: 1, hash: 'h', syncedAt: '' }))
+  auth.user = { id: 'iva' }
+  render(view())
+  await screen.findByText('Radni prostor')
+  expect(mounted.mock.calls.flat()).not.toContain('stari-rad')
+})
+
 it('poveznica na tuđi rad ne otvara ga drugom računu', async () => {
   auth.user = { id: 'iva' }
   claimProject(localStorage, 'rad-ane', 'ana')

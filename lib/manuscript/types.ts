@@ -123,8 +123,10 @@ export interface ManuscriptSnapshotV1 {
   createdAt: string
   /** Kad je kopija spremljena (createdAt je vrijeme zadnje izmjene rukopisa); starije kopije ga nemaju. */
   savedAt?: string
-  /** Povremena kopija velikog rada koji ne stane u povijest verzija; ima vlastitu granicu. */
+  /** Povremena verzija tijekom pisanja; ima vlastitu granicu. */
   auto?: boolean
+  /** Verzija koju je student sam spremio; ima vlastitu granicu. Bez oznake je sigurnosna kopija prije zamjene teksta. */
+  manual?: boolean
   /** Zapis kartice pri zatvaranju (storage.ts `leave`): otisak verzije na koju se nadovezuje; null kad je nije bilo. */
   leaving?: { base: string | null }
   manuscript: ManuscriptV1

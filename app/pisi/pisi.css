@@ -285,7 +285,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-sync-state::before { content: '·'; }
 .pis-save-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--desk-top-soft); }
 .pis-save-state[data-state='saving'] i { background: var(--desk-copper); }
-.pis-save-state[data-state='saved'] i { background: #9bcfa5; }
+.pis-save-state:is([data-state='saved'], [data-state='account']) i { background: #9bcfa5; }
 .pis-save-state[data-state='error'] { color: var(--desk-copper); }
 .pis-save-state[data-state='error'] i { background: var(--desk-copper); }
 .pis-sync-state { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--desk-top-soft); font-size: 14px; white-space: nowrap; }
@@ -506,7 +506,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 html[data-theme='dark'] .pis-proposal textarea,
 html[data-theme='dark'] .pis-section-controls select,
 html[data-theme='dark'] .pis-section-controls input { background: var(--pis-paper-deep); color: var(--pis-ink); }
-html[data-theme='dark'] .pis-save-state[data-state='saved'],
+html[data-theme='dark'] .pis-save-state:is([data-state='saved'], [data-state='account']),
 html[data-theme='dark'] .pis-sync-state[data-state='synced'] { color: var(--pis-success); }
 html[data-theme='dark'] .pis-overflow-menu { background: var(--pis-paper); }
 html[data-theme='dark'] .pis-export-button { background: rgba(255, 255, 255, .1); }

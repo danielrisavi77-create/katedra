@@ -30,7 +30,7 @@ describe('sigurnosne kopije u povijesti verzija', () => {
     await store.snapshot(doubled, 'Automatska kopija', { auto: true })
     const { versions } = snapshotVersions(await store.listSnapshots('p1'), 'p1')
     store.close()
-    expect(versions.map((version) => [version.reason, version.label])).toEqual([['copy', 'Automatska kopija']])
+    expect(versions.map((version) => [version.reason, version.label])).toEqual([['auto', 'Automatska kopija']])
     expect(restoreManuscriptVersion(withText('danas'), versions[0]).sections.map((section) => section.content)).toEqual(doubled.sections.map((section) => section.content))
   })
 

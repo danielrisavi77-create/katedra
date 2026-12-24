@@ -4,16 +4,15 @@ import { useId, useMemo, useRef, useState } from 'react'
 
 import { formatNotes, formatReport, SOURCE_LABEL } from '../../../../lib/academic/document-format'
 import { firstAuthorLabel } from '../../../../lib/academic/author-names'
-import { getBrowserStorage } from '../../../../lib/manuscript/browser-storage'
 import { citedSourceOrder } from '../../../../lib/manuscript/citation-check'
 import { isSafeManuscriptHref } from '../../../../lib/manuscript/links'
 import { isChapterTask, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { manuscriptBodyText } from '../../../../lib/manuscript/reference-list'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { readVersionHistory } from '../../../../lib/manuscript/versions-history'
 import { FoundSourcesPanel } from '../sources/found-sources-panel'
 import { SourceExport } from '../sources/source-export'
 import { SourceOverlapPanel } from '../source-overlap-panel'
+import { useVersions } from '../use-versions'
 import { WordReturnPanel } from '../word-return-panel'
 import { StudioIcon } from './studio-icons'
 import { authorPlaces, openPlaces, plural, searchChapters, studioRepairs, type StudioRepair, type WorkPlace } from './studio-model'
@@ -209,8 +208,8 @@ function RepairRow({ repair, onJump, onUndo }: { repair: StudioRepair; onJump: W
 function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepareDefense, onAcceptAll, acceptBusy, onRestoreVersion, onApplyWordReturn, onUndoRepair }: WorkOverviewProps) {
   const repairs = studioRepairs(session)
   const summary = manuscript ? summarizeFinished(session, manuscript) : null
-  const history = useMemo(() => manuscript ? readVersionHistory(getBrowserStorage(), manuscript.projectId) : null, [manuscript])
-  const versions = [...(history?.versions ?? [])].reverse()
+  const history = useVersions(manuscript?.projectId, Boolean(manuscript), manuscript)
+  const versions = [...history.versions].reverse()
   const [confirming, setConfirming] = useState<string | null>(null)
   const mine = authorPlaces(session)
   const open = openPlaces(session)
@@ -252,7 +251,7 @@ function Review({ session, manuscript, onJump, lektaHref, onExportDocx, onPrepar
                 ? <span className="lws-confirm" role="group" aria-label={`Vratiti verziju: ${version.label}?`}><button type="button" className="lws-btn is-primary" onClick={() => { setConfirming(null); onRestoreVersion(version.id) }}>Potvrdi</button><button type="button" className="lws-btn" onClick={() => setConfirming(null)}>Odustani</button></span>
                 : <button type="button" className="lws-btn" aria-label={`Vrati verziju: ${version.label}`} onClick={() => setConfirming(version.id)}>Vrati</button>)}
             </div></li>
-          ))}</ul> : <p className="lws-meta">{history?.status === 'available' ? 'Još nema spremljenih verzija rukopisa.' : 'Povijest verzija na ovom uređaju nije dostupna.'}</p>}
+          ))}</ul> : <p className="lws-meta">{history.status === 'loading' ? 'Učitavam verzije…' : history.status === 'available' ? 'Još nema spremljenih verzija rukopisa.' : 'Povijest verzija na ovom uređaju nije dostupna.'}</p>}
           <p className="lws-meta">Verzije čuvaju prihvaćeni rukopis na ovom uređaju. Prije vraćanja sprema se i trenutni tekst.</p>
         </section>
       )}

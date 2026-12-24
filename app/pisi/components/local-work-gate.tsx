@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '../../../lib/hooks/useAuth'
 import { finishRemoval } from '../../../lib/manuscript/device-work'
 import { getBrowserStorage } from '../../../lib/manuscript/browser-storage'
+import { claimSyncedProjects } from '../../../lib/manuscript/legacy-owner'
 import { activeProjectId, currentViewer, enterLocalWork, startAsGuest } from '../../../lib/manuscript/local-owner'
 
 const requestedProject = () => new URLSearchParams(window.location.search).get('projectId')
@@ -39,6 +40,7 @@ export function LocalWorkGate({ children }: { children: ReactNode }) {
       // Otvoren radni prostor pri zatvaranju još jednom sprema tekst, pa se uklanjanje dovršava nakon njega, ne prije.
       if (!current && storage) { await finishRemoval(window.localStorage).catch(() => undefined); if (!live || entryRef.current) return }
       else if (storage) setTimeout(() => { if (entryRef.current?.status === 'locked') void finishRemoval(window.localStorage).catch(() => undefined) }, AFTER_CLOSE_MS)
+      if (storage) claimSyncedProjects(window.localStorage)
       const before = activeProjectId(storage)
       const next = enterLocalWork(storage, viewer, requestedProject())
       const foreign = next.status === 'open' && next.foreignRequest

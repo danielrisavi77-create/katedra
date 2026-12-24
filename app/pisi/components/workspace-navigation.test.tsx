@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { ThemeProvider } from '../../theme-provider'
 import { MobileWorkspaceNav } from './mobile-workspace-nav'
-import { WorkspaceNavigation } from './workspace-navigation'
+import { saveStatusOf, WorkspaceNavigation } from './workspace-navigation'
 
 afterEach(cleanup)
 
@@ -99,6 +99,22 @@ describe('WorkspaceNavigation clarity', () => {
     renderNavigation()
     expect(screen.getByRole('status').textContent).toContain('Spremljeno na ovom uređaju')
     expect(document.querySelector('.pis-sync-state')).toBeNull()
+  })
+
+  it.each([['saving', 'Sprema se…', 'Sprema se…'], ['account', 'Spremljeno na računu', 'Na računu'], ['error', 'Nije spremljeno', 'Nije spremljeno']] as const)('stanje %s ima točan natpis i na uskom zaslonu', (saveStatus, label, short) => {
+    renderNavigation({ saveStatus })
+    expect(document.querySelector('.pis-save-label')?.textContent).toBe(label)
+    expect(document.querySelector('.pis-save-short')?.textContent).toBe(short)
+  })
+
+  it('stanje vrijedi samo za tekst koji je otvoren', () => {
+    const [old, current] = [{}, {}]
+    expect(saveStatusOf(current, null, false)).toBe('saving')
+    expect(saveStatusOf(current, { status: 'saved', value: old }, false)).toBe('saving')
+    expect(saveStatusOf(current, { status: 'saved', value: current }, false)).toBe('saved')
+    // Neuspjeh stoji i dok se tipka dalje; račun s istim tekstom je potvrda i kad uređaj ne sprema.
+    expect(saveStatusOf(current, { status: 'error', value: old }, false)).toBe('error')
+    expect(saveStatusOf(current, { status: 'error', value: current }, true)).toBe('account')
   })
 
   it('labels metadata sync when it is active', () => {

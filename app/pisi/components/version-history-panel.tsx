@@ -15,7 +15,7 @@ function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('hr-HR')
 }
 
-export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, current, onDownload, damaged = 0, onDownloadDamaged }: {
+export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, current, onDownload, onDownloadAll, damaged = 0, onDownloadDamaged }: {
   status: VersionHistoryStatus
   versions: ManuscriptVersion[]
   onSaveNow: () => void
@@ -24,6 +24,8 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, cu
   current?: Pick<ManuscriptV1, 'sections'>
   /** Preuzimanje jedne verzije kao .json, bez diranja trenutnog teksta. */
   onDownload?: (versionId: string) => void
+  /** Sve verzije u jednoj datoteci; "Vrati backup" ih vraća u povijest. */
+  onDownloadAll?: () => void
   /** Kopije koje se ne mogu otvoriti: ne vraćaju se, ali se mogu preuzeti. */
   damaged?: number
   onDownloadDamaged?: () => void
@@ -42,10 +44,11 @@ export function VersionHistoryPanel({ status, versions, onSaveNow, onRestore, cu
     <div className="pis-version-history">
       <h4 id="pis-version-heading">Verzije rukopisa</h4>
       <p className="pis-boundary-note">Katedra povremeno sprema cijeli tekst rada u ovom pregledniku, a prije prihvata, uvoza i drugih većih promjena radi i sigurnosnu kopiju. Čuvaju se najnovije verzije. Ne sinkronizira se na poslužitelj i nestaje ako obrišeš podatke preglednika.</p>
-      {status !== 'available' && <p role="status">Lokalna povijest verzija nije dostupna. Verzije se možda ne spremaju.</p>}
+      {status !== 'available' && status !== 'loading' && <p role="status">Lokalna povijest verzija nije dostupna. Verzije se možda ne spremaju.</p>}
       <button type="button" onClick={onSaveNow} disabled={status === 'unavailable'}>Spremi verziju sada</button>
+      {ordered.length > 0 && onDownloadAll && <button type="button" onClick={onDownloadAll}>Preuzmi sve verzije</button>}
       {ordered.length === 0
-        ? <p className="pis-boundary-note">Još nema spremljenih verzija.</p>
+        ? status === 'loading' ? <p role="status">Učitavam verzije…</p> : <p className="pis-boundary-note">Još nema spremljenih verzija.</p>
         : <ul className="pis-tool-list" aria-labelledby="pis-version-heading">
           {ordered.map((version) => (
             <li key={version.id}>

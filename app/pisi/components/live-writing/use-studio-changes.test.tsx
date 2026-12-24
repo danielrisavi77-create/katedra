@@ -8,10 +8,8 @@ import { createManuscript } from '../../../../lib/manuscript/model'
 
 const streamAiTask = vi.hoisted(() => vi.fn())
 vi.mock('../../../../lib/manuscript/ai-task-client', () => ({ streamAiTask }))
-vi.mock('../../../../lib/manuscript/versions-history', () => ({
-  recordManuscriptVersion: vi.fn(() => ({})),
-  isRestoreSnapshotSafe: () => true,
-}))
+const saveVersion = vi.hoisted(() => vi.fn())
+vi.mock('../../../../lib/manuscript/version-store', () => ({ saveVersion, isVersionSafe: (result: string) => result === 'saved' }))
 
 import { useStudioChanges } from './use-studio-changes'
 
@@ -23,7 +21,7 @@ function pendingSession() {
   return liveReducer(s, { type: 'finish_chapter', taskId: 't1' })
 }
 
-beforeEach(() => streamAiTask.mockReset())
+beforeEach(() => { streamAiTask.mockReset(); saveVersion.mockReset().mockResolvedValue('saved') })
 
 describe('useStudioChanges', () => {
   it('keeps the original proposal for revert when the run is cancelled after the first step', async () => {
@@ -41,6 +39,19 @@ describe('useStudioChanges', () => {
     expect(result.current.canRevert('t1')).toBe(true)
     act(() => result.current.revert('t1'))
     expect(editChapter).toHaveBeenLastCalledWith('t1', 'Izvorni prijedlog.')
+  })
+
+  it('bez potvrđene verzije ništa se ne mijenja, a drugi pritisak dok se ona sprema ne pokreće drugu izmjenu', async () => {
+    const manuscript = createManuscript({ projectId: 'p', workType: 'z' })
+    const editChapter = vi.fn()
+    streamAiTask.mockResolvedValue('Kraća verzija.')
+    const { result } = renderHook(() => useStudioChanges({ manuscript, session: pendingSession(), signedIn: true, editChapter, canRevisePlan: false }))
+    const request = { scope: 'chapter' as const, selected: ['shorter' as const], note: '', taskId: 't1' }
+    saveVersion.mockResolvedValueOnce('full')
+    await act(async () => { expect((await result.current.apply(request)).ok).toBe(false) })
+    expect(editChapter).not.toHaveBeenCalled()
+    await act(async () => { const both = await Promise.all([result.current.apply(request), result.current.apply(request)]); expect(both.map((outcome) => outcome.ok)).toEqual([true, false]) })
+    expect(editChapter).toHaveBeenCalledTimes(1)
   })
 
   it('popis napomena nakon teksta ide uz poglavlje, ne u tekst prijedloga', async () => {

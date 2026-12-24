@@ -5,12 +5,14 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { manuscriptHash, writeSyncMeta } from '../../lib/manuscript/cloud-sync'
 import { createEvidenceStore } from '../../lib/evidence/store'
 import { createLiveSessionStore } from '../../lib/manuscript/live-session-store'
 import { createLiveSession, liveReducer } from '../../lib/manuscript/live-writing'
 import { claimProject } from '../../lib/manuscript/local-owner'
 import { createManuscript, plainTextDocument } from '../../lib/manuscript/model'
 import { createManuscriptStore } from '../../lib/manuscript/storage'
+import type { ManuscriptV1 } from '../../lib/manuscript/types'
 import { SignOut } from './sign-out'
 
 const signOut = vi.hoisted(() => vi.fn())
@@ -21,16 +23,23 @@ const work = (projectId: string, title: string) => {
   return { ...manuscript, sections: manuscript.sections.map((section, index) => index ? section : { ...section, content: plainTextDocument('Tri vlastite riječi.') }) }
 }
 const has = async (projectId: string) => { const store = createManuscriptStore(); try { return Boolean(await store.load(projectId)) } finally { store.close() } }
+const storedHash = async (projectId: string) => { const store = createManuscriptStore(); try { return await manuscriptHash(await store.load(projectId) as ManuscriptV1) } finally { store.close() } }
 const navigate = vi.fn()
-const server = { put: vi.fn(), list: 200 }
+const server = { put: vi.fn(), list: 200, saved: [] as Array<{ projectKey: string; hash: string }> }
 
 beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
-  navigate.mockReset(); server.put.mockReset(); server.list = 200
+  navigate.mockReset(); server.put.mockReset(); server.list = 200; server.saved = []
   signOut.mockReset().mockResolvedValue({ error: null })
   server.put.mockResolvedValue({ status: 'saved', revision: 5, updatedAt: '2026-12-22T00:00:00Z' })
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'PUT' ? Response.json(await server.put(JSON.parse(String(init.body)))) : Response.json({ manuscripts: [] }, { status: server.list })))
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method !== 'PUT') return Response.json({ manuscripts: server.saved }, { status: server.list })
+    const { manuscript } = JSON.parse(String(init.body))
+    const result = await server.put(JSON.parse(String(init.body)))
+    if (result.status === 'saved') server.saved = [{ projectKey: manuscript.projectId, hash: await manuscriptHash(manuscript) }]
+    return Response.json(result)
+  }))
   const store = createManuscriptStore()
   await store.save(work('projekt-ane', 'Anin rad'))
   await store.save(work('projekt-ive', 'Ivin rad'))
@@ -100,6 +109,34 @@ describe('odjava', () => {
     expect(localStorage.getItem('katedra_mentor_tasks:projekt-ane')).toBeNull()
   })
 
+  it('preuzima i starije verzije, a uklanjanje briše i one iz stare povijesti', async () => {
+    const versions = (label: string) => JSON.stringify({ schemaVersion: 1, projectId: 'projekt-ane', versions: [{ id: label, createdAt: '2026-01-01T00:00:00.000Z', reason: 'manual', label, manuscript: work('projekt-ane', label) }] })
+    const names: string[] = []
+    const bodies: Blob[] = []
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (blob: Blob) => { bodies.push(blob); return 'blob:x' }, revokeObjectURL: () => undefined }))
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+    localStorage.setItem('katedra_manuscript_versions_v1:projekt-ane', versions('stara verzija'))
+    await openPanel()
+    await userEvent.click(screen.getByRole('button', { name: 'Preuzmi kopiju' }))
+    await waitFor(() => expect(names).toEqual(['katedra-backup-projekt-ane.json', 'katedra-verzije-projekt-ane.json']))
+    const reader = new FileReader()
+    const read = new Promise((resolve) => { reader.onload = () => resolve(reader.result) })
+    reader.readAsText(bodies[1])
+    expect(await read).toContain('stara verzija')
+    // Druga kartica stare inačice dopiše još jednu verziju u staru povijest.
+    localStorage.setItem('katedra_manuscript_versions_v1:projekt-ane', versions('dopisano'))
+    await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
+    // Klik na preuzimanje nije dokaz da datoteka postoji: potvrda i dalje treba.
+    expect(screen.getByRole('button', { name: 'Ukloni radove i odjavi se' })).toHaveProperty('disabled', true)
+    await userEvent.click(screen.getByRole('checkbox', { name: /provjeri jesu li preuzete datoteke/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ukloni radove i odjavi se' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    const store = createManuscriptStore()
+    expect(await store.listSnapshots('projekt-ane')).toEqual([])
+    store.close()
+    expect(Object.keys(localStorage).filter((key) => key.includes('versions'))).toEqual([])
+  })
+
   it('spremljeno na račun smije se ukloniti bez dodatne potvrde, ali poglavlje koje čeka odluku ne', async () => {
     await openPanel()
     await userEvent.click(await screen.findByRole('checkbox', { name: /Slažem se/ }))
@@ -119,6 +156,70 @@ describe('odjava', () => {
     expect(screen.getByText(/1 napisano poglavlje čeka tvoju odluku/)).toBeTruthy()
     await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
     expect(screen.getByRole('button', { name: 'Ukloni radove i odjavi se' })).toHaveProperty('disabled', true)
+  })
+
+  it('pokvaren rad i prazan rad s kopijama vide se i traže potvrdu; prazan rad bez kopija ne', async () => {
+    const store = createManuscriptStore()
+    const empty = (projectId: string, title: string) => createManuscript({ projectId, title, workType: 'z' })
+    await store.save(empty('projekt-kvar', 'Pokvaren rad'))
+    await store.save(empty('projekt-prazan', 'Ispražnjen rad'))
+    await store.snapshot(work('projekt-prazan', 'Ispražnjen rad'), 'Prije zamjene')
+    await store.save(empty('projekt-nista', 'Bez ičega'))
+    store.close()
+    const db = await new Promise<IDBDatabase>((resolve) => { const request = indexedDB.open('katedra-manuscripts', 1); request.onsuccess = () => resolve(request.result) })
+    await new Promise((resolve) => { const transaction = db.transaction('manuscripts', 'readwrite'); transaction.objectStore('manuscripts').put({ projectId: 'projekt-kvar', title: 'Pokvaren rad', sections: [null], ostatak: 'spašeno' }); transaction.oncomplete = resolve })
+    db.close()
+    for (const id of ['projekt-kvar', 'projekt-prazan', 'projekt-nista']) claimProject(localStorage, id, 'ana-0001')
+    server.saved = [{ projectKey: 'projekt-ane', hash: await storedHash('projekt-ane') }]
+    await openPanel()
+    expect(screen.getByText('Pokvaren rad').parentElement?.textContent).toMatch(/ne može se otvoriti/)
+    expect(screen.getByText('Ispražnjen rad').parentElement?.textContent).toMatch(/0 riječi · ima 1 sačuvanu kopiju/)
+    expect(screen.queryByText('Bez ičega')).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
+    const sure = screen.getByRole('checkbox', { name: /Pokvaren rad.*Ispražnjen rad/ })
+    // Negativna kontrola: rad koji račun ima ne traži potvrdu.
+    expect(sure.closest('label')?.textContent).not.toMatch(/Anin rad/)
+    expect(screen.getByRole('button', { name: 'Ukloni radove i odjavi se' })).toHaveProperty('disabled', true)
+  })
+
+  it('tekst dopisan u drugoj kartici nakon potvrde zaustavlja uklanjanje i odjavu', async () => {
+    await openPanel()
+    await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /trajno briše/ }))
+    const other = createManuscriptStore()
+    const current = await other.load('projekt-ane')
+    if (!current) throw new Error('nema rada')
+    await other.save({ ...current, sections: current.sections.map((section, index) => index ? section : { ...section, content: plainTextDocument('Sada ima pet pravih riječi.') }) })
+    other.close()
+    await userEvent.click(screen.getByRole('button', { name: 'Ukloni radove i odjavi se' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Ništa nije uklonjeno i još si prijavljen/)
+    expect(signOut).not.toHaveBeenCalled()
+    expect(await has('projekt-ane')).toBe(true)
+    expect(screen.getByText('Anin rad').parentElement?.textContent).toMatch(/5 riječi/)
+    // Negativna kontrola: nova potvrda za ono što se sada vidi prolazi.
+    await userEvent.click(screen.getByRole('checkbox', { name: /trajno briše/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Ukloni radove i odjavi se' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(await has('projekt-ane')).toBe(false)
+  })
+
+  it('"spremljeno na računu" kaže poslužitelj, ne lokalni zapis', async () => {
+    const hash = await storedHash('projekt-ane')
+    writeSyncMeta(localStorage, 'ana-0001.projekt-ane', { revision: 3, hash, syncedAt: '' })
+    await openPanel()
+    // Kopija je u međuvremenu obrisana s računa.
+    expect(screen.getByText(/samo na ovom uređaju/)).toBeTruthy()
+    cleanup()
+    server.list = 500
+    await openPanel()
+    expect(screen.getByText(/stanje na računu nije provjereno/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('radio', { name: /Ukloni ih/ }))
+    expect(screen.getByRole('checkbox', { name: /trajno briše/ })).toBeTruthy()
+    cleanup()
+    server.list = 200
+    server.saved = [{ projectKey: 'projekt-ane', hash }]
+    await openPanel()
+    expect(screen.getByText(/spremljeno na računu/)).toBeTruthy()
   })
 
   it('verziju s drugog uređaja ne prepisuje, i rad ostaje označen kao nespremljen', async () => {
