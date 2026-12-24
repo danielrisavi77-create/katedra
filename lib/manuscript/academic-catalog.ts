@@ -102,7 +102,7 @@ function unitWords(unit: AcademicUnit): string[] {
   return [...catalogWords(unit.name), ...catalogWords(unit.inst), normalizeCatalogText(unit.id)]
 }
 
-/** Svi profili jedinice za vrstu rada, bez granice; za izbornike bez pretrage (npr. /demo). */
+/** Svi profili jedinice za vrstu rada, bez granice; za izbornike bez pretrage. */
 export function listProfilesForUnit(catalog: AcademicCatalog, unitId: string, workType: LegacyWorkType): AcademicProfile[] {
   const canonicalWorkType = workTypeByLegacyType[workType]
   return catalog.profiles.filter((profile) => profile.unitId === unitId && profile.workTypes.includes(canonicalWorkType))
