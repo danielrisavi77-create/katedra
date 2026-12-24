@@ -506,7 +506,8 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 html[data-theme='dark'] .pis-proposal textarea,
 html[data-theme='dark'] .pis-section-controls select,
 html[data-theme='dark'] .pis-section-controls input { background: var(--pis-paper-deep); color: var(--pis-ink); }
-html[data-theme='dark'] .pis-save-state:is([data-state='saved'], [data-state='account']),
+html[data-theme='dark'] .pis-save-state[data-state='saved'],
+html[data-theme='dark'] .pis-save-state[data-state='account'],
 html[data-theme='dark'] .pis-sync-state[data-state='synced'] { color: var(--pis-success); }
 html[data-theme='dark'] .pis-overflow-menu { background: var(--pis-paper); }
 html[data-theme='dark'] .pis-export-button { background: rgba(255, 255, 255, .1); }
