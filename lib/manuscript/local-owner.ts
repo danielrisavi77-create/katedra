@@ -39,8 +39,12 @@ export function ownerOf(storage: Store | null, projectId: string): string | null
 /** Veže rad bez vlasnika uz račun. Tuđi rad se nikad ne preuzima. */
 export function claimProject(storage: Store | null, projectId: string, userId: string): boolean {
   const all = owners(storage)
-  if (Object.hasOwn(all, projectId)) return all[projectId] === userId
-  return write(storage, OWNERS_KEY, { ...all, [projectId]: userId })
+  const known = Object.hasOwn(all, projectId)
+  if (known && all[projectId] !== userId) return false
+  // Vlasnik ga ponovno koristi: nedovršeno uklanjanje ne smije pri sljedećem otvaranju obrisati novi tekst.
+  const removed = removedProjects(storage)
+  if (removed.includes(projectId)) write(storage, REMOVED_KEY, removed.filter((id) => id !== projectId))
+  return known || write(storage, OWNERS_KEY, { ...all, [projectId]: userId })
 }
 
 export function activeProjectId(storage: Store | null): string | null {
@@ -62,20 +66,32 @@ export function localProjectsOf<T extends { projectId: string }>(storage: Store 
   })
 }
 
-/** Zapamti otvoreni rad vlasnika i skloni ga s puta; vraća se kad se isti račun opet prijavi. */
-export function stashActive(storage: Store | null, owner: string): void {
+/**
+ * Zapamti otvoreni rad i skloni ga s puta; vraća se kad se isti račun opet prijavi. `account` vrijedi samo za rad bez
+ * vlasnika: tuđi otvoreni rad uvijek ide pod svog vlasnika, i kad se odjavljuje netko drugi.
+ */
+export function stashActive(storage: Store | null, account: string): void {
   if (!storage) return
+  const active = activeProjectId(storage)
+  const owner = (active && ownerOf(storage, active)) || account
   const kept: Record<string, string> = {}
   for (const key of ACTIVE_KEYS) {
     try { const value = storage.getItem(key); if (value !== null) kept[key] = value } catch { /* nečitljiv zapis se samo uklanja */ }
   }
-  if (Object.keys(kept).length) write(storage, STASH_PREFIX + owner, kept)
+  // Prvo se oslobađa mjesto: u punoj pohrani druga kopija istih podataka ne bi stala. Ne stane li ni tada, ostaje barem
+  // pokazivač na rad, a ako ni on ne uspije, sve se vraća kako je bilo.
   for (const key of ACTIVE_KEYS) { try { storage.removeItem(key) } catch { /* blokirana pohrana */ } }
+  if (!Object.keys(kept).length || write(storage, STASH_PREFIX + owner, kept)) return
+  if (active && write(storage, STASH_PREFIX + owner, { rp_manifest: JSON.stringify({ projectId: active }) })) return
+  for (const [key, value] of Object.entries(kept)) { try { storage.setItem(key, value) } catch { /* sljedeći */ } }
 }
 
 function restoreActive(storage: Store | null, viewer: string): boolean {
   const kept = read<Record<string, unknown>>(storage, STASH_PREFIX + viewer)
   if (!storage || !kept) return false
+  let projectId: unknown = null
+  try { projectId = (JSON.parse(String(kept.rp_manifest)) as { projectId?: unknown } | null)?.projectId } catch { /* bez projekta */ }
+  if (typeof projectId === 'string' && !canView(storage, projectId, viewer)) return false
   for (const key of ACTIVE_KEYS) { if (typeof kept[key] === 'string') { try { storage.setItem(key, kept[key] as string) } catch { return false } } }
   try { storage.removeItem(STASH_PREFIX + viewer) } catch { /* ostaje, bez štete */ }
   return true
@@ -96,6 +112,8 @@ export function enterLocalWork(storage: Store | null, viewer: string | null, req
   if (activeOwner && activeOwner !== viewer) stashActive(storage, activeOwner)
   // Rad gosta s tekstom ima prednost pred zadnjim radom računa; tek otvoren prazan početak nema.
   const current = activeProjectId(storage)
+  // Sklanjanje nije uspjelo (blokirana ili puna pohrana): tuđi rad se ne otvara.
+  if (current && !canView(storage, current, viewer)) return { status: 'locked' }
   if (!current || (ownerOf(storage, current) === null && storage.getItem(READY_PREFIX + current) !== '1')) restoreActive(storage, viewer)
   return { status: 'open', foreignRequest }
 }

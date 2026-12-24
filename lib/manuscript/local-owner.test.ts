@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { activeProjectId, canView, claimProject, enterLocalWork, isTextElsewhere, localProjectsOf, markTextElsewhere, ownerOf, startAsGuest, sweepStorage, viewerFromCookie } from './local-owner'
+import { activeProjectId, canView, claimProject, enterLocalWork, isTextElsewhere, localProjectsOf, markRemoved, markTextElsewhere, ownerOf, removedProjects, startAsGuest, stashActive, sweepStorage, viewerFromCookie } from './local-owner'
 
 const open = (projectId: string, topic = projectId) => { localStorage.setItem('rp_manifest', JSON.stringify({ projectId, topic })); localStorage.setItem(`katedra_manuscript_ready:${projectId}`, '1') }
 const active = () => activeProjectId(localStorage)
@@ -44,6 +44,47 @@ describe('vlasništvo lokalnog rada', () => {
     expect(enterLocalWork(localStorage, null, null).status).toBe('open')
     enterLocalWork(localStorage, 'ana', null)
     expect(active()).toBe('rad-gosta')
+  })
+
+  it('odjava drugog računa ne sprema tuđi otvoreni rad pod svoj ključ', () => {
+    open('rad-ive'); claimProject(localStorage, 'rad-ive', 'iva')
+    stashActive(localStorage, 'ana')
+    enterLocalWork(localStorage, 'ana', null)
+    expect(active()).toBeNull()
+    enterLocalWork(localStorage, 'iva', null)
+    expect(active()).toBe('rad-ive')
+  })
+
+  it('tuđi rad pod ključem računa se ne vraća', () => {
+    claimProject(localStorage, 'rad-ive', 'iva')
+    localStorage.setItem('katedra_local_active_v1:ana', JSON.stringify({ rp_manifest: JSON.stringify({ projectId: 'rad-ive' }) }))
+    enterLocalWork(localStorage, 'ana', null)
+    expect(active()).toBeNull()
+  })
+
+  it('u punoj pohrani odjava čuva pokazivač na rad, a kad ni on ne stane, ništa ne nestaje i tuđi rad se ne otvara', () => {
+    open('rad-ane', 'Tema '.repeat(50)); claimProject(localStorage, 'rad-ane', 'ana')
+    const limited = (max: number) => ({
+      getItem: (key: string) => localStorage.getItem(key), removeItem: (key: string) => localStorage.removeItem(key),
+      setItem: (key: string, value: string) => { if (key.startsWith('katedra_local_active_v1:') && value.length > max) throw new DOMException('full', 'QuotaExceededError'); localStorage.setItem(key, value) },
+    })
+    const before = localStorage.getItem('rp_manifest')
+    stashActive(limited(0), 'ana')
+    expect(localStorage.getItem('rp_manifest')).toBe(before)
+    expect(enterLocalWork(limited(0), 'iva', null)).toEqual({ status: 'locked' })
+
+    stashActive(limited(100), 'ana')
+    expect(active()).toBeNull()
+    enterLocalWork(localStorage, 'ana', null)
+    expect(active()).toBe('rad-ane')
+  })
+
+  it('rad koji vlasnik ponovno otvori više nije na popisu za uklanjanje; tuđe otvaranje ga ne skida', () => {
+    claimProject(localStorage, 'rad-ane', 'ana'); markRemoved(localStorage, ['rad-ane', 'rad-dva'])
+    claimProject(localStorage, 'rad-ane', 'iva')
+    expect(removedProjects(localStorage)).toEqual(['rad-ane', 'rad-dva'])
+    claimProject(localStorage, 'rad-ane', 'ana')
+    expect(removedProjects(localStorage)).toEqual(['rad-dva'])
   })
 
   it('prazan početak gosta ne zaklanja zadnji rad računa', () => {

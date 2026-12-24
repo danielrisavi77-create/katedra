@@ -61,7 +61,7 @@ export function LocalWorkGate({ children }: { children: ReactNode }) {
   }, [userId])
 
   if (!entry) return <div className="pis-boot" role="status"><span className="pis-brand-mark">K</span><p>Otvaram Katedru…</p></div>
-  if (entry.status === 'locked') return <LockedWork onStartNew={() => { startAsGuest(getBrowserStorage()); dropRequest(); show({ status: 'open', viewer: entry.viewer, round: entry.round + 1 }) }} />
+  if (entry.status === 'locked') return <LockedWork onStartNew={() => { const storage = getBrowserStorage(); startAsGuest(storage); dropRequest(); show({ status: enterLocalWork(storage, entry.viewer, null).status, viewer: entry.viewer, round: entry.round + 1 }) }} />
   return <Fragment key={entry.round}>{children}</Fragment>
 }
 
