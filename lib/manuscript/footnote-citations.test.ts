@@ -35,6 +35,17 @@ describe('bilješka se razrješava u izvor s popisa', () => {
     expect(idOf('Pivčević, Ćurić, Nadzor u radnome okruženju, 2022.')).toBe('pivcevic')
   })
 
+  it('prezime krivo zapisano u registru: isto djelo tek uz isti naslov i godinu', () => {
+    const work: ManuscriptSourceV1 = { id: 'bodiroga', title: 'Izazovi novih tehnologija na radnom mjestu', authors: 'Bodiroga-Vukobar, Nada; Martinović, Adrijana', year: '2009', type: 'article', verified: true }
+    const hit = (note: string, sources = [...SOURCES, work]) => { const found = resolveFootnotePiece(footnotePieces(note)[0], sources); return found ? sources[found.index].id : null }
+    expect(hit('Bodiroga-Vukobrat, Martinović, Izazovi novih tehnologija, 2009, str. 79')).toBe('bodiroga')
+    // Negativne kontrole: druga godina, drugi naslov, drugo prezime i dva jednako moguća izvora.
+    expect(hit('Bodiroga-Vukobrat, Izazovi novih tehnologija, 2011')).toBeNull()
+    expect(hit('Bodiroga-Vukobrat, Europsko socijalno pravo, 2009')).toBeNull()
+    expect(hit('Bodulić-Vukasović, Izazovi novih tehnologija, 2009')).toBeNull()
+    expect(hit('Bodiroga-Vukobrat, Izazovi novih tehnologija, 2009', [work, { ...work, id: 'drugi' }])).toBeNull()
+  })
+
   it('negativna kontrola: drugi autor, drugi zakon i druga presuda istog suda ostaju nerazriješeni, kriva godina je razlika', () => {
     expect(idOf('Horvat, Radno pravo, 2019, str. 5.')).toBeNull()
     expect(idOf('Zakon o zaštiti na radu, NN 71/14, čl. 43.')).toBeNull()

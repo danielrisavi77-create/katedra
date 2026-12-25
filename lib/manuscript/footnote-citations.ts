@@ -188,5 +188,31 @@ export function resolveFootnotePiece(piece: FootnotePiece, sources: readonly Sou
     if (match === 'year' && !mismatch) mismatch = { index, yearMismatch: sources[index].year?.trim().slice(0, 4) ?? '' }
   }
   if (first !== null) return { index: first }
-  return undated !== null ? { index: undated } : mismatch
+  if (undated !== null) return { index: undated }
+  // Tek kad nijedno prezime ne odgovara: dva moguća izvora ostaju nepovezana, jer se ne pogađa.
+  const misspelled = sources.flatMap((source, index) => (sameWorkMisspelled(piece, source) ? [index] : []))
+  return misspelled.length === 1 ? { index: misspelled[0] } : mismatch
+}
+
+/** Najviše dvije zamjene, umetanja ili ispuštanja slova. */
+function withinTwoEdits(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 2) return false
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j += 1) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length] <= 2
+}
+
+/**
+ * Registar zna krivo zapisati prezime ("Bodiroga-Vukobrat" kao "Bodiroga-Vukobar"), a u samom izvoru stoji ispravno.
+ * Isto djelo je samo uz istu godinu, naslov iz bilješke i dugo prezime koje se razlikuje za najviše dva slova.
+ */
+function sameWorkMisspelled(piece: FootnotePiece, source: SourceLike): boolean {
+  const { legal, family } = sourceNames(source)
+  const year = source.year?.trim().slice(0, 4) ?? ''
+  if (legal || !family || family.length < 8 || !year || !piece.years.includes(year) || !namesTitle(piece, source)) return false
+  return withinTwoEdits(fold(piece.effective).split(/,\s*/)[0], family)
 }
