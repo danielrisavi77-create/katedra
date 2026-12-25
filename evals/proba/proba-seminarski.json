@@ -1,0 +1,34 @@
+{
+  "id": "proba-seminarski",
+  "faculty": "EFZG",
+  "profileId": "efzg-seminarski",
+  "programme": "Poslovna ekonomija",
+  "workType": "s",
+  "discipline": "ekonomija",
+  "title": "Inflacija i potrošnja kućanstava u Hrvatskoj nakon uvođenja eura",
+  "year": 2026,
+  "topic": "Kako je inflacija od 2022. promijenila strukturu osobne potrošnje kućanstava u Hrvatskoj",
+  "researchQuestion": "Kako je rast cijena nakon 2022. utjecao na strukturu potrošnje kućanstava u Hrvatskoj?",
+  "language": "hr",
+  "wordCount": {
+    "min": 3000,
+    "max": 4500
+  },
+  "repository": {
+    "name": "nema izvornika",
+    "url": "https://proba.invalid/proba-seminarski"
+  },
+  "exclusion": {
+    "titles": [
+      "Inflacija i potrošnja kućanstava u Hrvatskoj nakon uvođenja eura"
+    ],
+    "authors": [
+      "Nema, Izvornika"
+    ],
+    "identifiers": [],
+    "repositoryUrls": [
+      "https://proba.invalid/proba-seminarski"
+    ]
+  },
+  "notes": "Izmisljen zadatak za probu pisanja; nema obranjenog rada iza njega."
+}
