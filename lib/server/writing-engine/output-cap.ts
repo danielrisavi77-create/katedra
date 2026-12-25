@@ -6,6 +6,7 @@
 // računa iz gornjeg ruba opsega dijela (specifikacija rada, inače plan), s rezervom, i reže
 // najvećim izlazom najslabijeg modela u lancu (registar). Ostali zadaci zadržavaju zadanu granicu.
 import type { ModelSpec } from '../ai/model-registry'
+import { AI_COST_LIMITS, LEGACY_OUTPUT_WEIGHT, reservationInputTokens } from '../../ai/cost-policy'
 
 /** Zadana granica: dosadašnja vrijednost rute i autopilota, poznato ispravna za sve modele lanca. */
 export const BASE_OUTPUT_TOKENS = 8_192
@@ -34,6 +35,22 @@ const STEP = 1_024
  * svako s vlastitom, puno manjom granicom. Poglavlje bez potpoglavlja dulje od toga reže se granicom izlaza.
  */
 export const MAX_SIZED_OUTPUT_TOKENS = 11_264
+
+/**
+ * Tokeni za razmisljanje modela. Modeli 5.6 uvijek razmisljaju, a razmisljanje trosi istu granicu izlaza kao tekst (GPT i
+ * Gemini jednako). Izmjereno 2026-12-25 na planu zavrsnog rada: 3.645 tokena razmisljanja i 8.095 tokena plana, pa je granica
+ * od 8.192 rezala plan. Granica teksta zato ostaje cijela, a razmisljanje dobiva svoj dio; naplacuje se samo potroseno.
+ */
+export const THINKING_RESERVE_TOKENS = 6_144
+
+/**
+ * Granica prema provideru: granica teksta uvecana za razmisljanje, ali najvise koliko rezervacija smije uz ovaj ulaz
+ * (dnevni strop, Lekta 0079). Nikad manje od granice teksta ni vise od izlaza modela.
+ */
+export function withThinkingReserve(textTokens: number, input: { ceiling: number; inputChars: number }): number {
+  const affordable = Math.floor((AI_COST_LIMITS.maxDailyCharge - reservationInputTokens(input.inputChars)) / LEGACY_OUTPUT_WEIGHT)
+  return Math.max(1, Math.min(input.ceiling, Math.max(textTokens, Math.min(textTokens + THINKING_RESERVE_TOKENS, affordable))))
+}
 
 /** Najdulji dio (potpoglavlje ili poglavlje bez njih) koji jedan poziv napiše do kraja uz rezervu, zaokruženo na 500 riječi. */
 export const MAX_PART_WORDS = Math.floor(MAX_SIZED_OUTPUT_TOKENS / (TOKENS_PER_WORD * OUTPUT_HEADROOM) / 500) * 500

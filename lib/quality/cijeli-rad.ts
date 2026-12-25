@@ -76,7 +76,7 @@ const TOOL_TRACES: ReadonlyArray<readonly [string, RegExp]> = [
 export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkResult> {
   const problems: string[] = []
   const engine = await resolveEngineProfile({ profileId: input.meta.profileId, unitId: input.meta.unitId })
-  const model = getModelSpec('claude-opus-5-5')
+  const model = getModelSpec('claude-opus-5-6')
   if (!model) throw new Error('Model nije u registru.')
   const fetchImpl = createSimulatedFetch({ latencyMs: 0 })
   let manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'cijeli-rad', title: input.title, workType: input.workType, now: NOW }), sources: TEST_SOURCES, meta: input.meta }
@@ -89,7 +89,7 @@ export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkRe
     const messages = buildTaskMessages(parsed.value.task, engineContext)
     const opened = await openModelStream({
       model, apiKey: SIMULATION_API_KEY, system: KATEDRA_SYSTEM_BOUNDARY, messages, fetchImpl,
-      maxOutputTokens: taskOutputTokens(parsed.value.task, engineContext, { base: 8_192, ceiling: 32_000 }),
+      maxOutputTokens: taskOutputTokens(parsed.value.task, engineContext, { base: 8_192, ceiling: 32_000, inputChars: messages.reduce((sum, message) => sum + message.content.length, 0) }),
     })
     if (opened.ok === false) throw new Error(`model nije odgovorio na ${task.kind}: ${opened.code}`)
     let text = ''

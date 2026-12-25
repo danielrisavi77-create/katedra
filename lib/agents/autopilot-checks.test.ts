@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { AutopilotPlan } from '../manuscript/autopilot'
 import {
-  acceptFix, acceptRevision, cleanPartText, coverageApplies, coverageBlocks, draftParts, fixFindings, fixUnit, measureCoverage, planDeviation, revisionPlan, runChapterChecks, shortChapterFindings, splitStitched, stitchParts,
+  acceptFix, acceptRevision, cleanPartText, coverageApplies, coverageBlocks, draftParts, endsMidSentence, fixFindings, fixUnit, measureCoverage, planDeviation, revisionPlan, runChapterChecks, shortChapterFindings, splitStitched, stitchParts,
   summarizeChecks, worstCategory, type CoverageInput, type DraftPart,
 } from './autopilot-checks'
 
@@ -72,6 +72,16 @@ describe('provjere poglavlja', () => {
     expect(fixFindings(run.findings)[0]).toContain('napomena autoru stoji usred proze rada')
   })
 
+  it('tekst koji stane usred rečenice je strukturni HARD u svom potpoglavlju; popis, izvor prikaza i citat na kraju nisu', () => {
+    const [one, two] = parts()
+    const cut = 'Birači u većim gradovima preferencijski glas koriste češće nego birači u manjim sredi'
+    const written = [{ part: one, text: 'Potpora je uvjetna (Horvat, 2020).' }, { part: two, text: `Prva rečenica stoji.\n\n${cut}` }]
+    const run = runChapterChecks({ text: stitchParts(written), section: SECTION, plan: PLAN, parts: written, coverage: null })
+    expect(run.findings.filter((item) => item.id === 'tekst-prekinut')).toEqual([expect.objectContaining({ level: 'HARD', category: 'strukturno', part: 2 })])
+    expect(worstCategory(run.findings)).toBe('strukturno')
+    for (const whole of [`${cut}.`, `${cut} [PROVJERI STR.]`, `${cut} (Horvat, 2020)`, `Izvor: ${cut}`, `- ${cut}`, `| ${cut} |`, 'Kratak naslov bez točke', '']) expect(endsMidSentence(whole), whole).toBe(false)
+  })
+
   it('lektor i fusnote: pravopis i tipografija te disciplina bilježaka idu u RUČNO PROVJERI', () => {
     const text = 'Rast je bio velik u razdoblju 2019-2023 (Horvat, 2020).^[Smerdel, nav. dj., str. 50.] Drugi „primjer“ (Horvat, 2020).'
     const run = runChapterChecks({ text, section: SECTION, plan: PLAN, parts: null, coverage: null, priorFootnotes: [], sources: [{ authors: 'Horvat, Ana' }] })
@@ -115,10 +125,10 @@ describe('provjere poglavlja', () => {
     const blocked = runChapterChecks({ text: 'Tekst.', section: SECTION, plan: PLAN, parts: null, coverage: coverage('treba_autora') })
     expect(blocked.questions[0]).toContain('[I1] Horvat (2020)')
     expect(summarizeChecks({ text: 'Tekst.', run: blocked, coverage: coverage('treba_autora'), parts: null, fix: null }).status).toBe('treba_autora')
-    const reduced = runChapterChecks({ text: words(30, 'tekst'), section: SECTION, plan: PLAN, parts: null, coverage: coverage('smanjen_opseg') })
-    expect(summarizeChecks({ text: words(30, 'tekst'), run: reduced, coverage: coverage('smanjen_opseg'), parts: null, fix: null })).toMatchObject({ status: 'isporuceno', verified: false })
-    const unmeasured = runChapterChecks({ text: words(30, 'tekst'), section: SECTION, plan: PLAN, parts: null, coverage: 'nije_izmjereno' })
-    expect(summarizeChecks({ text: words(30, 'tekst'), run: unmeasured, coverage: 'nije_izmjereno', parts: null, fix: null })).toMatchObject({ verified: false, notRun: expect.arrayContaining([expect.stringContaining('pokrivenost')]) })
+    const reduced = runChapterChecks({ text: `${words(30, 'tekst')}.`, section: SECTION, plan: PLAN, parts: null, coverage: coverage('smanjen_opseg') })
+    expect(summarizeChecks({ text: `${words(30, 'tekst')}.`, run: reduced, coverage: coverage('smanjen_opseg'), parts: null, fix: null })).toMatchObject({ status: 'isporuceno', verified: false })
+    const unmeasured = runChapterChecks({ text: `${words(30, 'tekst')}.`, section: SECTION, plan: PLAN, parts: null, coverage: 'nije_izmjereno' })
+    expect(summarizeChecks({ text: `${words(30, 'tekst')}.`, run: unmeasured, coverage: 'nije_izmjereno', parts: null, fix: null })).toMatchObject({ verified: false, notRun: expect.arrayContaining([expect.stringContaining('pokrivenost')]) })
   })
 
   it('pokrivenost se ne traži za okvir rada bez planiranih izvora (kao plan_gate), a traži se za poglavlje razrade', () => {

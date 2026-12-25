@@ -8,8 +8,8 @@ export type ModelRole = 'writing' | 'checks' | 'final_review'
 
 /** Zadane uloge: prvi model je zadani, ostali su redom fallbackovi. */
 export const ROLE_DEFAULT_CHAINS: Readonly<Record<ModelRole, readonly string[]>> = {
-  writing: ['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6.2-sol'],
-  checks: ['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-5'],
+  writing: ['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.2-sol'],
+  checks: ['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-6'],
   // Nezavisni recenzent: drugi provider od pisca (provjerava se u resolveModelChain).
   final_review: ['gemini-4-carbon', 'gpt-6.2-sol'],
 }
@@ -22,7 +22,7 @@ export const ROLE_DEFAULT_CHAINS: Readonly<Record<ModelRole, readonly string[]>>
  * Redoslijed je redoslijed prednosti; pisac sam nikad nije kandidat.
  */
 export const SAME_PROVIDER_REVIEW_FALLBACKS: readonly string[] = [
-  'claude-sonnet-5-5', 'claude-opus-5-5',
+  'claude-sonnet-5-6', 'claude-opus-5-6',
   'gpt-6.2-sol', 'gpt-6.2-astra',
   'gemini-4-carbon', 'gemini-4-hydrogen',
 ]
@@ -71,6 +71,16 @@ export const TASK_ROLE: Readonly<Record<string, ModelRole>> = {
 
 export function roleForTask(kind: string | null | undefined): ModelRole {
   return (kind && Object.prototype.hasOwnProperty.call(TASK_ROLE, kind)) ? TASK_ROLE[kind] : 'checks'
+}
+
+/**
+ * Kratki JSON zadaci (pojmovi, probir, web pretraga) idu s najnizim naporom. Izmjereno 2026-12-25: isti probir uz zadani napor
+ * potrosio je do 36.000 tokena samo na razmisljanje i nije vratio nista, a uz `low` je gotov za 15 do 28 s bez razmisljanja.
+ */
+const LOW_EFFORT_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen', 'source_web_search'])
+
+export function effortForTask(kind: string | null | undefined): 'low' | undefined {
+  return kind && LOW_EFFORT_TASKS.has(kind) ? 'low' : undefined
 }
 
 export type SkipReason = 'unknown_model' | 'missing_provider_key' | 'same_provider_as_writer' | 'same_provider_as_coder_a' | 'duplicate'
@@ -228,7 +238,7 @@ export const CODER_B_ENV = 'KATEDRA_MODEL_CODER_B'
  * nikad nije kandidat. Izvjesce tada biljezi coderIndependence 'same-provider'.
  */
 export const SAME_PROVIDER_CODER_FALLBACKS: readonly string[] = [
-  'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5',
+  'claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6',
   'gpt-6.2-sol', 'gpt-6.2-astra',
   'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-carbon',
 ]

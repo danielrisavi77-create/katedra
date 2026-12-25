@@ -72,7 +72,7 @@ describe('reliability from both coders (E5)', () => {
     const mixed = B.map((r, i) => (i === 0 ? { ...r, codebookVersion: 'b'.repeat(64) } : r))
     await expect(computeReliability({ codebook: codebook(), codebookVersion: VERSION, unitIds: IDS, a: A, b: mixed })).rejects.toThrow(/verziju/)
     await expect(computeReliability({ codebook: codebook(), codebookVersion: VERSION, unitIds: IDS, a: A, b: B.slice(1) })).rejects.toThrow(/nema zapis/)
-    const sameProvider = records('B', B_ANTI, B_INT, 'claude-sonnet-5-5', 'anthropic')
+    const sameProvider = records('B', B_ANTI, B_INT, 'claude-sonnet-5-6', 'anthropic')
     expect((await computeReliability({ codebook: codebook(), codebookVersion: VERSION, unitIds: IDS, a: A, b: sameProvider })).independence).toBe('same-provider')
   })
 

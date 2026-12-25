@@ -1008,19 +1008,21 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(response.status).toBe(200)
       const reservation = mocks.estimateChatCharge.mock.calls[0][0]
       // Gornji rub (5100 riječi) s rezervom traži 14336; strop rezervacije (MAX_SIZED_OUTPUT_TOKENS) ga svodi na 11264.
-      expect(reservation.maxOutputTokens).toBe(11_264)
-      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(11_264)
-      expect(sent().max_tokens).toBe(11_264)
+      // Povrh teksta ide 6144 tokena za razmisljanje modela (withThinkingReserve).
+      expect(reservation.maxOutputTokens).toBe(17_408)
+      expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(17_408)
+      expect(sent().max_tokens).toBe(17_408)
+      expect(sent()).not.toHaveProperty('output_config')
       expect(sent().max_tokens).toBeLessThanOrEqual(reservation.maxOutputTokens)
 
       // Negativne kontrole: kratko poglavlje i slobodno pitanje zadržavaju granicu rute.
       mocks.estimateChatCharge.mockClear()
       mocks.maxAffordableOutputTokens.mockClear()
       await (await POST(request(body('uvod')))).text()
-      expect(mocks.estimateChatCharge.mock.calls[0][0].maxOutputTokens).toBe(8_192)
+      expect(mocks.estimateChatCharge.mock.calls[0][0].maxOutputTokens).toBe(14_336)
       mocks.estimateChatCharge.mockClear()
       await (await POST(request({ projectId: project.projectId, capability: 'contextual_ai', messages: [{ role: 'user', content: 'Bok' }] }))).text()
-      expect(mocks.estimateChatCharge.mock.calls[0][0].maxOutputTokens).toBe(8_192)
+      expect(mocks.estimateChatCharge.mock.calls[0][0].maxOutputTokens).toBe(14_336)
     })
 
     it('derives the policy capability from the kind: a draft sent as contextual_ai is still blocked', async () => {
@@ -1195,9 +1197,9 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, { model: 'claude-haiku-4-5-20251001' })))
     await response.text()
 
-    expect(response.headers.get('x-katedra-model')).toBe('claude-opus-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-opus-5-6')
     const raw = JSON.parse(globalThis.fetch.mock.calls[0][1].body)
-    expect(raw.model).toBe('claude-opus-5-5')
+    expect(raw.model).toBe('claude-opus-5-6')
     expect(raw.system[0].cache_control).toEqual({ type: 'ephemeral' })
   })
 
@@ -1214,11 +1216,11 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(2)
     expect(providerBody(0).model).toBe('claude-haiku-5-5')
-    expect(providerBody(1).model).toBe('claude-sonnet-5-5')
-    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
-    const charged = chargeUnitsForUsage('claude-sonnet-5-5', { inputTokens: 12, outputTokens: 4 })
+    expect(providerBody(1).model).toBe('claude-sonnet-5-6')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-6')
+    const charged = chargeUnitsForUsage('claude-sonnet-5-6', { inputTokens: 12, outputTokens: 4 })
     expect(charged).toBe(22)
-    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-5', p_charged: charged })])
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-6', p_charged: charged })])
     expect(release).toHaveBeenCalledTimes(1)
     const failover = errorLog.mock.calls.map(([line]) => JSON.parse(line)).find((event) => event.eventName === 'ai_provider_attempt_failed')
     expect(failover).toMatchObject({ model: 'claude-haiku-5-5', status: 529, outcome: 'failover' })
@@ -1314,11 +1316,11 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     await response.text()
 
     expect(response.status).toBe(200)
-    // Pisac je claude-opus-5-5, pa recenzent nikad nije Opus.
-    expect(providerBody(0).model).toBe('claude-sonnet-5-5')
-    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    // Pisac je claude-opus-5-6, pa recenzent nikad nije Opus.
+    expect(providerBody(0).model).toBe('claude-sonnet-5-6')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-6')
     expect(response.headers.get('x-katedra-review-independence')).toBe('same-provider')
-    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-5' })])
+    expect(consumed()).toEqual([expect.objectContaining({ p_model: 'claude-sonnet-5-6' })])
   })
 
   it('final_review prefers a second provider when its key exists and marks it cross-provider', async () => {
@@ -1347,7 +1349,7 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
     await response.text()
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(2)
-    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-sonnet-5-6')
     expect(response.headers.get('x-katedra-review-independence')).toBe('same-provider')
   })
 
@@ -1433,12 +1435,12 @@ describe('POST /api/chat server-side model routing (owner decision 2026-12-11)',
 
     expect(response.status).toBe(200)
     expect(response.headers.get('x-katedra-ai-simulation')).toBe('active')
-    expect(response.headers.get('x-katedra-model')).toBe('claude-opus-5-5')
+    expect(response.headers.get('x-katedra-model')).toBe('claude-opus-5-6')
     expect(globalThis.fetch).not.toHaveBeenCalled()
     expect(body).toContain('[SIMULACIJA: tekst nije napisao AI]')
     expect(body).toContain('event: message_stop')
     const [settled] = consumed()
-    expect(settled).toMatchObject({ p_model: 'claude-opus-5-5' })
+    expect(settled).toMatchObject({ p_model: 'claude-opus-5-6' })
     expect(settled.p_in).toBeGreaterThan(0)
     expect(settled.p_out).toBeGreaterThan(0)
     expect(release).toHaveBeenCalledTimes(1)

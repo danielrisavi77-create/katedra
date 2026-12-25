@@ -74,13 +74,31 @@ const flat = (inputPerM: number, outputPerM: number, cacheReadPerM: number, cach
 
 const MODELS: readonly ModelSpec[] = [
   {
+    id: 'claude-opus-5-6',
+    provider: 'anthropic',
+    contextWindowTokens: 1_000_000,
+    maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
+    capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
+    prices: [{ effectiveFrom: null, tiers: [flat(4, 20, 0.2, 5)] }],
+    source: { url: ANTHROPIC_SOURCE, verifiedAt: '2026-12-25', note: 'Cijeli 1M kontekst po standardnoj cijeni. Trazi zadrzavanje podataka 30 dana kod Anthropica (bez ZDR-a).' },
+  },
+  {
     id: 'claude-opus-5-5',
     provider: 'anthropic',
     contextWindowTokens: 1_000_000,
     maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(4, 20, 0.2, 5)] }],
-    source: { url: ANTHROPIC_SOURCE, verifiedAt: VERIFIED, note: 'Cijeli 1M kontekst po standardnoj cijeni.' },
+    source: { url: ANTHROPIC_SOURCE, verifiedAt: VERIFIED, note: 'Cijeli 1M kontekst po standardnoj cijeni. Vise nije zadan; ostaje radi starih zapisa i povratka preko env varijable.' },
+  },
+  {
+    id: 'claude-sonnet-5-6',
+    provider: 'anthropic',
+    contextWindowTokens: 1_000_000,
+    maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
+    capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
+    prices: [{ effectiveFrom: null, tiers: [flat(2, 10, 0.1, 2.5)] }],
+    source: { url: ANTHROPIC_SOURCE, verifiedAt: '2026-12-25', note: 'Cijeli 1M kontekst po standardnoj cijeni.' },
   },
   {
     id: 'claude-sonnet-5-5',
@@ -89,7 +107,7 @@ const MODELS: readonly ModelSpec[] = [
     maxOutputTokens: ANTHROPIC_MAX_OUTPUT,
     capabilities: { streaming: true, explicitPromptCaching: true, imageInput: true, pdfInput: true },
     prices: [{ effectiveFrom: null, tiers: [flat(2, 10, 0.1, 2.5)] }],
-    source: { url: ANTHROPIC_SOURCE, verifiedAt: VERIFIED, note: 'Cijeli 1M kontekst po standardnoj cijeni.' },
+    source: { url: ANTHROPIC_SOURCE, verifiedAt: VERIFIED, note: 'Cijeli 1M kontekst po standardnoj cijeni. Vise nije zadan; ostaje radi starih zapisa i povratka preko env varijable.' },
   },
   {
     id: 'claude-haiku-5-5',

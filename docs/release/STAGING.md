@@ -102,7 +102,7 @@ Lektu `https://lektahr.netlify.app`. Prihvaća se samo `https://` adresa (ili
 Za server autopilot dodatno (inače studio piše iz preglednika kroz `/api/chat`,
 što simulacija također pokriva): `KATEDRA_AGENT_RUNS_ENABLED=true`,
 `KATEDRA_MATERIALS_ENABLED=true`, `KATEDRA_MATERIAL_DELETE_RPC_CONTRACT=v1`,
-`KATEDRA_SERVER_AUTOPILOT=true`, `KATEDRA_AGENT_MODEL=claude-opus-5-5`,
+`KATEDRA_SERVER_AUTOPILOT=true`, `KATEDRA_AGENT_MODEL=claude-opus-5-6`,
 `KATEDRA_WORKER_APP_URL=https://staging--katedra.netlify.app` i Lekta Edge
 Function prema [AGENTIC_STAGING_DEPLOY.md](./AGENTIC_STAGING_DEPLOY.md).
 

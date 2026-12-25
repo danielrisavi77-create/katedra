@@ -141,9 +141,9 @@ describe('matrica, proracun i odabir', () => {
     expect(coverageFromCounts(profiles, { 'b-diplomski': 5, 'a-zavrsni': 2 })).toMatchObject({ cellsWithTarget: 1, cellsMissingTheses: 2 })
   })
   it('proracun: procjena iz registra, nepoznat model nema cijenu, cuvar staje na limitu', () => {
-    const est = estimateCaseCostUsd({ wordsTarget: 10000, writerModel: 'claude-sonnet-5-5', judgeModel: 'claude-opus-5-5' })
+    const est = estimateCaseCostUsd({ wordsTarget: 10000, writerModel: 'claude-sonnet-5-6', judgeModel: 'claude-opus-5-6' })
     expect(est.usd).toBeGreaterThan(0)
-    expect(estimateCaseCostUsd({ wordsTarget: 10000, writerModel: 'nema-ga', judgeModel: 'claude-opus-5-5' })).toMatchObject({ usd: null, unknownModels: ['nema-ga'] })
+    expect(estimateCaseCostUsd({ wordsTarget: 10000, writerModel: 'nema-ga', judgeModel: 'claude-opus-5-6' })).toMatchObject({ usd: null, unknownModels: ['nema-ga'] })
     const g = new BudgetGuard(1)
     expect(g.canStart(0.6)).toBe(true)
     g.add(0.6)

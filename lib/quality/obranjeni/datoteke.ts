@@ -65,6 +65,8 @@ export interface StepRequestFile {
   system: string
   messages: TaskMessage[]
   maxOutputTokens: number
+  /** Napor modela kad nije zadani (kratki JSON koraci). */
+  effort?: 'low'
   promptHash: string
   /** Gdje upisati odgovor (datoteka s čistim tekstom; uz nju opcionalno <korak>.usage.json). */
   answerPath: string
@@ -84,7 +86,7 @@ export function staleTarget(ansPath: string): string {
 }
 
 export interface FileProvider {
-  call(input: { caseId: string; step: string; role: ModelRole; messages: TaskMessage[]; system?: string; maxOutputTokens?: number }): StepResult
+  call(input: { caseId: string; step: string; role: ModelRole; messages: TaskMessage[]; system?: string; maxOutputTokens?: number; effort?: 'low' }): StepResult
   readonly constants: RouteConstants
   readonly available: readonly ModelProvider[]
 }
@@ -94,14 +96,14 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
   return {
     constants: options.constants,
     available,
-    call({ caseId, step, role, messages, system: systemOverride, maxOutputTokens }) {
+    call({ caseId, step, role, messages, system: systemOverride, maxOutputTokens, effort }) {
       const system = systemOverride ?? options.constants.system
       const pick = routerPick(role, available)
       const reqPath = join(options.outDir, 'zahtjevi', caseId, `${step}.json`)
       const ansPath = join(options.outDir, 'odgovori', caseId, `${step}.txt`)
       const request: StepRequestFile = {
         version: 1, caseId, step, role, model: pick.model, provider: pick.provider, reviewIndependence: role === 'final_review' ? pick.independence : null,
-        system, messages, maxOutputTokens: maxOutputTokens ?? options.constants.maxOutputTokens,
+        system, messages, maxOutputTokens: maxOutputTokens ?? options.constants.maxOutputTokens, ...(effort ? { effort } : {}),
         promptHash: hashOf({ model: pick.model, system, messages }), answerPath: ansPath,
       }
       const existing = existsSync(reqPath) ? (JSON.parse(readFileSync(reqPath, 'utf8')) as StepRequestFile) : null
@@ -136,7 +138,7 @@ export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 export interface PaperCase {
   /** Studentov odgovor o podacima (meta.studentData). */
   studentData?: ManuscriptMetaV1['studentData']
-  id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string
+  id: string; title: string; topic: string; researchQuestion: string; workType: 's' | 'z' | 'd'; unitId: string; citationStyle?: string
   /** Hint Lektina profila (packProfileHintOf), kao što ga ruta daje stroju (resolveEngineProfile); bez profila null. */
   profileHint?: DoctrineProfileHint | null
   /** Raspon opsega slučaja (tvrda provjera benchmarka); uz raspon specifikacije ulazi u gornju granicu rada. */

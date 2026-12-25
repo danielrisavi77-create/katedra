@@ -38,7 +38,7 @@ import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec }
 import { REVIEW_SECTIONS } from './paper-spec/tables'
 import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
-import { BASE_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens } from './output-cap'
+import { BASE_OUTPUT_TOKENS, MAX_SIZED_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens, withThinkingReserve } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import { buildSourceRepairPrompt, sourceRepairOutputTokens } from './source-repair'
 import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
@@ -49,7 +49,7 @@ import { buildWebSearchPrompt, WEB_SEARCH_MAX_OUTPUT_TOKENS } from '../sources/w
 
 export { isWritingTaskBody, parseWritingTaskRequest, type ParsedWritingTask } from './request'
 export { TASK_INPUT_CAP } from './budget'
-export { BASE_OUTPUT_TOKENS, chainOutputCeiling, outputTokensForWords } from './output-cap'
+export { BASE_OUTPUT_TOKENS, chainOutputCeiling, outputTokensForWords, withThinkingReserve } from './output-cap'
 export { resolvePaperSpec, type PaperSpec } from './paper-spec'
 
 /** Vrsta istraživanja kojom se gradi plan i obrazloženje (za prikaz studentu uz plan). */
@@ -287,18 +287,25 @@ export function chapterWordCeiling(task: ParsedWritingTask['task'], ctx: EngineC
 }
 
 /**
- * Granica izlaza za zadatak (rezervacija i max_tokens su isti broj). Samo chapter_draft se mjeri po
- * opsegu dijela; ostali zadaci zadržavaju `base`. `ceiling` je najveći izlaz modela lanca
- * (chainOutputCeiling), pa granica nikad ne traži više nego što model smije vratiti.
+ * Granica izlaza za zadatak (rezervacija i max_tokens su isti broj). chapter_draft se mjeri po opsegu dijela, a plan
+ * dobiva najvecu granicu teksta (plan zavrsnog rada ima oko 8.100 tokena, diplomskog vise); ostali zadaci zadrzavaju
+ * `base`. `ceiling` je najveci izlaz modela lanca (chainOutputCeiling). Uz `inputChars` (sve sto model dobije) granica
+ * nosi i razmisljanje modela (withThinkingReserve); bez njega je to samo granica teksta.
  */
-export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number }): number {
+export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number; inputChars?: number }): number {
+  const text = taskTextTokens(task, ctx, limits)
+  return limits.inputChars === undefined ? text : withThinkingReserve(text, { ceiling: limits.ceiling, inputChars: limits.inputChars })
+}
+
+function taskTextTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number }): number {
   // Probir i pojmovi: izlaz je JSON po kandidatu, pa granica (i rezervacija) ide po broju kandidata, ne po zadanoj.
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_repair') return Math.max(1, Math.min(limits.ceiling, sourceRepairOutputTokens(ctx.repairItems?.length ?? 0)))
   if (task.kind === 'mentor_photo') return Math.max(1, Math.min(limits.ceiling, MENTOR_PHOTO_MAX_OUTPUT_TOKENS))
-  return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base: limits.base ?? BASE_OUTPUT_TOKENS, ceiling: limits.ceiling })
+  const base = task.kind === 'plan' || task.kind === 'plan_revision' ? MAX_SIZED_OUTPUT_TOKENS : limits.base ?? BASE_OUTPUT_TOKENS
+  return sizedOutputTokens({ targetWords: chapterWordCeiling(task, ctx), base, ceiling: limits.ceiling })
 }
 
 /**

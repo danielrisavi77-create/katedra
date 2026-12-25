@@ -40,7 +40,7 @@ describe('model registry', () => {
   })
 
   it('charges cache reads and Anthropic cache writes at their own rates', () => {
-    const opus = spec('claude-opus-5-5')
+    const opus = spec('claude-opus-5-6')
     const cost = costUsd(opus, { inputTokens: 10_000, cachedInputTokens: 6_000, cacheWriteInputTokens: 2_000, outputTokens: 1_000 })
     expect(cost).toBeCloseTo((2_000 * 4 + 6_000 * 0.2 + 2_000 * 5 + 1_000 * 20) / 1_000_000, 12)
     const sol = spec('gpt-6.2-sol')
@@ -48,7 +48,7 @@ describe('model registry', () => {
   })
 
   it('never lets cached or negative counts produce a negative or inflated cost', () => {
-    const opus = spec('claude-opus-5-5')
+    const opus = spec('claude-opus-5-6')
     expect(costUsd(opus, { inputTokens: 100, cachedInputTokens: 500, outputTokens: -5 })).toBeCloseTo(100 * 0.2 / 1_000_000, 12)
     expect(costUsd(opus, { inputTokens: Number.NaN, outputTokens: 0 })).toBe(0)
   })

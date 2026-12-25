@@ -23,7 +23,7 @@ describe('cost per paper estimate', () => {
     expect(first.map((estimate) => estimate.type)).toEqual(['seminar', 'zavrsni', 'diplomski'])
     for (const estimate of first) {
       expect(estimate.byRole.map((row) => [row.role, row.model])).toEqual([
-        ['writing', 'claude-opus-5-5'], ['checks', 'claude-haiku-5-5'], ['final_review', 'gemini-4-carbon'],
+        ['writing', 'claude-opus-5-6'], ['checks', 'claude-haiku-5-5'], ['final_review', 'gemini-4-carbon'],
       ])
       // Student nikad ne trosi vise jedinica nego uz danasnju naplatu.
       expect(estimate.routedUnits).toBeLessThanOrEqual(estimate.legacyUnits)

@@ -9,7 +9,7 @@ import { canonicalJson } from '../../manuscript/cloud-sync'
 import { messagesChars } from './budget'
 import { buildTaskMessages, TASK_INPUT_CAP, taskOutputTokens, type EngineContext } from './index'
 import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS } from './system-boundary'
-import { BASE_OUTPUT_TOKENS, chainOutputCeiling, MAX_SIZED_OUTPUT_TOKENS, OUTPUT_HEADROOM, outputTokensForWords, sizedOutputTokens, TOKENS_PER_WORD } from './output-cap'
+import { BASE_OUTPUT_TOKENS, chainOutputCeiling, MAX_SIZED_OUTPUT_TOKENS, OUTPUT_HEADROOM, outputTokensForWords, sizedOutputTokens, THINKING_RESERVE_TOKENS, TOKENS_PER_WORD, withThinkingReserve } from './output-cap'
 import { resolvePaperSpec } from './paper-spec'
 import { parseWritingTaskRequest } from './request'
 
@@ -58,7 +58,7 @@ const writingChain = resolveModelChain('writing', { ANTHROPIC_API_KEY: 'k', OPEN
 describe('granica izlaza po opsegu poglavlja', () => {
   it('registar ima provjeren najveći izlaz za svaki model lanca pisanja (nijedan null)', () => {
     for (const model of listModels()) expect(model.maxOutputTokens, model.id).toBeGreaterThanOrEqual(BASE_OUTPUT_TOKENS)
-    expect(writingChain.map((model) => model.id)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6.2-sol'])
+    expect(writingChain.map((model) => model.id)).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.2-sol'])
     expect(chainOutputCeiling(writingChain)).toBe(128_000)
   })
 
@@ -83,6 +83,23 @@ describe('granica izlaza po opsegu poglavlja', () => {
     expect(sizedOutputTokens({ targetWords: 100_000, ceiling: 10_240 })).toBe(10_240)
     // Mjerenje nikad iznad stropa rezervacije, ni kad model smije više.
     expect(sizedOutputTokens({ targetWords: 100_000, ceiling: 65_536 })).toBe(MAX_SIZED_OUTPUT_TOKENS)
+  })
+
+  it('razmišljanje modela ima svoj dio povrh teksta, ali rezervacija uvijek stane pod dnevni strop', () => {
+    const ceiling = 128_000
+    expect(withThinkingReserve(BASE_OUTPUT_TOKENS, { ceiling, inputChars: 30_000 })).toBe(BASE_OUTPUT_TOKENS + THINKING_RESERVE_TOKENS)
+    expect(withThinkingReserve(700, { ceiling: 1_000, inputChars: 0 })).toBe(1_000)
+    // Najveća omotnica: dodatak se smanji, granica teksta ostaje cijela.
+    const full = withThinkingReserve(MAX_SIZED_OUTPUT_TOKENS, { ceiling, inputChars: 118_200 })
+    expect(full).toBeGreaterThanOrEqual(MAX_SIZED_OUTPUT_TOKENS)
+    expect(full).toBeLessThan(MAX_SIZED_OUTPUT_TOKENS + THINKING_RESERVE_TOKENS)
+    for (const inputChars of [0, 30_000, 60_000, 118_200]) {
+      const cap = withThinkingReserve(MAX_SIZED_OUTPUT_TOKENS, { ceiling, inputChars })
+      expect(estimateChatCharge({ inputChars, model: writingChain.map((model) => model.id), maxOutputTokens: cap, outputWeight: 5 })).toBeLessThanOrEqual(AI_COST_LIMITS.maxDailyCharge)
+    }
+    // Plan završnog rada iz probe: 8.095 tokena teksta i 3.645 razmišljanja nisu stali u 8.192.
+    const plan = context({ kind: 'plan' })
+    expect(taskOutputTokens(plan.task, plan.ctx, { ceiling, inputChars: 30_000 })).toBeGreaterThan(8_095 + 3_645)
   })
 
   it('model bez provjerene granice svodi lanac na zadanu granicu; najmanji model lanca odlučuje', () => {
@@ -146,8 +163,8 @@ describe('granica izlaza po opsegu poglavlja', () => {
     }
     // Negativna kontrola: rezervacija po staroj granici ne pokriva poglavlje koje iskoristi novu.
     const oldReserved = estimateChatCharge({ inputChars, model: ids, maxOutputTokens: BASE_OUTPUT_TOKENS, outputWeight: 5, at })
-    expect(chargeUnitsForUsage('claude-opus-5-5', { inputTokens, outputTokens: cap }, at, 5)).toBeGreaterThan(oldReserved)
-    expect(getModelSpec('claude-opus-5-5')?.maxOutputTokens).toBeGreaterThanOrEqual(cap)
+    expect(chargeUnitsForUsage('claude-opus-5-6', { inputTokens, outputTokens: cap }, at, 5)).toBeGreaterThan(oldReserved)
+    expect(getModelSpec('claude-opus-5-6')?.maxOutputTokens).toBeGreaterThanOrEqual(cap)
   })
 
   it('rezervacija najdužeg poglavlja uvijek stane pod dnevni strop (diplomski s poglavljem od 8700 riječi)', () => {

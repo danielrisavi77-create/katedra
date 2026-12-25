@@ -22,7 +22,7 @@ export function coderBChainFor(servedCoderAModels: readonly string[], env: Env =
 }
 
 /** Kandidati arbitra redom prednosti (odjeljak 8: gemini-4-carbon), zatim ostali modeli registra iz liste kodera. */
-export const ARBITER_CANDIDATES: readonly string[] = [EMPIRICAL_COST_ASSUMPTIONS.arbiterModel, 'gpt-6.2-astra', 'claude-opus-5-5', ...SAME_PROVIDER_CODER_FALLBACKS]
+export const ARBITER_CANDIDATES: readonly string[] = [EMPIRICAL_COST_ASSUMPTIONS.arbiterModel, 'gpt-6.2-astra', 'claude-opus-5-6', ...SAME_PROVIDER_CODER_FALLBACKS]
 
 export interface ArbiterChain {
   models: ModelSpec[]

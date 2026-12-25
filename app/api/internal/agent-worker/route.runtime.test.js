@@ -166,7 +166,7 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     expect(response.headers.get('x-request-id')).toBe('worker-request-1')
     expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({
       apiKey: 'provider-secret',
-      model: 'claude-opus-5-5',
+      model: 'claude-opus-5-6',
       timeoutMs: 150_000,
     }))
     expect(mocks.runAgentWorkerLoop).toHaveBeenCalledWith(
@@ -183,7 +183,7 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
 
     await POST(request())
 
-    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'anthropic', model: 'claude-opus-5-5' }))
+    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'anthropic', model: 'claude-opus-5-6' }))
     expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ id: 'anthropic-checks', model: 'claude-haiku-5-5' }))
     const { providers, assignments } = mocks.createProviderRouter.mock.calls[0][0]
     expect(assignments).toEqual({
@@ -202,8 +202,8 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     const { providers, assignments } = mocks.createProviderRouter.mock.calls[0][0]
     expect(assignments.writing).toBe('anthropic')
     expect(assignments.review).toBe('anthropic-final_review')
-    expect(providers.find((provider) => provider.id === 'anthropic').model).toBe('claude-opus-5-5')
-    expect(providers.find((provider) => provider.id === 'anthropic-final_review').model).toBe('claude-sonnet-5-5')
+    expect(providers.find((provider) => provider.id === 'anthropic').model).toBe('claude-opus-5-6')
+    expect(providers.find((provider) => provider.id === 'anthropic-final_review').model).toBe('claude-sonnet-5-6')
   })
 
   it('keeps scan intake on the approved Anthropic vision path when the checks model is another provider', async () => {
@@ -285,7 +285,7 @@ describe('POST /api/internal/agent-worker runtime contract', () => {
     const response = await POST(request())
 
     expect(response.status).toBe(200)
-    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ apiKey: 'simulacija-bez-kljuca', model: 'claude-opus-5-5' }))
+    expect(mocks.createAnthropicAgentProvider).toHaveBeenCalledWith(expect.objectContaining({ apiKey: 'simulacija-bez-kljuca', model: 'claude-opus-5-6' }))
     expect(mocks.createGatewayAgentProvider).not.toHaveBeenCalled()
     expect(mocks.runAgentWorkerLoop).toHaveBeenCalledTimes(1)
   })
