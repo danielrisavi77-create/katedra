@@ -18,6 +18,7 @@ type AnthropicPayload = {
   system?: string
   signal?: AbortSignal
   maxTokens?: number
+  effort?: 'low'
   images?: Array<{ mimeType: string; data: string }>
 }
 
@@ -158,7 +159,7 @@ export function createAnthropicAgentProvider({
         return
       }
 
-      const { messages, system, signal, maxTokens, images } = parsed.value
+      const { messages, system, signal, maxTokens, effort, images } = parsed.value
       const providerMessages = images?.length ? addImagesToMessages(messages!, images) : messages
       const requestTimeout = createRequestTimeout(signal, timeoutMs)
       try {
@@ -175,6 +176,7 @@ export function createAnthropicAgentProvider({
               model,
               stream: true,
               max_tokens: maxTokens ?? 4096,
+              ...(effort === 'low' ? { output_config: { effort } } : {}),
               // Stabilni system prefiks (doktrina agenta) oznacen za prompt caching; ispod minimalne
               // duljine Anthropic ga jednostavno ne cacheira.
               ...(system ? { system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] } : {}),

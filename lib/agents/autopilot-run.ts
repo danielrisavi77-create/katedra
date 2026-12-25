@@ -60,7 +60,7 @@ import { AgentBillingReconciliationError } from './billing-errors'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { getModelSpec } from '../server/ai/model-registry'
-import { roleForTask, type ModelRole } from '../server/ai/model-router'
+import { effortForTask, roleForTask, type ModelRole } from '../server/ai/model-router'
 import { canonicalJson } from '../manuscript/cloud-sync'
 import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, specForManuscript, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '../server/writing-engine'
 import { specSectionFor } from '../server/writing-engine/paper-spec'
@@ -105,7 +105,8 @@ export const AUTOPILOT_OUTPUT_CAPS: Readonly<Partial<Record<WritingTaskKind, num
   ai_statement: 1_024,
   // Dio poglavlja za provjeru citata je od granice ulaza od 60.000 znakova trostruko dulji (CITATION_CHUNK_CHARS
   // 12.000 -> 36.000), pa i nalaza po dijelu može biti trostruko više: izlaz ×3, da JSON nalaza ne bude odrezan.
-  citation_check: 6_144,
+  // 2026-12-25: isto kao na /api/chat (8.192); uz dodatak za razmišljanje najdulja izmjerena provjera (12.721) stane.
+  citation_check: 8_192,
   // Najviše pet rečenica po pozivu (SOURCE_REPAIR_LIMITS.items), isti račun kao na /api/chat (sourceRepairOutputTokens).
   source_repair: 3_900,
 }
@@ -674,9 +675,10 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec) }, false)
       if (plan.mode !== 'model') return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
       try {
+        const messages = buildAutopilotMessages(input.manuscript, plan, engine)
         prepared.push({
-          messages: buildAutopilotMessages(input.manuscript, plan, engine),
-          maxOutputTokens: plan.maxOutputTokens,
+          messages,
+          maxOutputTokens: autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id, envelopeChars(messages)),
           requestId: parts.length === 1 ? autopilotCitationRequestId(input.runId, step) : autopilotCitationRequestId(input.runId, step, index + 1),
         })
       } catch (error) {
@@ -697,7 +699,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     for (const part of prepared) {
       const run = () => executeBilled(input.billing.db, {
         provider,
-        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages: part.messages, maxTokens: part.maxOutputTokens } },
+        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages: part.messages, maxTokens: part.maxOutputTokens, effort: effortForTask('citation_check') } },
         execution: executionFor(step),
         userId: input.userId,
         projectId: input.projectId,
@@ -755,12 +757,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       const plan = model(task, context, false)
       if (plan.mode !== 'model') throw new AutopilotContextError('Popravak izvora nema zadatak modela.')
       const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+      const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id, envelopeChars(messages))
       const run = () => executeBilled(input.billing.db, {
         provider,
-        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: plan.maxOutputTokens } },
+        agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: maxOutputTokens, effort: effortForTask(task.kind) } },
         execution: executionFor(step), userId: input.userId, projectId: input.projectId,
         requestId: autopilotSourceRepairRequestId(input.runId, step, index),
-        agent: 'citation', model: provider.model || provider.id, maxOutputTokens: plan.maxOutputTokens, providerOptions: { structuredEvidence: false },
+        agent: 'citation', model: provider.model || provider.id, maxOutputTokens, providerOptions: { structuredEvidence: false },
         authorizeStart: async () => {
           if (!serverWritingEnabled()) throw new CitationCheckNotStarted(CITATION_CHECK_SERVER_OFF)
           if ((await policy()).state !== 'allowed') throw new CitationCheckNotStarted(CITATION_CHECK_POLICY_UNKNOWN)
