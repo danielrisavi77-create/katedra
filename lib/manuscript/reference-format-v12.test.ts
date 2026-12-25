@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { referenceSegments, referenceText } from './reference-format'
-import { sentenceCaseTitle } from './reference-format-title'
+import { sentenceCaseTitle, venueCase } from './reference-format-title'
 import { citationKeyFor, renderCitationKeys } from './citation-keys'
 import { citedReferenceList } from './reference-list'
 import type { ManuscriptSourceV1 } from './types'
@@ -17,6 +17,15 @@ describe('naslov velikim slovima', () => {
     expect(sentenceCaseTitle('ZDRAVLJE U HRVATSKOJ')).toBe('Zdravlje u Hrvatskoj')
     expect(sentenceCaseTitle('ODNOSI U HRVATSKOJ OBITELJI')).toBe('Odnosi u hrvatskoj obitelji')
   })
+  it('redni broj i godina ne otvaraju novu rečenicu, a točka iza riječi da', () => {
+    expect(sentenceCaseTitle('INFLACIJA U RH U RAZDOBLJU OD 2019. DO 2023. GODINE')).toBe('Inflacija u RH u razdoblju od 2019. do 2023. godine')
+    expect(sentenceCaseTitle('NADZOR RADNIKA. PRAVNI OKVIR')).toBe('Nadzor radnika. Pravni okvir')
+  })
+  it('naziv časopisa: engleski s velikim slovima riječi, hrvatski rečenično, uobičajen i kratica nepromijenjeni', () => {
+    expect(venueCase('AGORA INTERNATIONAL JOURNAL OF JURIDICAL SCIENCES')).toBe('Agora International Journal of Juridical Sciences')
+    expect(venueCase('ZBORNIK RADOVA PRAVNOG FAKULTETA')).toBe('Zbornik radova pravnog fakulteta')
+    for (const venue of ['Ekonomska misao i praksa', 'PLOS ONE', 'JAMA']) expect(venueCase(venue)).toBe(venue)
+  })
   it('negativna kontrola: uobičajen naslov i kratica kao naslov ostaju kakvi jesu', () => {
     for (const title of ['ISO 15243:2017 Rolling bearings', 'Primjena GDPR-a u hrvatskom pravu', 'NATO']) expect(sentenceCaseTitle(title)).toBe(title)
   })
@@ -29,6 +38,10 @@ describe('svezak, broj i stranice', () => {
     expect(referenceText(article, { style: 'harvard' })).toContain('Acta Medica Croatica, 67(1), str. 29–33.')
     expect(referenceText(article, { style: 'chicago' })).toContain('Acta Medica Croatica 67 (1): 29–33.')
     expect(referenceText(article, { style: 'vancouver' })).toContain('Acta Medica Croatica. 2016;67(1):29–33.')
+  })
+  it('godina upisana uz svezak ne ponavlja se, a dvojni svezak ostaje', () => {
+    expect(referenceText(src({ venue: 'Politika', volume: '54 (2025)', issue: '2', pages: '51-68' }))).toContain('Politika 54(2): 51–68.')
+    expect(referenceText(src({ venue: 'Politika', volume: '54 (3)', pages: '51-68' }))).toContain('Politika 54 (3)')
   })
   it('nepoznato ostaje prazno, a broj članka nije stranica', () => {
     expect(referenceText({ ...article, volume: undefined, issue: undefined, pages: undefined })).toBe('Horvat, Ivan (2016) Naslov rada. Acta Medica Croatica.')

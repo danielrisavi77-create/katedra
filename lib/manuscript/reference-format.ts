@@ -4,7 +4,7 @@
 // ispravan provjerava isključivo Lekta.
 import { authorNames, initialsOf, type AuthorName } from '../academic/author-names'
 import { legalReference } from '../academic/legal-source'
-import { sentenceCaseTitle } from './reference-format-title'
+import { sentenceCaseTitle, venueCase } from './reference-format-title'
 import type { ManuscriptSourceV1 } from './types'
 
 export interface ReferenceSegment { text: string; italic?: boolean }
@@ -80,7 +80,7 @@ function publicationPlace(source: ManuscriptSourceV1): string {
   // "Routledge eBooks" uz poglavlje ne govori u kojoj je knjizi.
   if (/\beBooks$/i.test(raw)) return source.type === 'chapter' ? '' : raw.replace(/\s+eBooks$/i, '')
   const [journal, subtitle] = raw.split(/\s:\s/)
-  return cleanTitle(source.type === 'article' && /(?:časopis|zbornik|revija|glasilo|journal|review|revue)/iu.test(subtitle ?? '') ? journal : raw)
+  return venueCase(cleanTitle(source.type === 'article' && /(?:časopis|zbornik|revija|glasilo|journal|review|revue)/iu.test(subtitle ?? '') ? journal : raw))
 }
 
 /** Vrsta i ustanova ocjenskog rada; bez podatka o vrsti stoji opći naziv, a ustanova koju registar ne navodi ostaje prazna. */
@@ -162,7 +162,8 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const place = publicationPlace(source)
   const thesis = source.type === 'thesis'
   const venue = thesis ? thesisLabel(place) : place
-  const volume = source.volume?.trim() ?? ''
+  // Registar zna uz svezak upisati i godinu ("54 (2025)"); godina već stoji u zapisu.
+  const volume = (source.volume?.trim() ?? '').replace(/\s*\((?:19|20)\d{2}\)$/, '')
   // Sažetak s kongresa objavljen u svesku časopisa navodi se kao članak: inače iz zapisa nestanu svezak i broj.
   const article = source.type === 'article' || (source.type === 'conference' && Boolean(volume) && !/proceedings|zbornik|conference|konferencij|lecture notes/i.test(venue))
   const chapter = !article && (source.type === 'chapter' || source.type === 'conference') && Boolean(venue)
