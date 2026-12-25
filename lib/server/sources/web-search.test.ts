@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
+import { isJudgment } from '../../academic/legal-source'
 import { CHARGE_UNIT_USD, chargeUnitsForUsage } from '../../ai/cost-policy'
 import { parseWebSearchAnswer, webUrlKey } from '../../manuscript/source-web'
 import { DATA_CLOSE } from '../writing-engine/fence'
@@ -175,7 +176,7 @@ describe('tekstna polja bez poveznica', () => {
 
 describe('naslov koji je ime datoteke', () => {
   const titleOf = (url: string, title: string) => {
-    const key = url.replace('https://', '')
+    const key = webUrlKey(url) as string
     const results = new Map<string, WebSearchResultRecord>([[key, { url, title, pageAge: null }]])
     return validateWebSearchAnswer(JSON.stringify({ kandidati: [{ url, naslov: title, vrsta: 'ostalo' }] }), results, NOW).hits.map((h) => h.title)
   }
@@ -183,6 +184,16 @@ describe('naslov koji je ime datoteke', () => {
   it('gubi datum i oznaku jezika, a ime bez ijedne prave riječi otpada', () => {
     expect(titleOf('https://edps.example/20-01-31_guidelines_on_electronic_communications_en.pdf', '20 01 31 guidelines on electronic communications en')).toEqual(['Guidelines on electronic communications'])
     expect(titleOf('https://zastita.example/wp_55.pdf', 'wp 55')).toEqual([])
+  })
+
+  it('odluka sa zakon.hr dobiva sud i oznaku iz poveznice, a stranica bez njih otpada', () => {
+    const page = 'Baza je ažurirana 08.06.2026. zaključno sa NN 43/26  EU 2024/2679'
+    const at = (path: string) => titleOf(`https://www.zakon.hr/${path}`, page)
+    expect(at('c/sudska-praksa/483979/rev-108-2020-2-vrhovni-sud-republike-hrvatske')).toEqual(['Vrhovni sud Republike Hrvatske, Rev 108/2020-2'])
+    expect(at('c/sudska-praksa/38429/revr-1874-14-vrhovni-sud-republike-hrvatske')).toEqual(['Vrhovni sud Republike Hrvatske, Revr 1874/14'])
+    expect(at('c/sudska-praksa/7/u-iii-1234-2019-ustavni-sud-republike-hrvatske')).toEqual(['Ustavni sud Republike Hrvatske, U-III-1234/2019'])
+    expect(isJudgment({ type: 'legal', title: 'Vrhovni sud Republike Hrvatske, Revr 1874/14' })).toBe(true)
+    expect(at('cms.htm?id=407')).toEqual([])
   })
 
   it('negativna kontrola: pravi naslov s godinom sprijeda ostaje kakav jest', () => {
