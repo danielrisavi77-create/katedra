@@ -83,6 +83,13 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
     expect(text).toMatch(new RegExp(`\\[I3\\] Sardelić \\(2020\\)[^\\n]*\\| ${METADATA_ONLY}`))
   })
 
+  it('zamišljeni primjer i već označena rečenica nisu nalaz, a stvarna brojka bez izvora jest', () => {
+    const text = prompt()
+    expect(text).toContain('Nisu nalaz: zamišljeni primjer i račun iz njegovih brojki')
+    expect(text).toContain('Rečenicu s oznakom [TREBA IZVOR] ne ponavljaj')
+    expect(text).toContain('Stvarna brojka, definicija ili nalaz bez izvora jest nalaz')
+  })
+
   it('dugo poglavlje: svaki dio stane pod granicu, popis necitiranih reže se prije sažetaka citiranih', () => {
     // Prezimena samo od slova: "Prezime1" i "Prezime0" bila bi isto prezime za parser citata.
     const surname = (index: number) => `Prezime${'abcdefghijklmnopqrstuvwxyz'[index % 26]}${'xyz'[Math.floor(index / 26)]}`
@@ -102,7 +109,7 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
       expect(text, `prvi citirani izvor ${first}`).toContain(`SAZ${first}-`)
     }
     // Poglavlje koje ostavlja malo mjesta uz uputu i citira jedan izvor: sažetak citiranog ostaje, popis ostalih ode.
-    const single = Array.from({ length: 1_000 }, (_, n) => `Tvrdnja ${n} o populizmu na društvenim mrežama (${surname(0)}, 2020).`).join(' ').slice(0, TASK_INPUT_CAP - 5_000)
+    const single = Array.from({ length: 1_000 }, (_, n) => `Tvrdnja ${n} o populizmu na društvenim mrežama (${surname(0)}, 2020).`).join(' ').slice(0, TASK_INPUT_CAP - 5_500)
     const tight = prompt({ chapterText: single, sources: many })
     expect(tight.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     expect(tight).toContain('SAZ0-')
