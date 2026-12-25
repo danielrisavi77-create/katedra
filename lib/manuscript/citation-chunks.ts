@@ -14,11 +14,13 @@ import { AI_PROBLEMS, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, extractCitationJs
 /**
  * Veličina dijela za provjeru citata prati izlaz, ne ulaz: model prije nalaza razmišlja razmjerno tekstu koji provjerava.
  * Proba 2026-12-25 (Haiku 5.5, nizak napor, granica 14.336 tokena): dio od 8.400 do 11.000 znakova trošio je 11.000 do 26.000
- * tokena i često ostao odrezan, a dio od 4.200 znakova 7.000 do 8.000. Ukupno vrijeme i izlaz poglavlja ostaju približno isti.
+ * tokena i često ostao odrezan, a dio od 4.200 znakova 7.000 do 8.000. Uz dijelove od 5.000 znakova i građu punu propisa jedan je
+ * dio od njih šest ipak ostao odrezan, a odrezan dio obara provjeru cijelog poglavlja. Granicu izlaza ne diže dnevni strop
+ * rezervacije (output-cap.ts), pa je dio manji. Ukupno vrijeme i izlaz poglavlja ostaju približno isti.
  */
-export const CITATION_SINGLE_MAX_CHARS = 6_000
+export const CITATION_SINGLE_MAX_CHARS = 5_000
 /** Najveći dio duljeg poglavlja; ostatak upute do granice ulaza nosi građu citiranih izvora. */
-export const CITATION_CHUNK_CHARS = 5_000
+export const CITATION_CHUNK_CHARS = 4_000
 
 interface Span { start: number; end: number }
 
