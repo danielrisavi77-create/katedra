@@ -48,6 +48,7 @@ import {
   disciplineFor,
 } from '../manuscript/autopilot'
 import { mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
+import { reviewCitationCheck } from '../manuscript/citation-review'
 import { priorFootnotes } from '../manuscript/footnotes'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
@@ -509,6 +510,11 @@ export function autopilotCitationRequestId(runId: string, step: Pick<AgentStepRe
   return requestIdFor(`${runId}:${step.id}:${step.attempt}:citati${part === undefined ? '' : `:${part}`}`, 'katedra-citati')
 }
 
+/** Ključ pregleda tvrdnji bez izvora (:citati-pregled:1..n) iza provjere citata; vlastita naplata i oporavak. */
+export function autopilotCitationReviewRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, index: number): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:citati-pregled:${index}`, 'katedra-citati')
+}
+
 /** Ključ jednog poziva popravka izvora (prijedlog ili ponovljena provjera), redom unutar koraka; vlastita naplata i oporavak. */
 export function autopilotSourceRepairRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, index: number): string {
   return requestIdFor(`${runId}:${step.id}:${step.attempt}:izvori:${index}`, 'katedra-izvori')
@@ -667,7 +673,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     const provider = input.providerForRole('checks')
     if (!provider) return { check: { status: 'failed', message: CITATION_CHECK_UNAVAILABLE } }
     const parts = citationParts(chapterText, autopilotEvidence(input.spec, sectionId), input.manuscript.sources)
-    const prepared: Array<{ messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }> = []
+    type Prepared = { messages: ReturnType<typeof buildAutopilotMessages>; maxOutputTokens: number; requestId: string }
+    const prepared: Prepared[] = []
     for (let index = 0; index < parts.length; index += 1) {
       const evidence = citationEvidence(parts[index], autopilotEvidence(input.spec, sectionId), Object.values(input.spec.evidence ?? {}).flat(), input.manuscript.sources)
       const plan = model({ kind: 'citation_check', sectionId }, { chapterText: parts[index], ...(evidence.length ? { evidence } : {}), ...readInRun(input.spec) }, false)
@@ -694,8 +701,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     }
     let usage: UsageRecord | undefined
     const outputs: string[] = []
-    for (const part of prepared) {
-      const run = () => executeBilled(input.billing.db, {
+    const billed = (part: Prepared) => executeBilled(input.billing.db, {
         provider,
         agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages: part.messages, maxTokens: part.maxOutputTokens, effort: effortForTask('citation_check') } },
         execution: executionFor(step),
@@ -710,6 +716,26 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         // Ostatak budzeta od trenutka poziva, ne od odluke o pokretanju (rezervacija i start traju).
         providerTimeoutMs: () => Math.max(1, citationCheckBudgetMs(step, now()) ?? 1),
       })
+    /**
+     * Drugi pogled na tvrdnje bez izvora (citation-review.ts): vlastiti ključ i naplata, isti prekidač, pravilo i ostatak
+     * leasea. Provjera je tada već gotova, pa pregled koji se ne pokrene ili ne uspije ostavlja sve nalaze.
+     */
+    const reviewed = async (raw: string): Promise<AgentCitationCheckV1> => ({
+      status: 'done',
+      output: await reviewCitationCheck(raw, chapterText, async (review, index) => {
+        const plan = model({ kind: 'citation_check', sectionId }, { ...review }, false)
+        if (plan.mode !== 'model') throw new AutopilotContextError('Pregled nalaza nema zadatak modela.')
+        const messages = buildAutopilotMessages(input.manuscript, plan, engine)
+        const part = { messages, maxOutputTokens: autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id, envelopeChars(messages)), requestId: autopilotCitationReviewRequestId(input.runId, step, index + 1) }
+        let result: Awaited<ReturnType<typeof billed>>
+        // Izgubljena potvrda: isti ključ vraća izvorni odgovor bez novog poziva modela.
+        try { result = await billed(part) } catch (error) { if (error instanceof CitationCheckNotStarted) throw error; result = await billed(part) }
+        usage = usage ? addUsage(usage, result.usage) : result.usage
+        return typeof result.output === 'string' ? result.output : ''
+      }),
+    })
+    for (const part of prepared) {
+      const run = () => billed(part)
       let result: Awaited<ReturnType<typeof run>>
       try {
         result = await run()
@@ -732,10 +758,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       if (!output) return { check: { status: 'failed', message: 'AI provjera citata nije vratila odgovor.' }, usage }
       outputs.push(output)
     }
-    if (outputs.length === 1) return { check: { status: 'done', output: outputs[0] }, usage }
+    if (outputs.length === 1) { const check = await reviewed(outputs[0]); return { check, usage } }
     const merged = mergeCitationCheckOutputs(outputs)
     if (merged.ok === false) return { check: { status: 'failed', message: `AI provjera citata za dio ${merged.part} od ${outputs.length} nije bila čitljiva; prikazani su nalazi lokalne provjere.` }, usage }
-    return { check: { status: 'done', output: merged.raw }, usage }
+    const check = await reviewed(merged.raw)
+    return { check, usage }
   }
 
   /**

@@ -35,6 +35,7 @@ import {
   applyPlanToManuscript, assembleBody, chapterSectionsToWrite, disciplineFor, fallbackPlan, pagesToWords, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
 } from '../../manuscript/autopilot'
 import { mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
+import { reviewCitationCheck } from '../../manuscript/citation-review'
 import { priorFootnotes } from '../../manuscript/footnotes'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type CitationFinding } from '../../manuscript/citation-check'
 import { ownNumbers } from '../../empirical/data/check'
@@ -448,6 +449,17 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
       const merged = mergeCitationCheckOutputs(outputs)
       result.citationChecks[section.title] = merged.ok === false ? `nečitljiv odgovor provjere za dio ${merged.part}: ${merged.reason}` : merged.raw
     }
+
+    // Drugi pogled na tvrdnje bez izvora, kao u studiju; odgovor koji još nedostaje zaustavlja tok.
+    let reviewWaits = false
+    if (parseCitationCheckResponse(result.citationChecks[section.title], text).ok) {
+      result.citationChecks[section.title] = await reviewCitationCheck(result.citationChecks[section.title], text, async (review, index) => {
+        const answer = ask(`pregled-nalaza-${tag}-${index + 1}`, { kind: 'citation_check', sectionId: section.id }, { ...review })
+        if (!answer) { reviewWaits = true; throw new Error('čeka odgovor') }
+        return answer.text
+      })
+    }
+    if (reviewWaits) return result
 
     // Popravak izvora iza provjere citata (lib/manuscript/source-repair). Svaki poziv je zaseban korak; kad odgovora još
     // nema, tok staje, a pri nastavku isti odgovori daju iste sljedeće zahtjeve.

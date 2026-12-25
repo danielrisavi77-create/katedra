@@ -22,6 +22,7 @@ import { planConsistency, unreachableMinimum } from '../../../../lib/academic/pl
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
+import { reviewCitationCheck } from '../../../../lib/manuscript/citation-review'
 import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
 import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, sessionDrafts, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
@@ -259,7 +260,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         })
       }, citationParts(chapter.text, own, sources, records))
       if (checked.ok === false) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
-      const parsed = parseCitationCheckResponse(checked.raw, chapter.text, sourcesForAi(manuscript))
+      // Drugi pogled: autorov zaključak iz citiranih rečenica nije tvrdnja bez izvora.
+      const raw = await reviewCitationCheck(checked.raw, chapter.text, (review) => streamAiTask({ manuscript, task: { kind: 'citation_check', sectionId }, context: { ...review }, signal, onText: () => {} }))
+      if (signal.aborted) return true
+      const parsed = parseCitationCheckResponse(raw, chapter.text, sourcesForAi(manuscript))
       if (!parsed.ok) { apply({ type: 'citation_check_failed', taskId, message: 'AI provjera nije uspjela: odgovor nije bio čitljiv.' }); return false }
       apply({ type: 'citation_check_done', taskId, findings: mergeFindings(local.findings, parsed.findings) })
       return false

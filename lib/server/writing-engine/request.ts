@@ -17,6 +17,7 @@ import { isScreenSourceType } from '../../manuscript/screen-meta'
 import { sectionLabel } from '../sources/html-text'
 import { firstPageOf } from '../sources/normalize'
 import { abstractRef, passageRef, type SourceRepairItem } from '../../manuscript/source-repair/contract'
+import { parseReviewSentences } from './citation-review-prompt'
 import { parseRepairItems } from './source-repair'
 import { MENTOR_PHOTO_TASK, parseMentorPhoto, type MentorPhoto } from './mentor-photo'
 
@@ -42,6 +43,8 @@ export interface ParsedWritingTask {
   sourceScreen?: SourceScreenSnapshot
   /** source_repair: rečenice s nalazom i oznake odlomaka iz istog zahtjeva. */
   repairItems?: SourceRepairItem[]
+  /** citation_check: prijavljene rečenice za drugi pogled. */
+  reviewSentences?: string[]
   /** mentor_photo: provjerena slika bez metapodataka. */
   photo?: MentorPhoto
 }
@@ -470,6 +473,8 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
     const repairItems = kind === 'source_repair'
       ? parseRepairItems(context.repairItems, new Set([...evidence.map(passageRef), ...manuscript.sources.map((source) => abstractRef(source.id))]), (message, large) => (large ? tooBig(message) : bad(message)))
       : null
+    if (context.reviewSentences !== undefined && kind !== 'citation_check') bad('Pregled nalaza ide samo uz provjeru citata.')
+    const reviewSentences = context.reviewSentences === undefined ? null : parseReviewSentences(context.reviewSentences, chapterText, (message, large) => (large ? tooBig(message) : bad(message)))
     const photo = kind === MENTOR_PHOTO_TASK ? parseMentorPhoto(context.photo) : null
     if (photo?.ok === false) throw new Reject(photo.status, photo.error)
     return {
@@ -491,6 +496,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         ...(revision ? { revision } : {}),
         ...(sourceScreen ? { sourceScreen } : {}),
         ...(repairItems ? { repairItems } : {}),
+        ...(reviewSentences ? { reviewSentences } : {}),
         ...(photo?.ok ? { photo: photo.value } : {}),
       },
     }

@@ -31,6 +31,7 @@ import { cleanAbstract, familyNames } from '../../academic/source-names'
 import { legalEvidence, legalMissingArticles, legalMissingNote } from '../legal-texts'
 import { ContextTooLargeError, EVIDENCE_TOP, fitToCap, TASK_INPUT_CAP, OUTLINE_FLOOR, PLAN_FLOOR, PREVIOUS_FLOOR, CARRIED_FLOOR, type ContextLimits, type CutStep } from './budget'
 import { buildDiagramPrompt } from './diagram-prompt'
+import { buildCitationReviewPrompt, citationReviewOutputTokens } from './citation-review-prompt'
 import { buildCitationCheckMessages } from './citation-prompt'
 import { carriedFor, carriedItems } from '../../manuscript/carry-over'
 import { workDecisions } from '../../manuscript/consistency'
@@ -302,6 +303,7 @@ function taskTextTokens(task: ParsedWritingTask['task'], ctx: EngineContext, lim
   if (task.kind === 'source_screen') return Math.max(1, Math.min(limits.ceiling, screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? [])))
   if (task.kind === 'source_concepts') return Math.max(1, Math.min(limits.ceiling, CONCEPT_MAX_OUTPUT_TOKENS))
   if (task.kind === 'source_web_search') return Math.max(1, Math.min(limits.ceiling, WEB_SEARCH_MAX_OUTPUT_TOKENS))
+  if (ctx.reviewSentences) return Math.max(1, Math.min(limits.ceiling, citationReviewOutputTokens(ctx.reviewSentences.length)))
   if (task.kind === 'source_repair') return Math.max(1, Math.min(limits.ceiling, sourceRepairOutputTokens(ctx.repairItems?.length ?? 0)))
   if (task.kind === 'mentor_photo') return Math.max(1, Math.min(limits.ceiling, MENTOR_PHOTO_MAX_OUTPUT_TOKENS))
   const base = task.kind === 'plan' || task.kind === 'plan_revision' ? MAX_SIZED_OUTPUT_TOKENS : limits.base ?? BASE_OUTPUT_TOKENS
@@ -517,6 +519,10 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       return fitToCap((limits) => buildSectionMessages({ ...common(limits), action: 'draft', thesisInTask: planStatesThesis(ctx.plan), scopeInTask: true, instruction: buildEnglishSummaryInstruction(croatian, { plan: ctx.plan, spec }) }), SECTION_ORDER, cap)
     }
     case 'citation_check': {
+      if (ctx.reviewSentences) {
+        const content = buildCitationReviewPrompt({ chapterText: ctx.chapterText, sentences: ctx.reviewSentences })
+        return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
+      }
       // Službeni tekst članaka koje poglavlje citira ide prvi: provjera uspoređuje tvrdnju s tekstom članka.
       const cited = legalEvidence({ sources: manuscript.sources, query: '', cited: ctx.chapterText })
       // Odlomci svakog izvora redom prema rečenicama teksta koje ga citiraju: proračun reže one koji s tvrdnjom nemaju veze.

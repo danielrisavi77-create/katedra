@@ -185,6 +185,8 @@ export interface WritingTaskContext {
   proposed?: Record<string, string>
   /** Tekst poglavlja koji se provjerava (citation_check). */
   chapterText?: string
+  /** Samo citation_check: prijavljene rečenice za drugi pogled (citation-review.ts); chapterText su tada njihovi odlomci. */
+  reviewSentences?: string[]
   /** Koliko je poglavlja napisano uz asistenta (ai_statement). */
   draftedChapters?: number
   totalChapters?: number
