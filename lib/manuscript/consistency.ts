@@ -30,7 +30,28 @@ export interface AbbreviationReport {
 const COMMON = new Set(['EU', 'RH', 'SAD', 'UN', 'NATO', 'NN', 'DOI', 'ISBN', 'ISSN', 'URL', 'PDF', 'HTML', 'CC', 'BY', 'SA', 'OK', 'TV', 'ID'])
 const ABBREVIATION = /(?<![\p{L}\d])(\p{Lu}[\p{Lu}\d]{1,7})(?:-(?:a|u|om|e|i|ima|ovi|ova|ove|ovim|ovih))?(?![\p{L}\d])/gu
 /** Uvođenje: "Puni Naziv Više Riječi (KRATICA)" ili "puni naziv (u nastavku: KRATICA)" / "(dalje: KRATICA)". */
-const DEFINITION = /([\p{L}][\p{L}\s,'’-]{3,160}?)\s*\((?:u\s+nastavku:\s*|dalje:\s*|engl\.\s+[^;)]{2,80};\s*)?(\p{Lu}[\p{Lu}\d]{1,7})\)/gu
+const DEFINITION = /\((?:u\s+nastavku:\s*|dalje:\s*|engl\.\s+[^;)]{2,80};\s*)?(\p{Lu}[\p{Lu}\d]{1,7})\)/gu
+const NAME_CHAR = /[\p{L}\s,'’-]/u
+
+/**
+ * Uvođenja "Puni naziv (KRATICA)". Prvo se traži zagrada, a naziv čita unatrag (do 161 znak): izraz koji naziv traži
+ * unaprijed kreće od svakog slova, pa je na doktoratu trošio sekunde pri svakom izvozu.
+ */
+export function abbreviationDefinitions(text: string): Array<{ index: number; name: string; abbreviation: string }> {
+  const out: Array<{ index: number; name: string; abbreviation: string }> = []
+  let from = 0
+  for (const match of text.matchAll(DEFINITION)) {
+    let end = match.index
+    while (end > from && /\s/.test(text[end - 1])) end -= 1
+    let start = end
+    while (start > from && end - start < 161 && NAME_CHAR.test(text[start - 1])) start -= 1
+    while (start < end && !/\p{L}/u.test(text[start])) start += 1
+    if (start === end || match.index - start < 4) continue
+    out.push({ index: start, name: text.slice(start, end), abbreviation: match[1] })
+    from = match.index + match[0].length
+  }
+  return out
+}
 
 /** Tekst rada redom sekcija, bez tablica, grafikona, dijagrama i slika; fusnote uključene (i ondje se uvode kratice). */
 function workText(manuscript: Pick<ManuscriptV1, 'sections'>): string {
@@ -75,14 +96,13 @@ const OWN_MARKER = /\[(?:TREBA|PROVJERI|PODATAK|DOPUNI)[^\]\n]*\]/g
 export function abbreviationReport(manuscript: Pick<ManuscriptV1, 'sections'>): AbbreviationReport {
   const text = workText(manuscript).replace(OWN_MARKER, (marker) => ' '.repeat(marker.length))
   const definitions = new Map<string, { expansion: string; index: number; count: number }>()
-  for (const match of text.matchAll(DEFINITION)) {
-    const abbreviation = match[2]
+  for (const { index, name, abbreviation } of abbreviationDefinitions(text)) {
     if (COMMON.has(abbreviation)) continue
-    const expansion = expansionFor(match[1], abbreviation)
+    const expansion = expansionFor(name, abbreviation)
     if (!expansion) continue
     const seen = definitions.get(abbreviation)
     if (seen) seen.count += 1
-    else definitions.set(abbreviation, { expansion, index: match.index ?? 0, count: 1 })
+    else definitions.set(abbreviation, { expansion, index, count: 1 })
   }
   // Riječ napisana velikim slovima (naslov "UVOD", naglasak) nije kratica: ista riječ postoji i malim slovima,
   // ili stoji u retku koji je cijeli velikim slovima.

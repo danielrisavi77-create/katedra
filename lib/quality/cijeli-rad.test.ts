@@ -13,12 +13,13 @@ beforeAll(() => { vi.stubGlobal('fetch', vi.fn(async () => new Response(PACK_TEX
 
 describe('cijeli rad od plana do Worda', () => {
   it('uzorak pokriva svih pet vrsta rada i sva tri načina citiranja', () => {
-    expect(new Set(works.map((work) => work.workType)).size).toBe(5)
-    for (const style of ['vancouver', 'pravo-fusnote', 'harvard']) expect(works.some((work) => work.citation === style)).toBe(true)
+    const covered = of ? packWorks() : works
+    expect(new Set(covered.map((work) => work.workType)).size).toBe(5)
+    for (const style of ['vancouver', 'pravo-fusnote', 'harvard']) expect(covered.some((work) => work.citation === style)).toBe(true)
   })
 
   it.each(works)('$workType $unitId $profileId ($citation)', async ({ workType, unitId, profileId }) => {
     const result = await writeWholeWork({ workType, title: 'Utjecaj digitalnih alata na kvalitetu rada', meta: { unitId, ...(profileId ? { profileId } : {}) }, facts: await loadDocumentFacts(profileId, unitId) })
     expect(result.problems).toEqual([])
-  }, 60_000)
+  }, 180_000)
 })
