@@ -41,7 +41,7 @@ import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, sc
 import { topicNormal } from '@/lib/manuscript/source-verdict'
 import { signWebAnswer } from '@/lib/server/sources/source-link'
 import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
-import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, WritingTaskInputError } from '@/lib/server/writing-engine'
+import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
 // granicu po opsegu dijela (taskOutputTokens), nikad manju od ove ni vecu od izlaza modela lanca.
@@ -51,6 +51,8 @@ const MAX_TOKENS = 8192
 // proizvoda i čuvar politike); stvarni system odlučuje se tek nakon rezervacije i nikad nije dulji.
 const RESERVATION_SYSTEM_CHARS = MAX_SYSTEM_PROMPT_CHARS
 const MIN_OUTPUT_TOKENS = 128
+// Plan zavrsnog rada traje oko 90 s (izmjereno 92 s), pa stara granica od 90 s prekida gotov plan. Isto kao agent worker.
+const UPSTREAM_TIMEOUT_MS = 150_000
 // Težina izlaza u današnjoj (gornjoj) naplati: interna jedinica = ulazni token naslijeđenog
 // zadanog modela, izlaz = 5 jedinica; paketi (app/api/checkout) kalibrirani su na tu jedinicu.
 const OUTPUT_WEIGHT = 5
@@ -269,8 +271,8 @@ async function handlePOST(req, requestContext = {}) {
   // stvarnom izlazu zato nikad ne prelazi rezervaciju. Lanac moze prijeci na drugi model, pa vrijedi
   // najmanji provjereni izlaz u lancu.
   const outputCap = taskRequest && engineContext
-    ? taskOutputTokens(taskRequest.task, engineContext, { base: MAX_TOKENS, ceiling: chainOutputCeiling(servingModels) })
-    : MAX_TOKENS
+    ? taskOutputTokens(taskRequest.task, engineContext, { base: MAX_TOKENS, ceiling: chainOutputCeiling(servingModels), inputChars: billedInputChars + attachmentChars })
+    : withThinkingReserve(MAX_TOKENS, { ceiling: chainOutputCeiling(servingModels), inputChars: billedInputChars + attachmentChars })
   // Cijena vrijedi za trenutak zahtjeva: rezervacija, granica izlaza i naplata koriste isti dan
   // (npr. Gemini promjena cijene u ponoc UTC ne smije podici naplatu iznad rezervacije).
   const pricedAt = new Date()
@@ -561,7 +563,7 @@ async function handlePOST(req, requestContext = {}) {
   // Sljedeći model iz lanca pokušava se samo dok klijentu nije poslan nijedan bajt: kvar
   // mreže, ne-2xx odgovor ili odgovor bez tijela. Čim tok krene, nema prebacivanja.
   const upstreamController = new AbortController()
-  const upstreamTimeout = setTimeout(() => upstreamController.abort(), 90_000)
+  const upstreamTimeout = setTimeout(() => upstreamController.abort(), UPSTREAM_TIMEOUT_MS)
   // Isti tekst kao routeSystemPrompt (system-boundary.ts), čija duljina s čuvarom je MAX_SYSTEM_PROMPT_CHARS.
   const system = policyBlocked || policyGuard ? KATEDRA_SYSTEM_BOUNDARY + '\n\n' + ACADEMIC_POLICY_GUARD : KATEDRA_SYSTEM_BOUNDARY
   let upstream = null

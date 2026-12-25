@@ -61,7 +61,8 @@ import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../m
 import type { ManuscriptV1 } from '../manuscript/types'
 import { getModelSpec } from '../server/ai/model-registry'
 import { roleForTask, type ModelRole } from '../server/ai/model-router'
-import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, specForManuscript, taskOutputTokens, WritingTaskInputError } from '../server/writing-engine'
+import { canonicalJson } from '../manuscript/cloud-sync'
+import { buildTaskMessages, chainOutputCeiling, parseWritingTaskRequest, specForManuscript, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '../server/writing-engine'
 import { specSectionFor } from '../server/writing-engine/paper-spec'
 import {
   acceptShortened, budgetedPlan, chapterCap, evidenceShare, exceedsCeiling, headingWords, MIN_PART_CEILING_WORDS, nextCeiling, partCeilings, proseWords, shortenFinding, specFloor, wholeChapterCeiling, type LengthTrace,
@@ -410,16 +411,20 @@ function parseAutopilotTask(manuscript: ManuscriptV1, plan: Extract<AutopilotSte
  * dijela iz istog stroja kao /api/chat, nikad ispod AUTOPILOT_OUTPUT_CAPS ni iznad najveceg izlaza
  * modela. Isti ulaz daje isti broj, pa oporavak vidi isti payload i istu rezervaciju.
  */
+/** Duljina omotnice po kojoj se rezervira (provider-execution-recovery): sustav i poruke kao JSON, uz malu rezervu za polja s granicom. */
+const envelopeChars = (messages: ReturnType<typeof buildAutopilotMessages>) => canonicalJson({ system: AUTOPILOT_SYSTEM, messages }).length + 100
+
 /** Stil rada za provjere: isti izbor kao u uputi piscu (profil, student, sloj, struka), ne samo studentov unos. */
 const citationStyleOf = (manuscript: ManuscriptV1, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }): string =>
   manuscriptCitationStyle(manuscript.meta, engine.profile, engine.overlay).key
 
-export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string): number {
-  const fix = plan.task.kind === 'improve' && Boolean(plan.context.fixFindings?.length)
-  if (plan.task.kind !== 'chapter_draft' && !fix) return plan.maxOutputTokens
-  const parsed = parseAutopilotTask(manuscript, plan)
+export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }, model: string, inputChars?: number): number {
   const spec = getModelSpec(model)
-  return taskOutputTokens(parsed.value.task, { ...parsed.value, ...engine }, { base: plan.maxOutputTokens, ceiling: chainOutputCeiling(spec ? [spec] : []) })
+  const ceiling = chainOutputCeiling(spec ? [spec] : [])
+  const fix = plan.task.kind === 'improve' && Boolean(plan.context.fixFindings?.length)
+  if (plan.task.kind !== 'chapter_draft' && !fix) return inputChars === undefined ? plan.maxOutputTokens : withThinkingReserve(plan.maxOutputTokens, { ceiling, inputChars })
+  const parsed = parseAutopilotTask(manuscript, plan)
+  return taskOutputTokens(parsed.value.task, { ...parsed.value, ...engine }, { base: plan.maxOutputTokens, ceiling, inputChars })
 }
 
 /** Poruke za model kroz isti parser i iste granice kao /api/chat, pa isti stroj za upute. */
@@ -830,7 +835,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       // Svjeza evaluacija pravila prije svakog NOVOG poziva (potpoglavlja jednog koraka mogu trajati minutama).
       const fresh = policyReader()
       const messages = buildAutopilotMessages(input.manuscript, plan, engine)
-      const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id)
+      const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id, envelopeChars(messages))
       const result = await executeBilled(input.billing.db, {
         provider,
         agentInput: { projectId: input.projectId, runId: input.runId, attempt: step.attempt, payload: { system: AUTOPILOT_SYSTEM, messages, maxTokens: maxOutputTokens } },
@@ -1101,7 +1106,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       return base
     }
     const messages = buildAutopilotMessages(input.manuscript, plan, engine)
-    const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id)
+    const maxOutputTokens = autopilotOutputTokens(input.manuscript, plan, engine, provider.model || provider.id, envelopeChars(messages))
     const policy = policyReader()
     // Pravilo fakulteta provjerava se prije svakog NOVOG poziva modela, ne samo na pocetku: mentorova
     // potvrda moze se povuci ili pravilo promijeniti dok run tece. Svako stanje osim `allowed`

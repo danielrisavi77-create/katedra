@@ -62,6 +62,22 @@ describe('Anthropic AgentProvider', () => {
     )
   })
 
+  it('dijelove razmišljanja preskače, a odbijanje usred teksta nije dovršen odgovor', async () => {
+    const run = async (reason: string) => eventsFrom(createAnthropicAgentProvider({
+      apiKey: 'test-key', model: 'test-model',
+      fetchImpl: vi.fn().mockResolvedValue(responseFromChunks([new TextEncoder().encode([
+        'data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":""}}\n\n',
+        'data: {"type":"content_block_delta","delta":{"type":"signature_delta","signature":"abc"}}\n\n',
+        'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Tekst"}}\n\n',
+        `data: {"type":"message_delta","delta":{"stop_reason":"${reason}"},"usage":{"output_tokens":7}}\n\n`,
+      ].join(''))])),
+    }), { messages: [{ role: 'user', content: 'Napiši uvod.' }] })
+    expect((await run('end_turn')).at(-1)).toMatchObject({ type: 'completed', value: { output: 'Tekst' } })
+    const refused = await run('refusal')
+    expect(refused.at(-1)).toMatchObject({ type: 'error' })
+    expect(refused.some((event) => event.type === 'completed')).toBe(false)
+  })
+
   it('keeps the greatest observed usage values and flushes a final unterminated event', async () => {
     const encoder = new TextEncoder()
     const fetchImpl = vi.fn().mockResolvedValue(responseFromChunks([

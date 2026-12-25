@@ -12,7 +12,7 @@ export interface ObranjeniCase {
   /** Id profila fakulteta (isti kao unitId u evals/cases). */
   profileId: string
   programme: string
-  workType: 'z' | 'd'
+  workType: 's' | 'z' | 'd'
   discipline: string
   citationStyle?: string
   title: string
@@ -41,7 +41,7 @@ export function validateObranjeniCase(raw: unknown): CaseValidation {
   const errors: string[] = []
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>
   for (const key of ['id', 'faculty', 'profileId', 'programme', 'discipline', 'title', 'topic', 'researchQuestion']) if (!isStr(o[key])) errors.push(`${key}: obavezno polje.`)
-  if (o.workType !== 'z' && o.workType !== 'd') errors.push('workType: mora biti "z" (zavrsni) ili "d" (diplomski).')
+  if (!['s', 'z', 'd'].includes(o.workType)) errors.push('workType: mora biti "s" (seminarski), "z" (zavrsni) ili "d" (diplomski).')
   if (o.language !== 'hr' && o.language !== 'en') errors.push('language: mora biti "hr" ili "en".')
   if (!Number.isInteger(o.year) || o.year < 1990 || o.year > 2100) errors.push('year: nevaljana godina.')
   const wc = o.wordCount

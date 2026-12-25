@@ -46,34 +46,34 @@ describe('task role mapping', () => {
 
 describe('resolveModelChain', () => {
   it('uses the default chains when every provider key is present', () => {
-    expect(ids(ALL_KEYS, 'writing')).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'gpt-6.2-sol'])
-    expect(ids(ALL_KEYS, 'checks')).toEqual(['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-5'])
+    expect(ids(ALL_KEYS, 'writing')).toEqual(['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6.2-sol'])
+    expect(ids(ALL_KEYS, 'checks')).toEqual(['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-6'])
     // Recenzenti drugog providera imaju prednost; drugi Claude model ide tek na kraj lanca.
-    expect(ids(ALL_KEYS, 'final_review')).toEqual(['gemini-4-carbon', 'gpt-6.2-sol', 'claude-sonnet-5-5'])
+    expect(ids(ALL_KEYS, 'final_review')).toEqual(['gemini-4-carbon', 'gpt-6.2-sol', 'claude-sonnet-5-6'])
   })
 
   it('skips models whose provider key is missing or still a placeholder', () => {
     const chain = resolveModelChain('checks', { ANTHROPIC_API_KEY: 'a', GEMINI_API_KEY: 'REPLACE_IN_DEPLOYMENT_SECRET_STORE' })
-    expect(chain.models.map((model) => model.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-5'])
+    expect(chain.models.map((model) => model.id)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-6'])
     expect(chain.skipped).toEqual([{ id: 'gemini-3.8-flash', reason: 'missing_provider_key' }])
     expect(ids({ OPENAI_API_KEY: 'o' }, 'writing')).toEqual(['gpt-6.2-sol'])
     expect(ids({}, 'writing')).toEqual([])
   })
 
   it('lets env override the primary model and replace the fallbacks', () => {
-    expect(ids({ ...ALL_KEYS, KATEDRA_MODEL_WRITING: 'claude-sonnet-5-5' }, 'writing')).toEqual(['claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.2-sol'])
+    expect(ids({ ...ALL_KEYS, KATEDRA_MODEL_WRITING: 'claude-sonnet-5-6' }, 'writing')).toEqual(['claude-sonnet-5-6', 'claude-opus-5-6', 'gpt-6.2-sol'])
     expect(ids({ ...ALL_KEYS, KATEDRA_MODEL_CHECKS: 'gemini-3.8-flash', KATEDRA_MODEL_CHECKS_FALLBACKS: ' claude-haiku-5-5 , ' }, 'checks'))
       .toEqual(['gemini-3.8-flash', 'claude-haiku-5-5'])
-    expect(ids({ ...ALL_KEYS, KATEDRA_MODEL_REVIEW_FALLBACKS: 'gemini-4-hydrogen' }, 'final_review')).toEqual(['gemini-4-carbon', 'gemini-4-hydrogen', 'claude-sonnet-5-5'])
+    expect(ids({ ...ALL_KEYS, KATEDRA_MODEL_REVIEW_FALLBACKS: 'gemini-4-hydrogen' }, 'final_review')).toEqual(['gemini-4-carbon', 'gemini-4-hydrogen', 'claude-sonnet-5-6'])
   })
 
   it('skips an unknown or non-approved model id to the next fallback', () => {
-    const chain = resolveModelChain('writing', { ...ALL_KEYS, KATEDRA_MODEL_WRITING: 'claude-sonnet-5', KATEDRA_MODEL_WRITING_FALLBACKS: 'mistral-large,claude-sonnet-5-5,claude-sonnet-5-5' })
-    expect(chain.models.map((model) => model.id)).toEqual(['claude-sonnet-5-5'])
+    const chain = resolveModelChain('writing', { ...ALL_KEYS, KATEDRA_MODEL_WRITING: 'claude-sonnet-5', KATEDRA_MODEL_WRITING_FALLBACKS: 'mistral-large,claude-sonnet-5-6,claude-sonnet-5-6' })
+    expect(chain.models.map((model) => model.id)).toEqual(['claude-sonnet-5-6'])
     expect(chain.skipped).toEqual([
       { id: 'claude-sonnet-5', reason: 'unknown_model' },
       { id: 'mistral-large', reason: 'unknown_model' },
-      { id: 'claude-sonnet-5-5', reason: 'duplicate' },
+      { id: 'claude-sonnet-5-6', reason: 'duplicate' },
     ])
   })
 
@@ -92,13 +92,13 @@ describe('resolveModelChain', () => {
 
   it('falls back to a different Claude model when only the Anthropic key exists (owner decision 2026-12-11)', () => {
     const chain = resolveModelChain('final_review', { ANTHROPIC_API_KEY: 'a' })
-    expect(chain.models.map((model) => model.id)).toEqual(['claude-sonnet-5-5'])
-    expect(chain.writerModel).toBe('claude-opus-5-5')
-    expect(chain.skipped.map((item) => item.id)).not.toContain('claude-sonnet-5-5')
+    expect(chain.models.map((model) => model.id)).toEqual(['claude-sonnet-5-6'])
+    expect(chain.writerModel).toBe('claude-opus-5-6')
+    expect(chain.skipped.map((item) => item.id)).not.toContain('claude-sonnet-5-6')
     expect(reviewIndependence(chain, chain.models[0])).toBe('same-provider')
     // Pisac Sonnet -> recenzent Opus; recenzent nikad nije model pisca.
-    const sonnetWriter = resolveModelChain('final_review', { ANTHROPIC_API_KEY: 'a', KATEDRA_MODEL_WRITING: 'claude-sonnet-5-5' })
-    expect(sonnetWriter.models.map((model) => model.id)).toEqual(['claude-opus-5-5'])
+    const sonnetWriter = resolveModelChain('final_review', { ANTHROPIC_API_KEY: 'a', KATEDRA_MODEL_WRITING: 'claude-sonnet-5-6' })
+    expect(sonnetWriter.models.map((model) => model.id)).toEqual(['claude-opus-5-6'])
     // Negativna kontrola: bez ijednog kljuca nema ni pisca ni recenzenta.
     expect(ids({}, 'final_review')).toEqual([])
   })
@@ -106,8 +106,8 @@ describe('resolveModelChain', () => {
   it('reports review independence only for final_review', () => {
     const chain = resolveModelChain('final_review', ALL_KEYS)
     expect(reviewIndependence(chain, getModelSpec('gemini-4-carbon')!)).toBe('cross-provider')
-    expect(reviewIndependence(chain, getModelSpec('claude-sonnet-5-5')!)).toBe('same-provider')
-    expect(reviewIndependence(resolveModelChain('writing', ALL_KEYS), getModelSpec('claude-opus-5-5')!)).toBeNull()
+    expect(reviewIndependence(chain, getModelSpec('claude-sonnet-5-6')!)).toBe('same-provider')
+    expect(reviewIndependence(resolveModelChain('writing', ALL_KEYS), getModelSpec('claude-opus-5-6')!)).toBeNull()
   })
 
   it('hands adapters a trimmed key and treats placeholders as missing', () => {
@@ -156,7 +156,7 @@ describe('simulated provider "simulacija" (staging, owner decision 2026-12-11)',
 
   it('negative control: without the flag the same keys route to real providers', () => {
     const chain = resolveModelChain('writing', { ...ALL_KEYS, CONTEXT: 'production' })
-    expect(chain.models[0].id).toBe('claude-opus-5-5')
+    expect(chain.models[0].id).toBe('claude-opus-5-6')
     expect(chain.simulation).toBeUndefined()
     expect(providerApiKey('anthropic', ALL_KEYS)).toBe('a')
   })
@@ -190,7 +190,7 @@ describe('empirijski modul: zadaci i koderi (WP-R1)', () => {
   it('puts coder B on a different provider than coder A, with a different model of the same provider last', () => {
     const chain = resolveEmpiricalChain('empirical_code_b', ON)
     expect(chain.coderAModel).toBe('claude-haiku-5-5')
-    expect(chain.models.map((model) => model.id)).toEqual(['gemini-3.8-flash', 'gpt-6.2-sol', 'claude-sonnet-5-5'])
+    expect(chain.models.map((model) => model.id)).toEqual(['gemini-3.8-flash', 'gpt-6.2-sol', 'claude-sonnet-5-6'])
     expect(coderIndependence(getModelSpec('claude-haiku-5-5')!, chain.models[0])).toBe('cross-provider')
     // Koder A koji je stvarno kodirao odreduje iskljucenje: Gemini koder A, pa Gemini ide tek kao drugi Gemini model.
     const geminiA = resolveEmpiricalChain('empirical_code_b', ON, { coderA: 'gemini-3.8-flash' })
@@ -201,7 +201,7 @@ describe('empirijski modul: zadaci i koderi (WP-R1)', () => {
   it('falls back to a different model of the same provider when only one provider has a key', () => {
     const anthropicOnly = resolveEmpiricalChain('empirical_code_b', { ANTHROPIC_API_KEY: 'a', KATEDRA_EMPIRICAL_MODULE: 'true' })
     expect(anthropicOnly.coderAModel).toBe('claude-haiku-5-5')
-    expect(anthropicOnly.models.map((model) => model.id)).toEqual(['claude-sonnet-5-5'])
+    expect(anthropicOnly.models.map((model) => model.id)).toEqual(['claude-sonnet-5-6'])
     expect(coderIndependence(getModelSpec('claude-haiku-5-5')!, anthropicOnly.models[0])).toBe('same-provider')
     const geminiOnly = resolveEmpiricalChain('empirical_code_b', { GEMINI_API_KEY: 'g', KATEDRA_EMPIRICAL_MODULE: 'true' })
     expect(geminiOnly.coderAModel).toBe('gemini-3.8-flash')
@@ -214,8 +214,8 @@ describe('empirijski modul: zadaci i koderi (WP-R1)', () => {
   it('negative control: coder B is never the same model as coder A, whatever the configuration', () => {
     // Nadjacavanje koje imenuje model kodera A: preskocen kao isti provider, a ni zamjena istog providera nije on.
     const override = resolveEmpiricalChain('empirical_code_b', { ...ON, KATEDRA_MODEL_CODER_B: 'claude-haiku-5-5', KATEDRA_MODEL_CODER_B_FALLBACKS: 'claude-haiku-5-5' })
-    expect(override.models.map((model) => model.id)).toEqual(['claude-sonnet-5-5'])
-    for (const coderA of ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-carbon']) {
+    expect(override.models.map((model) => model.id)).toEqual(['claude-sonnet-5-6'])
+    for (const coderA of ['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-4-carbon']) {
       for (const env of [ON, { ANTHROPIC_API_KEY: 'a' }, { OPENAI_API_KEY: 'o' }, { GEMINI_API_KEY: 'g' }]) {
         const models = empirical('empirical_code_b', { ...env, KATEDRA_EMPIRICAL_MODULE: 'true' }, coderA)
         expect(models, `${coderA} ${Object.keys(env).join(',')}`).not.toContain(coderA)
@@ -230,7 +230,7 @@ describe('empirijski modul: zadaci i koderi (WP-R1)', () => {
     const staging = { KATEDRA_AI_SIMULATION: 'true', KATEDRA_ENV: 'staging', NEXT_PUBLIC_SUPABASE_URL: 'https://bnyemcnsphlitjradrst.supabase.co', KATEDRA_EMPIRICAL_MODULE: 'true' }
     const simulated = resolveEmpiricalChain('empirical_code_b', staging)
     expect(simulated.simulation).toMatchObject({ mode: 'active' })
-    expect(simulated.models.map((model) => model.id)).toEqual(['gemini-3.8-flash', 'gpt-6.2-sol', 'claude-sonnet-5-5'])
+    expect(simulated.models.map((model) => model.id)).toEqual(['gemini-3.8-flash', 'gpt-6.2-sol', 'claude-sonnet-5-6'])
     const production = resolveEmpiricalChain('empirical_code_b', { ...staging, ...ALL_KEYS, CONTEXT: 'production' })
     expect(production.models).toEqual([])
     expect(production.simulation).toMatchObject({ mode: 'refused' })

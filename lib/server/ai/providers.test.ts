@@ -59,7 +59,7 @@ describe('Anthropic adapter', () => {
   })
 
   it('marks the system prefix with cache_control only when asked', async () => {
-    const { sent } = await open('claude-opus-5-5', 'data: {"type":"message_stop"}\n\n', { cacheSystemPrompt: true })
+    const { sent } = await open('claude-opus-5-6', 'data: {"type":"message_stop"}\n\n', { cacheSystemPrompt: true })
     expect(sent().system).toEqual([{ type: 'text', text: 'Sustav.', cache_control: { type: 'ephemeral' } }])
   })
 
@@ -69,6 +69,20 @@ describe('Anthropic adapter', () => {
     expect(stream.usage().inputTokens).toBe(5)
     const broken = await open('claude-haiku-5-5', 'data: {"type":\n\n')
     await expect(collect(broken.stream)).rejects.toMatchObject({ code: 'malformed' })
+  })
+
+  it('odbijanje usred teksta (stop_reason refusal) nije gotov odgovor, a potrošnja providera ostaje', async () => {
+    const events = (reason: string) => [
+      'data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}\n\n',
+      'data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Prekinuta reče"}}\n\n',
+      `data: {"type":"message_delta","delta":{"stop_reason":"${reason}"},"usage":{"output_tokens":7}}\n\n`,
+      'data: {"type":"message_stop"}\n\n',
+    ].join('')
+    const refused = await open('claude-opus-5-6', events('refusal'))
+    await expect(collect(refused.stream)).rejects.toMatchObject({ code: 'provider_error' })
+    expect(refused.stream.usage()).toMatchObject({ inputTokens: 5, outputTokens: 7 })
+    expect((await collect((await open('claude-opus-5-6', events('end_turn'))).stream)).text).toBe('Prekinuta reče')
   })
 })
 
@@ -142,8 +156,8 @@ describe('opening a stream', () => {
   it('reports a non-2xx response as an open failure without reading its body', async () => {
     const body = new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('secret echo')); controller.close() } })
     const fetchImpl = vi.fn().mockResolvedValue(new Response(body, { status: 529 }))
-    const result = await openModelStream({ model: model('claude-opus-5-5'), apiKey: 'k', system: 's', messages: [{ role: 'user', content: 'x' }], maxOutputTokens: 10, fetchImpl })
-    expect(result).toEqual({ ok: false, model: model('claude-opus-5-5'), status: 529, code: 'http' })
+    const result = await openModelStream({ model: model('claude-opus-5-6'), apiKey: 'k', system: 's', messages: [{ role: 'user', content: 'x' }], maxOutputTokens: 10, fetchImpl })
+    expect(result).toEqual({ ok: false, model: model('claude-opus-5-6'), status: 529, code: 'http' })
   })
 
   it('reports network failures and aborts separately', async () => {

@@ -76,15 +76,15 @@ describe('estimateChatCharge', () => {
     // haiku: (1.000 x 0,10 + 2.000 x 0,50) / 1M USD = 0,0011 USD = 366,67 jedinica
     expect(estimateChatCharge({ inputChars: 3_000, model: 'claude-haiku-5-5', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(367)
     // opus 5.5 (4/20) je skuplji od kalibracije (3/15): naplata ostaje danasnja
-    expect(estimateChatCharge({ inputChars: 3_000, model: 'claude-opus-5-5', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(11_000)
+    expect(estimateChatCharge({ inputChars: 3_000, model: 'claude-opus-5-6', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(11_000)
     expect(estimateChatCharge({ inputChars: 3_000, model: 'gpt-6.2-astra', maxOutputTokens: 2_000, outputWeight: 5, at })).toBe(11_000)
   })
 
   it('reserves for the most expensive model of a failover chain', () => {
     const one = (model: string) => estimateChatCharge({ inputChars: 3_000, model, maxOutputTokens: 2_000, outputWeight: 5, at })
-    expect(estimateChatCharge({ inputChars: 3_000, model: ['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-5'], maxOutputTokens: 2_000, outputWeight: 5, at }))
-      .toBe(Math.max(one('claude-haiku-5-5'), one('gemini-3.8-flash'), one('claude-sonnet-5-5')))
-    expect(one('claude-sonnet-5-5')).toBe(7_334)
+    expect(estimateChatCharge({ inputChars: 3_000, model: ['claude-haiku-5-5', 'gemini-3.8-flash', 'claude-sonnet-5-6'], maxOutputTokens: 2_000, outputWeight: 5, at }))
+      .toBe(Math.max(one('claude-haiku-5-5'), one('gemini-3.8-flash'), one('claude-sonnet-5-6')))
+    expect(one('claude-sonnet-5-6')).toBe(7_334)
   })
 })
 
@@ -92,17 +92,17 @@ describe('chargeUnitsForUsage', () => {
   it('bills the actual usage at the served model price, capped by today\'s charge, at least 1 unit', () => {
     const usage = { inputTokens: 12, outputTokens: 4 }
     expect(legacyChargeUnits(usage)).toBe(32)
-    expect(chargeUnitsForUsage('claude-sonnet-5-5', usage)).toBe(22)
+    expect(chargeUnitsForUsage('claude-sonnet-5-6', usage)).toBe(22)
     expect(chargeUnitsForUsage('claude-haiku-5-5', usage)).toBe(2)
-    expect(chargeUnitsForUsage('claude-opus-5-5', usage)).toBe(32)
+    expect(chargeUnitsForUsage('claude-opus-5-6', usage)).toBe(32)
     expect(chargeUnitsForUsage('unknown-model', usage)).toBe(32)
     expect(chargeUnitsForUsage('claude-haiku-5-5', { inputTokens: 1, outputTokens: 0 })).toBe(1)
     expect(chargeUnitsForUsage('claude-haiku-5-5', { inputTokens: 0, outputTokens: 0 })).toBe(0)
   })
 
   it('passes cache-read discounts on actual usage through to the charge', () => {
-    const full = chargeUnitsForUsage('claude-sonnet-5-5', { inputTokens: 30_000, outputTokens: 100 })
-    const cached = chargeUnitsForUsage('claude-sonnet-5-5', { inputTokens: 30_000, cachedInputTokens: 29_000, outputTokens: 100 })
+    const full = chargeUnitsForUsage('claude-sonnet-5-6', { inputTokens: 30_000, outputTokens: 100 })
+    const cached = chargeUnitsForUsage('claude-sonnet-5-6', { inputTokens: 30_000, cachedInputTokens: 29_000, outputTokens: 100 })
     expect(full).toBe(20_334)
     expect(cached).toBe(1_967)
   })
@@ -140,12 +140,12 @@ describe('maxAffordableOutputTokens', () => {
 
   it('lets a cheaper model use more of the same budget and binds a chain to its strictest model', () => {
     const base = { balance: 5_000, minimumBalance: 2_000, inputChars: 75, outputWeight: 5, maxOutputTokens: 8_192, at: new Date('2026-12-11T12:00:00Z') }
-    const sonnet = maxAffordableOutputTokens({ ...base, model: 'claude-sonnet-5-5' })
+    const sonnet = maxAffordableOutputTokens({ ...base, model: 'claude-sonnet-5-6' })
     expect(sonnet).toBe(895)
     expect(maxAffordableOutputTokens({ ...base, model: 'claude-haiku-5-5' })).toBe(8_192)
-    expect(maxAffordableOutputTokens({ ...base, model: ['claude-haiku-5-5', 'claude-sonnet-5-5'] })).toBe(sonnet)
-    expect(estimateChatCharge({ ...base, model: 'claude-sonnet-5-5', maxOutputTokens: sonnet })).toBeLessThanOrEqual(3_000)
-    expect(estimateChatCharge({ ...base, model: 'claude-sonnet-5-5', maxOutputTokens: sonnet + 1 })).toBeGreaterThan(3_000)
+    expect(maxAffordableOutputTokens({ ...base, model: ['claude-haiku-5-5', 'claude-sonnet-5-6'] })).toBe(sonnet)
+    expect(estimateChatCharge({ ...base, model: 'claude-sonnet-5-6', maxOutputTokens: sonnet })).toBeLessThanOrEqual(3_000)
+    expect(estimateChatCharge({ ...base, model: 'claude-sonnet-5-6', maxOutputTokens: sonnet + 1 })).toBeGreaterThan(3_000)
   })
 })
 
@@ -168,7 +168,7 @@ describe('reservation input estimate for Croatian text', () => {
   it('keeps reservation >= settlement when the output reaches its cap', () => {
     const at = new Date('2026-12-12T12:00:00Z')
     const maxOutputTokens = 4_096
-    for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gpt-6.2-sol', 'unknown-model']) {
+    for (const model of ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'gpt-6.2-sol', 'unknown-model']) {
       const reserved = estimateChatCharge({ inputChars: chapter.length, model, maxOutputTokens, outputWeight: 5, at })
       const settled = chargeUnitsForUsage(model, { inputTokens: Math.ceil(words * MEASURED_TOKENS_PER_WORD), outputTokens: maxOutputTokens }, at)
       expect(reserved, model).toBeGreaterThanOrEqual(settled)

@@ -241,7 +241,7 @@ describe('simulated provider on the wire (real adapters, streaming, end event, u
   const simulated = createSimulatedFetch({ latencyMs: 0 })
   const prompt = () => build({ kind: 'chapter_draft', sectionId: 'analiza' }, { evidence: EVIDENCE }).prompt
 
-  it.each(['claude-opus-5-5', 'gpt-6.2-sol', 'gemini-4-carbon'])('%s: streams the simulated text in several deltas and reports usage', async (id) => {
+  it.each(['claude-opus-5-6', 'gpt-6.2-sol', 'gemini-4-carbon'])('%s: streams the simulated text in several deltas and reports usage', async (id) => {
     const text = prompt()
     const expected = simulateCompletion({ system: 'Sustav.', prompt: text, maxOutputTokens: 4_000 })
     const stream = await openModelStream({ model: model(id), apiKey: 'simulacija-bez-kljuca', system: 'Sustav.', messages: [{ role: 'user', content: text }], maxOutputTokens: 4_000, fetchImpl: simulated })
@@ -257,7 +257,7 @@ describe('simulated provider on the wire (real adapters, streaming, end event, u
   it.each(['anthropic', 'openai', 'google'] as const)('negative control (%s): a stream cut before the end event is an error, not a full answer', async (provider) => {
     const frames = simulatedFrames(provider, simulateCompletion({ system: '', prompt: prompt(), maxOutputTokens: 4_000 }), 'x')
     const cut = frames.slice(0, -1)
-    const id = provider === 'anthropic' ? 'claude-opus-5-5' : provider === 'openai' ? 'gpt-6.2-sol' : 'gemini-4-carbon'
+    const id = provider === 'anthropic' ? 'claude-opus-5-6' : provider === 'openai' ? 'gpt-6.2-sol' : 'gemini-4-carbon'
     const fetchImpl = vi.fn().mockResolvedValue(new Response(cut.join(''), { status: 200 }))
     const stream = await openModelStream({ model: model(id), apiKey: 'k', system: '', messages: [{ role: 'user', content: 'x' }], maxOutputTokens: 10, fetchImpl })
     if (!stream.ok) throw new Error('expected ok')
@@ -267,7 +267,7 @@ describe('simulated provider on the wire (real adapters, streaming, end event, u
   it('agent worker providers (Anthropic and model adapters) complete with usage', async () => {
     const payload = { messages: [{ role: 'user', content: prompt() }], system: 'Sustav.', maxTokens: 4_000 }
     for (const provider of [
-      createAnthropicAgentProvider({ apiKey: 'simulacija-bez-kljuca', model: 'claude-opus-5-5', fetchImpl: simulated }),
+      createAnthropicAgentProvider({ apiKey: 'simulacija-bez-kljuca', model: 'claude-opus-5-6', fetchImpl: simulated }),
       createModelAgentProvider({ id: 'google-final_review', model: model('gemini-4-carbon'), apiKey: 'simulacija-bez-kljuca', fetchImpl: simulated }),
     ]) {
       const events = []

@@ -229,6 +229,11 @@ const anthropic: Adapter = {
       usage.inputTokens = Math.max(usage.inputTokens, uncached + read + write)
       usage.outputTokens = Math.max(usage.outputTokens, count(raw.output_tokens))
     }
+    // Sigurnosni filtar smije prekinuti tekst usred recenice (HTTP 200, pa message_stop): to nije gotov odgovor.
+    if (type === 'message_delta' && obj(event.delta).stop_reason === 'refusal') {
+      state.usageFinal = count(raw.output_tokens) > 0
+      throw new ModelStreamError('provider_error')
+    }
     if (type === 'content_block_delta') {
       const delta = obj(event.delta)
       if (delta.type === 'text_delta') {

@@ -16,9 +16,9 @@ Kod:
 
 | Uloga | Vrste zadatka | Zadani model | Fallback redom |
 |---|---|---|---|
-| `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-5 | claude-sonnet-5-5, gpt-6.2-sol |
-| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), mentor_photo, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-5 |
-| `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-5) |
+| `writing` | chapter_draft, expand, improve, plan, plan_revision, summary, summary_en, ai_statement | claude-opus-5-6 | claude-sonnet-5-6, gpt-6.2-sol |
+| `checks` | citation_check, source_concepts, source_screen, source_web_search (samo Anthropic, bez failovera), mentor_photo, shorten, question, next, coach, mentor, review_section; naslijeđeni oblik bez zadatka | claude-haiku-5-5 | gemini-3.8-flash, claude-sonnet-5-6 |
+| `final_review` | final_review (nezavisni recenzent) | gemini-4-carbon | gpt-6.2-sol, zatim drugi model providera pisca (npr. claude-sonnet-5-6) |
 
 Agent worker koristi isti router: structure, planning i writing idu u `writing`; intake, sources,
 citation i export u `checks`; review u `final_review`. Odobreni verifier gateway i dalje preuzima
@@ -27,7 +27,9 @@ citation i review kad je konfiguriran.
 Pravila lanca:
 
 - Nepoznat id modela ili provider bez ključa (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) preskače se na sljedeći fallback. Vrijednost koja počinje s `REPLACE_` vrijedi kao nepostavljena.
-- `final_review` daje prednost recenzentu drugog providera od prvog upotrebljivog modela za pisanje. Na kraj lanca ide DRUGI model istog providera (pisac `claude-opus-5-5` -> recenzent `claude-sonnet-5-5`; odluka vlasnika 2026-12-11), nikad sam model pisca. Zaglavlje `x-katedra-review-independence` javlja `cross-provider` ili `same-provider` za model koji je stvarno odgovorio; agent worker dodjeljuje agentu `review` isti lanac.
+- `final_review` daje prednost recenzentu drugog providera od prvog upotrebljivog modela za pisanje. Na kraj lanca ide DRUGI model istog providera (pisac `claude-opus-5-6` -> recenzent `claude-sonnet-5-6`; odluka vlasnika 2026-12-11), nikad sam model pisca. Zaglavlje `x-katedra-review-independence` javlja `cross-provider` ili `same-provider` za model koji je stvarno odgovorio; agent worker dodjeljuje agentu `review` isti lanac.
+- Granica izlaza prema modelu je granica teksta uvećana za 6.144 tokena razmišljanja (`withThinkingReserve`, `lib/server/writing-engine/output-cap.ts`), jer modeli 5.6 uvijek razmišljaju i time troše isti izlaz. Dodatak se smanji ako rezervacija ne bi stala pod dnevni strop; naplaćuje se samo stvarna potrošnja. Plan ima granicu teksta 11.264.
+- Poglavlje koje stane usred rečenice je blokirajući nalaz (`tekst-prekinut`) i dio se piše ponovno.
 - Tok koji se zatvori bez završnog događaja providera (Anthropic `message_stop`, OpenAI `response.completed`/`response.incomplete`, Gemini `finishReason`) završava greškom, ne s `message_stop` prema klijentu; potrošnja viđena do tada se naplaćuje.
 - Rezervacija, granica izlaza i naplata koriste cijenu istog trenutka (početak zahtjeva), pa promjena cijene u ponoć UTC usred toka ne podiže naplatu iznad rezervacije.
 - `/api/chat` prelazi na sljedeći model samo prije prvog bajta prema klijentu (mrežna greška, ne-2xx, odgovor bez tijela). Kad tok krene, nema prebacivanja. Zaglavlje `x-katedra-model` javlja model koji je stvarno odgovorio.
@@ -36,6 +38,13 @@ Pravila lanca:
 - Uz `KATEDRA_ANTHROPIC_VISION_ENABLED=true` intake sa skenovima ostaje na odobrenom Anthropic vision putu (`anthropic-vision`, prvi Anthropic model iz lanca checks pa writing) i kad je checks model drugog providera.
 - Svi provideri se klijentu šalju u istom Anthropic-kompatibilnom SSE okviru (`content_block_delta` / `text_delta`, `message_stop`), pa klijent ne zna ni ne mora znati providera.
 - OpenAI se zove sa `store: false`. Anthropic system prefiks nosi `cache_control` (cache se aktivira tek iznad minimalne duljine prefiksa); OpenAI i Gemini cacheiraju implicitno.
+
+## Zadržavanje podataka (odluka vlasnika 2026-12-25: Opus 5.6, Sonnet 5.6, Haiku 5.5)
+
+- `claude-opus-5-6` radi samo ako organizacija kod Anthropica dopušta zadržavanje podataka 30 dana. Bez toga (ZDR) API vraća 400, a lanac `writing` prelazi na `claude-sonnet-5-6`, koji taj uvjet nema.
+- Politika privatnosti mora navesti to zadržavanje prije nego što pisanje u produkciji krene s ovim modelom.
+- Modeli 5.5 ostaju u registru zbog starih zapisa i povratka preko env varijable; nijedan zadani lanac ih ne koristi.
+- Odgovor prekinut sigurnosnim filtrom (`stop_reason: refusal`) završava greškom, nikad kao gotov tekst.
 
 ## Preduvjeti prije postavljanja OpenAI ili Gemini ključa
 
@@ -49,8 +58,8 @@ Pravila lanca:
 Server-side varijable (Netlify / secret store), nikad `NEXT_PUBLIC_*`:
 
 ```
-KATEDRA_MODEL_WRITING=claude-sonnet-5-5
-KATEDRA_MODEL_WRITING_FALLBACKS=claude-opus-5-5,gpt-6.2-sol
+KATEDRA_MODEL_WRITING=claude-sonnet-5-6
+KATEDRA_MODEL_WRITING_FALLBACKS=claude-opus-5-6,gpt-6.2-sol
 KATEDRA_MODEL_CHECKS=gemini-3.8-flash
 KATEDRA_MODEL_CHECKS_FALLBACKS=claude-haiku-5-5
 KATEDRA_MODEL_REVIEW=gpt-6.2-sol
@@ -78,10 +87,10 @@ naplata = max(1, ceil(min(ulaz + 5 × izlaz, stvarni_USD_trošak_modela / 0,0000
 - Model izvan registra plaća današnju naplatu.
 - Rezervacija i dopušteni izlaz računaju se za najskuplji model lanca (failover), bez cache popusta.
 
-**Odluka vlasnika (otvoreno):** claude-opus-5-5 (4/20 USD) skuplji je od kalibracijske jedinice
+**Odluka vlasnika (otvoreno):** claude-opus-5-6 (4/20 USD) skuplji je od kalibracijske jedinice
 (3/15). Za pisanje je naplata zato ograničena današnjom, pa Katedra plaća razliku: procjena ispod
 pokazuje oko 3,99 USD stvarnog troška po 1M naplaćenih jedinica umjesto 3,00. Opcije: prihvatiti
-manju maržu, prebaciti pisanje na claude-sonnet-5-5 (env, bez koda) ili promijeniti cijenu paketa
+manju maržu, prebaciti pisanje na claude-sonnet-5-6 (env, bez koda) ili promijeniti cijenu paketa
 (student-visible, izvan ovog PR-a).
 
 ### Web pretraga modelom (`source_web_search`)
@@ -148,19 +157,19 @@ poglavlju (seminarski 0,699 USD / 174.988 jedinica, završni 1,021 / 255.630, di
 Procjena troška po radu (cijene na dan 2026-12-12, 1.6 tokena/riječ, kontekst do 15000 tokena po pozivu, nacrt po potpoglavlju od ~600 riječi, bez cache popusta)
 
 Vrsta rada      Uloga         Model                 Ulaz tok.  Izlaz tok.       USD
-Seminarski rad  writing       claude-opus-5-5          188100       18600    $1.124
+Seminarski rad  writing       claude-opus-5-6          188100       18600    $1.124
 (5.000 rij.)    checks        claude-haiku-5-5          42700        7100    $0.008
                 final_review  gemini-4-carbon           10250        2000    $0.081
                 UKUPNO                                                       $1.213
                 jedinice: danas 379550, novo 303958; USD po 1M jedinica 3.99 (kalibracija 3.00)
 
-Završni rad     writing       claude-opus-5-5          326900       31400    $1.936
+Završni rad     writing       claude-opus-5-6          326900       31400    $1.936
 (9.000 rij.)    checks        claude-haiku-5-5          54350        7900    $0.009
                 final_review  gemini-4-carbon           16650        2000    $0.107
                 UKUPNO                                                       $2.052
                 jedinice: danas 604400, novo 513683; USD po 1M jedinica 3.99 (kalibracija 3.00)
 
-Diplomski rad   writing       claude-opus-5-5          390098       42596    $2.412
+Diplomski rad   writing       claude-opus-5-6          390098       42596    $2.412
 (12.500 rij.)   checks        claude-haiku-5-5          65198        8700    $0.011
                 final_review  gemini-4-carbon           17250        2000    $0.109
                 UKUPNO                                                       $2.532
@@ -168,8 +177,8 @@ Diplomski rad   writing       claude-opus-5-5          390098       42596    $2.
 
 Usporedba: cijeli rad na jednom modelu (USD)
 Model                 Seminarski rad     Završni rad   Diplomski rad
-claude-opus-5-5               $1.518          $2.418          $2.956
-claude-sonnet-5-5             $0.759          $1.209          $1.478
+claude-opus-5-6               $1.518          $2.418          $2.956
+claude-sonnet-5-6             $0.759          $1.209          $1.478
 claude-haiku-5-5              $0.038          $0.060          $0.074
 gpt-6.2-astra                 $3.036          $4.835          $5.912
 gpt-6.2-sol                   $0.759          $1.209          $1.478

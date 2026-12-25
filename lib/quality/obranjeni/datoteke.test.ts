@@ -44,9 +44,9 @@ describe('pružatelj datoteke', () => {
     expect(() => extractRouteConstants('const x = 1')).toThrow(/KATEDRA_SYSTEM_BOUNDARY/)
   })
   it('router: samo Anthropic daje Opus, Haiku i Sonnet kao sudca istog davatelja; s Geminijem sudac je drugog davatelja', () => {
-    expect(routerPick('writing', ['anthropic']).model).toBe('claude-opus-5-5')
+    expect(routerPick('writing', ['anthropic']).model).toBe('claude-opus-5-6')
     expect(routerPick('checks', ['anthropic']).model).toBe('claude-haiku-5-5')
-    expect(routerPick('final_review', ['anthropic'])).toMatchObject({ model: 'claude-sonnet-5-5', independence: 'same-provider' })
+    expect(routerPick('final_review', ['anthropic'])).toMatchObject({ model: 'claude-sonnet-5-6', independence: 'same-provider' })
     expect(routerPick('final_review', ['anthropic', 'google'])).toMatchObject({ provider: 'google', independence: 'cross-provider' })
     expect(() => routerPick('writing', [])).toThrow()
   })
@@ -57,7 +57,7 @@ describe('pružatelj datoteke', () => {
     expect(first.status).toBe('ceka')
     const reqPath = path.join(out, 'zahtjevi', 'c', 'plan.json')
     const written = readFileSync(reqPath, 'utf8')
-    expect(JSON.parse(written)).toMatchObject({ role: 'writing', model: 'claude-opus-5-5', system: 'S', maxOutputTokens: 100 })
+    expect(JSON.parse(written)).toMatchObject({ role: 'writing', model: 'claude-opus-5-6', system: 'S', maxOutputTokens: 100 })
     expect(p.call({ caseId: 'c', step: 'plan', role: 'writing', messages: msg('A') }).status).toBe('ceka')
     expect(readFileSync(reqPath, 'utf8')).toBe(written)
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
@@ -209,8 +209,8 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
     expect(partRounds).toBe(1)
     // Teorijski okvir (17 stranica plana) dobiva granicu po opsegu; uvod ostaje na granici rute.
-    expect(request('poglavlje-01').maxOutputTokens).toBe(8192)
-    expect(request('poglavlje-02').maxOutputTokens).toBeGreaterThan(8192)
+    expect(request('poglavlje-01').maxOutputTokens).toBe(8192 + 6144)
+    expect(request('poglavlje-02').maxOutputTokens).toBeGreaterThan(8192 + 6144)
     // Kratko poglavlje: jedan korak pod dosadašnjim imenom; dugo: korak po dijelu, svaki pod granicom ulaza.
     expect(existsSync(path.join(out, 'zahtjevi', 'c', 'provjera-citata-01.json'))).toBe(true)
     expect(existsSync(path.join(out, 'zahtjevi', 'c', 'provjera-citata-02.json'))).toBe(false)

@@ -20,13 +20,13 @@ const TABLE: ReadonlyArray<[EmpiricalPaperSize, string, number, number, number, 
 describe('trošak empirijskog modula (odjeljak 8)', () => {
   it('uses the router defaults: Opus codebook, Haiku coder A, Gemini Flash or Sonnet as coder B', () => {
     expect(estimateEmpirical('seminar', new Date('2026-12-12T12:00:00Z')).models).toEqual({
-      codebook: 'claude-opus-5-5',
+      codebook: 'claude-opus-5-6',
       extract: 'claude-haiku-5-5',
       coderA: 'claude-haiku-5-5',
       coderBCross: 'gemini-3.8-flash',
-      coderBSame: 'claude-sonnet-5-5',
+      coderBSame: 'claude-sonnet-5-6',
       arbiter: 'gemini-4-carbon',
-      report: 'claude-opus-5-5',
+      report: 'claude-opus-5-6',
     })
   })
 

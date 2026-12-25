@@ -46,6 +46,7 @@ import { createManuscript } from '../../manuscript/model'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
 import { resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
+import { MAX_SYSTEM_PROMPT_CHARS } from '../../server/writing-engine/system-boundary'
 import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
 import { foreignAbstractLanguage } from '../../server/writing-engine/foreign-abstract'
 import { specSectionFor, type PaperSpec } from '../../server/writing-engine/paper-spec'
@@ -145,7 +146,7 @@ export interface PaperOptions {
   repairTextChanges?: boolean
 }
 
-type Snapshot = { title: string; workType: 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: ReturnType<typeof sourceSnapshots>; meta: { citationStyle?: string; unitId?: string } & Pick<ManuscriptV1['meta'], 'studentData' | 'researchKind'> }
+type Snapshot = { title: string; workType: 's' | 'z' | 'd'; sections: Array<{ id: string; title: string; kind: string; text: string; targetWords?: number }>; sources: ReturnType<typeof sourceSnapshots>; meta: { citationStyle?: string; unitId?: string } & Pick<ManuscriptV1['meta'], 'studentData' | 'researchKind'> }
 
 /** Izvor rada kakav ima rukopis u produkciji (porijeklo, sažetak, lokator); isti zapis ide u upute i u pokrivenost. */
 export function manuscriptSourceOf(s: PipelineSource): ManuscriptSourceV1 {
@@ -216,8 +217,10 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
   const request = (task: Record<string, unknown>, context: Record<string, unknown>): { role: ModelRole; messages: TaskMessage[]; maxOutputTokens: number } => {
     const built = engineFor(task, context)
     const role = roleForTask(String(task.kind))
-    const maxOutputTokens = taskOutputTokens(built.task, built.ctx, { base: provider.constants.maxOutputTokens, ceiling: chainOutputCeiling(resolveModelChain(role, env).models) })
-    return { role, messages: buildTaskMessages(built.task, built.ctx), maxOutputTokens }
+    const messages = buildTaskMessages(built.task, built.ctx)
+    const inputChars = messages.reduce((sum, message) => sum + message.content.length, MAX_SYSTEM_PROMPT_CHARS)
+    const maxOutputTokens = taskOutputTokens(built.task, built.ctx, { base: provider.constants.maxOutputTokens, ceiling: chainOutputCeiling(resolveModelChain(role, env).models), inputChars })
+    return { role, messages, maxOutputTokens }
   }
   const call = (name: string, req: ReturnType<typeof request>): StepAnswer | null => {
     const r = provider.call({ caseId: testCase.id, step: name, role: req.role, messages: req.messages, maxOutputTokens: req.maxOutputTokens })

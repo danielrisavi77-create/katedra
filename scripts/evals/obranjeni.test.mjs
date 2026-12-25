@@ -20,7 +20,7 @@ function workspace(caseCount = 1) {
   writeFileSync(client, `
 let calls = 0
 export default {
-  writer: { provider: 'anthropic', model: 'claude-sonnet-5-5', async write({ case: c, exclusion, discoverSources }) {
+  writer: { provider: 'anthropic', model: 'claude-sonnet-5-6', async write({ case: c, exclusion, discoverSources }) {
     if (typeof discoverSources !== 'function' || !exclusion.titles.length) throw new Error('nema zastite od curenja')
     calls += 1
     return { manuscript: { title: c.title, sections: [{ title: '1. Uvod', text: 'Katedrin rad tvrdi da povjerenje u institucije varira među državama članicama Europske unije.' }], sources: [] }, usage: { inputTokens: 100000, outputTokens: 40000 } }
@@ -175,10 +175,10 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     expect(c.cost.usd).toBeGreaterThan(0)
     expect(readFileSync(join(w.out, 'd.md'), 'utf8')).toContain('sudac je istog davatelja')
     const req = (step) => JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', `${step}.json`), 'utf8'))
-    expect(req('plan')).toMatchObject({ role: 'writing', model: 'claude-opus-5-5', maxOutputTokens: 8192 })
-    expect(req('poglavlje-01')).toMatchObject({ role: 'writing', model: 'claude-opus-5-5' })
+    expect(req('plan')).toMatchObject({ role: 'writing', model: 'claude-opus-5-6', maxOutputTokens: 11264 + 6144 })
+    expect(req('poglavlje-01')).toMatchObject({ role: 'writing', model: 'claude-opus-5-6' })
     expect(req('provjera-citata-01')).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5' })
-    expect(req('sud-1')).toMatchObject({ role: 'final_review', model: 'claude-sonnet-5-5', reviewIndependence: 'same-provider' })
+    expect(req('sud-1')).toMatchObject({ role: 'final_review', model: 'claude-sonnet-5-6', reviewIndependence: 'same-provider' })
     expect(req('plan').system).toContain('Katedra')
     expect(req('plan').messages[0].content.length).toBeGreaterThan(100)
     // poglavlje 2 se piše po potpoglavlju i vidi prethodno poglavlje (pravi tok); dio 2 vidi kraj dijela 1
@@ -221,7 +221,7 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     const c = JSON.parse(readFileSync(join(w.out, 'd.json'), 'utf8')).cases[0]
     expect(c).toMatchObject({ status: 'ceka', pending: ['pojmovi'] })
     expect(readdirSync(join(w.out, 'zahtjevi', 'c1'))).toEqual(['pojmovi.json'])
-    expect(JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', 'pojmovi.json'), 'utf8'))).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 700 })
+    expect(JSON.parse(readFileSync(join(w.out, 'zahtjevi', 'c1', 'pojmovi.json'), 'utf8'))).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 700 + 6144 })
   })
   it('nakon odgovora "pojmovi" slucaj ceka na "web-pretraga" (Haiku) s uputom za WebSearch; nema plana ni puno teksta', () => {
     const w = workspace()

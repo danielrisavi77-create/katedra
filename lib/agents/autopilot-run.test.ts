@@ -772,7 +772,7 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     return { provider, run, inputs }
   }
 
-  function longExecutor(db: AutopilotExecutorInput['billing']['db'], writerModel = 'claude-opus-5-5') {
+  function longExecutor(db: AutopilotExecutorInput['billing']['db'], writerModel = 'claude-opus-5-6') {
     const writer = fakeProvider('anthropic', LONG)
     writer.provider.model = writerModel
     const checker = partChecker()
@@ -885,15 +885,17 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     const plan = planAutopilotStep({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }, { manuscript: fpzg, spec: s, results: [], runId: RUN })
     if (plan.mode !== 'model') throw new Error('plan')
     const engine = { profile: null, overlay: null }
-    const sized = autopilotOutputTokens(fpzg, plan, engine, 'claude-opus-5-5')
+    const sized = autopilotOutputTokens(fpzg, plan, engine, 'claude-opus-5-6')
     expect(sized).toBeGreaterThanOrEqual(Math.ceil(5100 * 2.2))
     expect(sized).toBeLessThanOrEqual(128_000)
     expect(autopilotOutputTokens(fpzg, plan, engine, 'nepoznat-model')).toBe(AUTOPILOT_OUTPUT_CAPS.chapter_draft)
     // Isti ulaz, isti broj (oporavak vidi istu rezervaciju i isti payload).
-    expect(autopilotOutputTokens(fpzg, plan, engine, 'claude-opus-5-5')).toBe(sized)
+    expect(autopilotOutputTokens(fpzg, plan, engine, 'claude-opus-5-6')).toBe(sized)
     const review = planAutopilotStep({ agent: 'review', order: 10 }, { manuscript: fpzg, spec: s, results: [delivered('sec-uvod', 5, 'Uvod.')], runId: RUN })
     if (review.mode !== 'model') throw new Error('review')
-    expect(autopilotOutputTokens(fpzg, review, engine, 'claude-opus-5-5')).toBe(AUTOPILOT_OUTPUT_CAPS.final_review)
+    expect(autopilotOutputTokens(fpzg, review, engine, 'claude-opus-5-6')).toBe(AUTOPILOT_OUTPUT_CAPS.final_review)
+    // Uz poznat ulaz i kratki koraci dobivaju prostor za razmišljanje modela.
+    expect(autopilotOutputTokens(fpzg, review, engine, 'claude-opus-5-6', 30_000)).toBe(AUTOPILOT_OUTPUT_CAPS.final_review! + 6_144)
   })
 
   it('izvršitelj šalje istu veličinu u payload i u rezervaciju naplate', async () => {
@@ -901,7 +903,7 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     const m = manuscript()
     const fpzg: ManuscriptV1 = { ...m, workType: 'z', sections: m.sections.map((section) => section.id === 'sec-analiza' ? { ...section, title: '2. Teorijski okvir' } : section) }
     const writer = fakeProvider('anthropic')
-    writer.provider.model = 'claude-opus-5-5'
+    writer.provider.model = 'claude-opus-5-6'
     const built = executor({ db: fixture.db, manuscript: fpzg, spec: spec(fpzg), providerForRole: (role) => role === 'checks' ? fakeProvider('anthropic-checks', CHECK_OUTPUT).provider : writer.provider })
     await built.execute(step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' }))
     const payload = writer.inputs[0].payload as { maxTokens: number }
@@ -910,9 +912,9 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     // negativna kontrola: rezervacija po staroj granici bila bi manja od te naplate.
     const reserve = fixture.rpc.mock.calls.find(([name, params]) => name === 'katedra_reserve_request' && (params as { p_request_id: string }).p_request_id === autopilotBillingRequestId(RUN, step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' })))
     const reserved = (reserve?.[1] as { p_estimated_charge: number }).p_estimated_charge
-    const fullOutput = chargeUnitsForUsage('claude-opus-5-5', { inputTokens: 1, outputTokens: payload.maxTokens }, new Date(), 5)
+    const fullOutput = chargeUnitsForUsage('claude-opus-5-6', { inputTokens: 1, outputTokens: payload.maxTokens }, new Date(), 5)
     expect(reserved).toBeGreaterThanOrEqual(fullOutput)
-    expect(chargeUnitsForUsage('claude-opus-5-5', { inputTokens: 1, outputTokens: AUTOPILOT_OUTPUT_CAPS.chapter_draft! }, new Date(), 5)).toBeLessThan(fullOutput)
+    expect(chargeUnitsForUsage('claude-opus-5-6', { inputTokens: 1, outputTokens: AUTOPILOT_OUTPUT_CAPS.chapter_draft! }, new Date(), 5)).toBeLessThan(fullOutput)
   })
 })
 

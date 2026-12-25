@@ -136,7 +136,7 @@ export const COST_BASIS_FILES = 'procjena po cjeniku API-ja'
 export interface PaperCase {
   /** Studentov odgovor o podacima (meta.studentData). */
   studentData?: ManuscriptMetaV1['studentData']
-  id: string; title: string; topic: string; researchQuestion: string; workType: 'z' | 'd'; unitId: string; citationStyle?: string
+  id: string; title: string; topic: string; researchQuestion: string; workType: 's' | 'z' | 'd'; unitId: string; citationStyle?: string
   /** Hint Lektina profila (packProfileHintOf), kao što ga ruta daje stroju (resolveEngineProfile); bez profila null. */
   profileHint?: DoctrineProfileHint | null
   /** Raspon opsega slučaja (tvrda provjera benchmarka); uz raspon specifikacije ulazi u gornju granicu rada. */

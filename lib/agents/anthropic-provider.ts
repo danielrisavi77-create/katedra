@@ -56,7 +56,7 @@ function readPayload(payload: unknown): { ok: true, value: AnthropicPayload } | 
   return { ok: true, value }
 }
 
-function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageRecord> } | null {
+function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageRecord>, refused?: boolean } | null {
   if (!data || data === '[DONE]') return null
 
   let event: unknown
@@ -69,7 +69,7 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   if (!event || typeof event !== 'object') throw new Error('malformed-sse')
   const candidate = event as {
     type?: unknown
-    delta?: { type?: unknown, text?: unknown }
+    delta?: { type?: unknown, text?: unknown, stop_reason?: unknown }
     message?: { usage?: AnthropicUsage }
     usage?: AnthropicUsage
   }
@@ -91,13 +91,16 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
   }
 
   if (candidate.type === 'content_block_delta') {
-    if (candidate.delta?.type !== 'text_delta' || typeof candidate.delta.text !== 'string') {
-      throw new Error('malformed-sse')
+    // Modeli koji uvijek razmisljaju salju i thinking_delta i signature_delta (cesto prazne): to nije tekst ni greska.
+    if (candidate.delta?.type !== 'text_delta') {
+      if (typeof candidate.delta?.type !== 'string') throw new Error('malformed-sse')
+      return { usage: validUsage }
     }
+    if (typeof candidate.delta.text !== 'string') throw new Error('malformed-sse')
     return { text: candidate.delta.text, usage: validUsage }
   }
   if (typeof candidate.type !== 'string') throw new Error('malformed-sse')
-  return { usage: validUsage }
+  return { usage: validUsage, ...(candidate.delta?.stop_reason === 'refusal' ? { refused: true } : {}) }
 }
 
 type AnthropicUsage = { input_tokens?: unknown, output_tokens?: unknown, cache_read_input_tokens?: unknown, cache_creation_input_tokens?: unknown }
@@ -197,6 +200,7 @@ export function createAnthropicAgentProvider({
         const reader = response.body.getReader()
         let pending = ''
         let output = ''
+        let refused = false
         let inputTokens = 0
         let outputTokens = 0
         let cachedInputTokens = 0
@@ -209,6 +213,7 @@ export function createAnthropicAgentProvider({
           if (parsedEvent.usage?.outputTokens !== undefined) outputTokens = Math.max(outputTokens, parsedEvent.usage.outputTokens)
           cachedInputTokens = Math.max(cachedInputTokens, parsedEvent.usage?.cachedInputTokens ?? 0)
           cacheWriteInputTokens = Math.max(cacheWriteInputTokens, parsedEvent.usage?.cacheWriteInputTokens ?? 0)
+          if (parsedEvent.refused) refused = true
           if (parsedEvent.text) {
             output += parsedEvent.text
             return { type: 'delta' as const, value: parsedEvent.text }
@@ -245,6 +250,12 @@ export function createAnthropicAgentProvider({
           return
         } finally {
           reader.releaseLock()
+        }
+
+        // Sigurnosni filtar prekinuo je tekst usred recenice: to nije dovrsen rad, a isti zahtjev bi opet pao.
+        if (refused) {
+          yield errorEvent('AI usluga prekinula je odgovor. Preformulirajte zahtjev i pokušajte ponovno.')
+          return
         }
 
         yield {

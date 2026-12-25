@@ -269,6 +269,27 @@ export function planDeviation(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 
   return findings
 }
 
+/** Retci koji smiju stati bez zavrsnog znaka: naslov, popis, tablica, izvor i oznaka uz prikaz, kljucne rijeci. */
+const OPEN_ENDED_LINE = /^(?:[#|>*•\-–]|\d+[.)]\s|(?:izvor|napomena|tablica|slika|grafikon|klju[cč]ne rije[cč]i|keywords)\b)/i
+
+/**
+ * Tekst koji stane usred recenice (model je dosegnuo granicu izlaza ili je veza pukla). Trazi se samo dug prozni zadnji redak koji
+ * zavrsava slovom, brojkom, zarezom ili otvorenom zagradom; oznaka ili citat na kraju nisu odrezan tekst.
+ */
+export function endsMidSentence(text: string): boolean {
+  const last = text.trimEnd().split('\n').at(-1)?.trim() ?? ''
+  return !OPEN_ENDED_LINE.test(last) && (last.match(/\S+/g) ?? []).length >= 8 && /[\p{L}\p{N},;(–-]$/u.test(last)
+}
+
+function truncationFindings(input: Pick<ChapterCheckInput, 'parts' | 'plan' | 'section' | 'text'>): AutopilotCheckFinding[] {
+  if (UNNUMBERED_ROLES.has(planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind))) return []
+  const pieces = input.parts?.length ? input.parts.map(({ part, text }) => ({ part: part.index as number | undefined, label: part.heading, text })) : [{ part: undefined, label: input.section.title, text: input.text }]
+  return pieces.filter((piece) => endsMidSentence(piece.text)).map((piece) => ({
+    id: 'tekst-prekinut', source: 'dio' as const, level: 'HARD' as const, category: 'strukturno' as const, part: piece.part,
+    message: `${piece.label}: tekst staje usred rečenice`, advice: 'Odgovor modela je prekinut; dio se piše ponovno.', excerpt: clip(piece.text.trim().slice(-120)),
+  }))
+}
+
 /** Interni broj odlomka ("odl. 374") u citatu: izgleda kao točan navod, a u izvoru ne postoji. */
 function internalLocatorFindings(text: string): AutopilotCheckFinding[] {
   const hits = [...text.matchAll(INTERNAL_LOCATOR)]
@@ -490,6 +511,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
     }
   })
   findings.push(...markerFindings(input.text), ...internalLocatorFindings(input.text))
+  findings.push(...truncationFindings(input))
   findings.push(...planDeviation(input))
   const coverage = coverageFindings(input.coverage, input.section.title)
   findings.push(...coverage.findings)

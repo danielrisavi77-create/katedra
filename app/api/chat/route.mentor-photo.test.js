@@ -117,7 +117,7 @@ describe('POST /api/chat mentor_photo', () => {
     await (await POST(request(large))).text()
     const [small, big] = mocks.reserveDistributedRequest.mock.calls.map((call) => call[1].estimatedCharge)
     expect(big).toBe(small)
-    expect(big).toBeLessThan(AI_COST_LIMITS.maxDailyCharge / 4)
+    expect(big).toBeLessThan(AI_COST_LIMITS.maxDailyCharge / 2)
   })
 
   it('odbijena slika: bez rezervacije, poziva providera i naplate', async () => {

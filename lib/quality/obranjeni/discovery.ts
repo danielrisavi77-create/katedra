@@ -10,6 +10,7 @@ import { applyExclusion, type SourceExclusion } from '../../server/sources/exclu
 import { gatherPool, measureQuotas, QUOTA_ADVICE, quotaNeeds, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
 import { inclusionWithStudyLanguages, studyLanguages } from '../../server/sources/study-language'
 import { screenCandidates, screenItemOf } from '../../server/sources/screen'
+import { THINKING_RESERVE_TOKENS } from '../../server/writing-engine/output-cap'
 import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
 import { SCREEN_REASON_MIN, type ScreenAnswerRow } from '../../manuscript/source-screening'
 import type { SourceCandidate } from '../../server/sources/types'
@@ -119,7 +120,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
 
   // (1) Pojmovi teme (source_concepts): server ih u gatherPool provjerava deterministicki (concepts.ts).
   const conceptPrompt = buildConceptPrompt({ topic: testCase.topic, researchQuestion: testCase.researchQuestion })
-  const conceptAsk = provider.call({ caseId: testCase.id, step: POJMOVI_STEP, role: SCREEN_ROLE, messages: conceptPrompt.messages, system: conceptPrompt.system, maxOutputTokens: conceptPrompt.maxOutputTokens })
+  const conceptAsk = provider.call({ caseId: testCase.id, step: POJMOVI_STEP, role: SCREEN_ROLE, messages: conceptPrompt.messages, system: conceptPrompt.system, maxOutputTokens: conceptPrompt.maxOutputTokens + THINKING_RESERVE_TOKENS })
   if (conceptAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${POJMOVI_STEP}`, pending: [POJMOVI_STEP] }
   const proposedConcepts = parseConceptAnswer(conceptAsk.answer.text)
   const cost = (step: string, ask: { answer: { pick: { model: string }; usage: { inputTokens: number; outputTokens: number }; usageEstimated: boolean } }): ModelStepCost => ({ step, role: SCREEN_ROLE, model: ask.answer.pick.model, usd: listPriceUsd(ask.answer.pick.model, ask.answer.usage), usageEstimated: ask.answer.usageEstimated, independence: null })
@@ -127,7 +128,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
 
   // (2) Web pretraga (source_web_search): prvi put do izvora; poveznice samo iz rezultata pretrage koje je agent upisao.
   const webPrompt = buildWebSearchFilePrompt({ topic: testCase.topic, researchQuestion: testCase.researchQuestion, concepts: proposedConcepts.map((c) => c.hr), discipline: spec.discipline, language: 'hr' })
-  const webAsk = provider.call({ caseId: testCase.id, step: WEB_STEP, role: SCREEN_ROLE, messages: webPrompt.messages, system: webPrompt.system, maxOutputTokens: webPrompt.maxOutputTokens })
+  const webAsk = provider.call({ caseId: testCase.id, step: WEB_STEP, role: SCREEN_ROLE, messages: webPrompt.messages, system: webPrompt.system, maxOutputTokens: webPrompt.maxOutputTokens + THINKING_RESERVE_TOKENS })
   if (webAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${WEB_STEP}`, pending: [WEB_STEP] }
   const webAnswer: WebFileAnswer = webAnswerFromFile(webAsk.answer.text)
   const webStep = cost(WEB_STEP, webAsk)
@@ -145,7 +146,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
       const items = screenItems(pool, Math.max(30, spec.minSources.total), quotaNeeds(spec).books, quotaNeeds(spec).primary)
       const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(spec.researchPlan.inclusion, studyLanguages(studyTextOf(testCase))), exclusion: spec.researchPlan.exclusion }
       const prompt = buildScreenPrompt({ ...info, items: items.map(screenItemOf) })
-      const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens })
+      const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens + THINKING_RESERVE_TOKENS })
       if (screenAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${SCREEN_STEP}`, pending: [SCREEN_STEP], pool }
       // Presude bez potpisa (vidi zaglavlje): ista odluka kao na serveru, ne cita se nikakav kljuc.
       const rows = unsignedScreenRows(items, screenAsk.answer.text)

@@ -64,7 +64,7 @@ describe('korak otkrivanja izvora u datoteke-nacinu', () => {
     const step = await runDiscoveryStep({ provider, testCase, spec, exclusion: undefined, supplied: null, cached: null, discover: async () => result(many(MIN)) })
     expect(step).toMatchObject({ status: 'ceka', pending: ['web-pretraga'] })
     const req = JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'pop', 'web-pretraga.json'), 'utf8'))
-    expect(req).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 8000 })
+    expect(req).toMatchObject({ role: 'checks', model: 'claude-haiku-5-5', maxOutputTokens: 8000 + 6144 })
     expect(req.system).toContain('WebSearch')
     expect(req.system).toContain('najviše 5 pretraga')
     expect(req.system).toContain('REZULTAT:')
