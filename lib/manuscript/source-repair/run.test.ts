@@ -504,6 +504,24 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
     }
   })
 
+  it('tvrdnji bez citata dodaje citat samo kad se provjera, izbor odlomka i ponovna provjera slože', async () => {
+    const claim = 'Studenti koji redovito planiraju učenje rjeđe odgađaju obveze.'
+    const cited = 'Studenti koji redovito planiraju učenje rjeđe odgađaju obveze (Kovač, 2021: 77).'
+    const run = async (over: Partial<CitationFinding>, tekst: string, found: unknown[] = [], text = claim) => {
+      const { input, ports } = setup({ text: wrap(text), style: FPZG, findings: [finding(text, 'bez_izvora', over)], textChanges: undefined }, { propose: reply([{ radnja: 'podupire', tekst }]) as RepairPorts['propose'], check: async () => checkReply(found) })
+      return { out: await repairSources(input), ports }
+    }
+    const { out } = await run({ supportKey: 'I2' }, 'redovito planiraju')
+    expect(out).toMatchObject({ text: wrap(cited), findings: [], log: { repairs: [{ action: 'citat_dodan', before: claim, after: cited, source: { id: 'k', page: '77' } }] } })
+    // Negativne kontrole: drugi izvor, izvor kojeg nema, prigovor ponovne provjere, brojka izvan odlomka.
+    expect((await run({ supportKey: 'I1' }, 'redovito planiraju')).out.text).toBe(wrap(claim))
+    expect((await run({ supportKey: 'I9' }, 'redovito planiraju')).ports.propose).not.toHaveBeenCalled()
+    expect((await run({}, 'redovito planiraju')).ports.propose).not.toHaveBeenCalled()
+    expect((await run({ supportKey: 'I2' }, 'redovito planiraju', [{ quote: cited, problem: 'izvor_ne_podupire', relation: 'contextualizes', source: 'I2', note: 'Ne nosi.', severity: 'vazno' }])).out.text).toBe(wrap(claim))
+    const number = 'Studenti koji redovito planiraju učenje 38,2 % rjeđe odgađaju obveze.'
+    expect((await run({ supportKey: 'I2' }, 'redovito planiraju', [], number)).out.text).toBe(wrap(number))
+  })
+
   it('odlomci s istim brojem ostaju različiti, a isti tekst se ne nudi dvaput', () => {
     const same = record('h', [[null, ALGO, 'none'], [null, ALGO, 'none'], [null, 'Dom za starije uveo je algoritme prevencije nakon visoke incidencije.', 'none']])
     const records = [{ ...same, passages: same.passages.map((item) => ({ ...item, passage: 1 })) }]

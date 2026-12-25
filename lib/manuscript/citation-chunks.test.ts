@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, parseCitationCheckResponse } from './citation-check'
 import { CITATION_CHUNK_CHARS, CITATION_SINGLE_MAX_CHARS, checkCitationsInParts, citationCheckParts, mergeCitationCheckOutputs } from './citation-chunks'
+import { citationCheckOutput } from './source-repair/record'
 
 /** Poglavlje od oko `chars` znakova: odlomci od nekoliko rečenica s citatima autor-godina. */
 function longChapter(chars: number, paragraphChars = 900): string {
@@ -130,6 +131,15 @@ describe('spajanje nalaza po dijelovima', () => {
     const merged = mergeCitationCheckOutputs([block([{ quote, problem: 'bez_izvora' }]), block([])])
     if (merged.ok === false) throw new Error(merged.reason)
     expect(merged.raw).toContain(JSON.stringify(quote))
+  })
+
+  it('oslonac tvrdnje bez izvora prolazi spajanje i ponovni zapis provjere', () => {
+    const text = 'Planiranje smanjuje odgađanje obveza.'
+    const merged = mergeCitationCheckOutputs([block([{ quote: text, problem: 'bez_izvora', severity: 'vazno', oslonac: 'I14.2' }]), block([])])
+    if (merged.ok === false) throw new Error(merged.reason)
+    const read = (raw: string) => { const out = parseCitationCheckResponse(raw, text); return out.ok ? out.findings : [] }
+    expect(read(merged.raw)[0].supportKey).toBe('I14')
+    expect(read(citationCheckOutput(read(merged.raw)))[0].supportKey).toBe('I14')
   })
 
   it('isti citat s drugim problemom nije duplikat; nepoznati problemi se odbacuju kao u parseru', () => {

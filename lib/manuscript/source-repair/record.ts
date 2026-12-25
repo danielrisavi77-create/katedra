@@ -2,7 +2,7 @@
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, RELATION_LABEL, type CitationFinding, type CitationProblem } from '../citation-check'
 import type { RepairAction, RepairStop, SourceRepairLog } from './types'
 
-const ACTIONS: ReadonlySet<string> = new Set<RepairAction>(['stranica_potvrdena', 'stranica_ispravljena', 'stranica_uklonjena', 'odlomak', 'drugi_izvor', 'novi_izvor', 'ublazeno', 'uklonjeno'])
+const ACTIONS: ReadonlySet<string> = new Set<RepairAction>(['stranica_potvrdena', 'stranica_ispravljena', 'stranica_uklonjena', 'odlomak', 'drugi_izvor', 'citat_dodan', 'novi_izvor', 'ublazeno', 'uklonjeno'])
 const STOPS: ReadonlySet<string> = new Set<RepairStop>(['granica', 'proracun', 'greska', 'prekid'])
 const PROBLEMS: ReadonlySet<string> = new Set<CitationProblem>(['bez_izvora', 'izvor_ne_podupire', 'brojka_nije_u_izvoru', 'provjeri_stranicu', 'izvor_nije_na_popisu', 'oznaka', 'brojka_bez_izvora', 'brojka_iz_drugog_izvora', 'brojka_nije_u_gradi'])
 const LIMITS = { entries: 200, sentence: 4_000, text: 1_000 } as const
@@ -37,6 +37,7 @@ export function citationCheckOutput(findings: readonly CitationFinding[]): strin
     return {
       quote: finding.quote.replace(/…$/, ''), problem: finding.problem, severity: finding.severity, note: lead && finding.note.startsWith(lead) ? finding.note.slice(lead.length) : finding.note,
       ...(finding.relation ? { relation: finding.relation } : {}), ...(finding.sourceKey ? { source: finding.sourceKey } : {}),
+      ...(finding.supportKey ? { oslonac: finding.supportKey } : {}),
     }
   })
   return `${CITATION_JSON_OPEN}${JSON.stringify({ findings: rows })}${CITATION_JSON_CLOSE}`

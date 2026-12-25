@@ -23,6 +23,7 @@ export const REPAIR_TITLE: Readonly<Record<RepairAction, string>> = {
   stranica_uklonjena: 'Nepotvrđena stranica maknuta',
   odlomak: 'Nađen odlomak koji nosi tvrdnju',
   drugi_izvor: 'Citat usklađen s izvorom koji nosi tvrdnju',
+  citat_dodan: 'Dodan citat izvora koji nosi tvrdnju',
   novi_izvor: 'Dodan izvor za tvrdnju',
   ublazeno: 'Tvrdnja ublažena',
   uklonjeno: 'Tvrdnja bez potpore uklonjena',
