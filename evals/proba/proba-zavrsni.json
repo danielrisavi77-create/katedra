@@ -1,0 +1,34 @@
+{
+  "id": "proba-zavrsni",
+  "faculty": "FPZG",
+  "profileId": "fpzg-politologija-zavrsni",
+  "programme": "Politologija",
+  "workType": "z",
+  "discipline": "drustvene",
+  "title": "Preferencijsko glasovanje na parlamentarnim izborima u Hrvatskoj",
+  "year": 2026,
+  "topic": "Učinci preferencijskog glasa na izbor zastupnika i ponašanje stranaka od 2015.",
+  "researchQuestion": "U kojoj je mjeri preferencijsko glasovanje promijenilo tko ulazi u Hrvatski sabor?",
+  "language": "hr",
+  "wordCount": {
+    "min": 5000,
+    "max": 6000
+  },
+  "repository": {
+    "name": "nema izvornika",
+    "url": "https://proba.invalid/proba-zavrsni"
+  },
+  "exclusion": {
+    "titles": [
+      "Preferencijsko glasovanje na parlamentarnim izborima u Hrvatskoj"
+    ],
+    "authors": [
+      "Nema, Izvornika"
+    ],
+    "identifiers": [],
+    "repositoryUrls": [
+      "https://proba.invalid/proba-zavrsni"
+    ]
+  },
+  "notes": "Izmisljen zadatak za probu pisanja; nema obranjenog rada iza njega."
+}
