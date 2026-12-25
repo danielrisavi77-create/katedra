@@ -18,8 +18,20 @@ import type { ManuscriptV1 } from '../../manuscript/types'
 import type { FacultyOverlay } from './faculties/types'
 import { citingNames, numberCover } from '../../evidence/focus'
 import { FULL_LIMITS } from './budget'
+import { QUOTE_ONLY_STYLES } from '../../academic/page-locator'
 import { DATA_RULE, fenceData } from './fence'
 import { buildCitedSourceBlock, buildSourceBlock, FIRST_PAGE_TAG, firstPagesOf, usesAbstractFirstPage } from './source-context'
+
+/**
+ * Isto pravilo o stranici koje dobiva pisac (source-context.ts, PAGE_RULE): bez njega provjera prijavljuje ispravne citate sažetka.
+ * Fakultet koji stranicu traži uz svaki citat ostaje bez iznimke.
+ */
+function pageNote(choice: ReturnType<typeof resolveCitationChoice>, unitId: string | undefined): string[] {
+  const marked = 'Kad uz citat već stoji [PROVJERI STR.], samu nepotvrđenu stranicu ne prijavljuj ponovno: nju Katedra već bilježi.'
+  if (choice.pages === 'navod') return ['Stil ovog rada stranicu traži samo uz doslovni navod: parafraza bez stranice je ispravna i ne prijavljuje se kao provjeri_stranicu.', marked]
+  if (QUOTE_ONLY_STYLES.has(choice.key) || usesAbstractFirstPage(unitId)) return [marked]
+  return ['Tvrdnja koju nosi izvadak sažetka citira se bez stranice i to je ispravno: ne prijavljuj je kao provjeri_stranicu, osim kad je doslovni navod ili tekst navodi stranicu koju građa ne potvrđuje.', marked]
+}
 
 /** Poruke za AI provjeru sadrzajne potpore citata u jednom poglavlju (capability contextual_ai). */
 export function buildCitationCheckMessages({ manuscript, sectionId, chapterText, profile, overlay, passages = [], priority = numberCover(chapterText, passages, citingNames(manuscript.sources)), fullTextIds = new Set(), legalNote = '', sourcesChars = FULL_LIMITS.sourcesChars, listChars = FULL_LIMITS.metadataOnlyChars }: {
@@ -78,8 +90,9 @@ export function buildCitationCheckMessages({ manuscript, sectionId, chapterText,
     'Odnos (relation) građe citiranog izvora prema tvrdnji: supports (građa nosi tvrdnju: bez drugog problema rečenicu ne navodi; uz provjeri_stranicu kad je nepotvrđena samo stranica), contextualizes (ista tema, ali građa ne nosi baš ovu tvrdnju: izvor_ne_podupire), contradicts (građa kaže suprotno: izvor_ne_podupire, kriticno; ne prešućuj), unknown (izvor bez prikazane građe: potporu ne procjenjuj, ni iz naslova). Ali kad rečenica takvom izvoru pripisuje određen sadržaj (što autor tvrdi, pokazuje, nalazi ili kritizira), prijavi izvor_ne_podupire s relation unknown, a u note napiši da sadržaj izvora nije provjeren; samo spominjanje izvora kao postojeće literature ili pristupa kojem pripada nije nalaz.',
     'Lokator oblika "odl. N" je interni broj odlomka, ne oznaka u izvoru: prijavi provjeri_stranicu (vazno). Točku sudske odluke usporedi s oznakom "t. N" uz odlomak.',
     ...(/, web stranica/.test(citedBlock) ? ['Odlomak s oznakom "web stranica" nema stranicu: navod bez stranice tu je ispravan i ne prijavljuje se kao provjeri_stranicu; prijavi ga samo kad tekst uz takav izvor navodi broj stranice.'] : []),
+    ...(pageNote(choice, unitId)),
     'Izvadak nije cijeli izvor: kad tvrdnje u njemu nema, note kaže da je prikazani izvadak ne potvrđuje. brojka_nije_u_izvoru samo za izvor s prikazanom građom.',
-    'Nisu nalaz: zamišljeni primjer i račun iz njegovih brojki, vlastiti račun iz brojki koje tekst navodi uz izvor, cilj, pitanje, teza, ograničenje i najava rada, te rečenica koja tumači prethodnu citiranu tvrdnju bez nove činjenice. Rečenicu s oznakom [TREBA IZVOR] ne ponavljaj, nju Katedra već bilježi. Stvarna brojka, definicija ili nalaz bez izvora jest nalaz i uz riječ "primjerice".',
+    'Nisu nalaz: zamišljeni primjer i račun iz njegovih brojki, vlastiti račun iz brojki koje tekst navodi uz izvor, cilj, pitanje, teza, ograničenje i najava rada, rečenica koja tumači prethodnu citiranu tvrdnju bez nove činjenice, te sekundarni navod "(autor, godina, prema nositelj, godina)" čiji je nositelj na popisu. Rečenicu s oznakom [TREBA IZVOR] ne ponavljaj, nju Katedra već bilježi. Stvarna brojka, definicija ili nalaz bez izvora jest nalaz i uz riječ "primjerice".',
     'Ovo je sadržajna provjera potpore tvrdnje. Ne tvrdi ništa o ispravnosti bibliografske mehanike, oblika citata ni formata dokumenta; to provjerava Lekta.',
     '',
     `Vrati ISKLJUČIVO JSON blok između ${CITATION_JSON_OPEN} i ${CITATION_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
