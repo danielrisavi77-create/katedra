@@ -36,6 +36,22 @@ describe('splitAnswerNotes', () => {
     expect(splitAnswerNotes(`${PROSE}\r\n\r\nRUČNO PROVJERI:\r\n- ${NOTES[0]}\r\n  i drugi navod.`).notes).toEqual([`${NOTES[0]} i drugi navod.`])
   })
 
+  describe('popis podijeljen u skupine (proba pravim modelom 2026-12-25)', () => {
+    it('odvaja skupine, uvodnu i završnu rečenicu; naslov skupine nije napomena', () => {
+      const text = `${PROSE}\n\nRUČNO PROVJERI\n\nU tekstu nema oznaka izvora.\n\nOstalo za provjeru:\n\n- Marsh (1985): pročitaj članak.\n- Mjerila: potvrdi s mentorom.\n\nOblikovanje u DOCX-u provjerava Lekta.`
+      expect(splitAnswerNotes(text)).toEqual({ body: PROSE, notes: ['U tekstu nema oznaka izvora.', 'Marsh (1985): pročitaj članak.', 'Mjerila: potvrdi s mentorom.', 'Oblikovanje u DOCX-u provjerava Lekta.'] })
+      const groups = `${PROSE}\n\n**RUČNO PROVJERI**\n\nOznake u tekstu:\n\n- [TREBA IZVOR] uz kvintil\n\nOstalo za provjeru:\n\n- potvrdi stil`
+      expect(splitAnswerNotes(groups)).toEqual({ body: PROSE, notes: ['[TREBA IZVOR] uz kvintil', 'potvrdi stil'] })
+    })
+    it('negativna kontrola: tekst rada iza popisa ostaje, kao i popis iza naslova malim slovima s prozom', () => {
+      for (const after of [`2.2. Novo potpoglavlje`, `${'Riječ '.repeat(80)}.`, 'Prvi odlomak rada.\n\nDrugi odlomak rada.']) {
+        const text = `${PROSE}\n\nRUČNO PROVJERI\n\n- stavka\n\n${after}`
+        expect(splitAnswerNotes(text).notes, after).toEqual([])
+      }
+      const lower = `${PROSE}\n\nRučno provjeri\n\nUvod u nabrajanje:\n\n- prva dimenzija`
+      expect(splitAnswerNotes(lower).notes).toEqual([])
+    })
+  })
   it('granica broja napomena', () => {
     const many = Array.from({ length: ANSWER_NOTES_MAX + 5 }, (_, index) => `- [PROVJERI STR.] stavka ${index}`).join('\n')
     expect(splitAnswerNotes(`${PROSE}\n\nRUČNO PROVJERI:\n${many}`).notes).toHaveLength(ANSWER_NOTES_MAX)
