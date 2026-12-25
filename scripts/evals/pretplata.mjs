@@ -46,7 +46,7 @@ async function answer(request) {
   const web = request.step === 'web-pretraga'
   const started = Date.now()
   const result = await run('claude', ['-p', '--model', request.model, '--system-prompt-file', systemFile, '--tools', web ? 'WebSearch' : '',
-    ...(web ? ['--allowedTools', 'WebSearch'] : []), '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--effort', 'medium', '--output-format', 'stream-json', '--verbose'], {
+    ...(web ? ['--allowedTools', 'WebSearch'] : []), '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--effort', request.effort ?? 'medium', '--output-format', 'stream-json', '--verbose'], {
     cwd: emptyDir, input: request.messages.map((m) => m.content).join('\n\n'),
     env: { ...env, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(request.maxOutputTokens) },
   })
