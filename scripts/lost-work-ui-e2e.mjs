@@ -92,9 +92,8 @@ try {
   }
 
   for (const viewport of VIEWPORTS) {
-    await step(`"Popravljeno bez tebe" preživi osvježavanje (${viewport.width} px)`, async () => {
+    await step(`otvoreno mjesto preživi osvježavanje, a rečenica ostaje studentova (${viewport.width} px)`, async () => {
       const strong = 'Prihod od turizma se naglo oporavio u svim zemljama svijeta (Horvat, 2022).'
-      const soft = 'Prihod od turizma se oporavio u svim zemljama svijeta (Horvat, 2022).'
       const chat = { calls: [], answer: (body) => {
         const { kind, part } = body.task
         if (kind === 'chapter_draft' && part === 1) return { chunks: [`Uvodna rečenica najavljuje temu potpoglavlja. ${strong} Završna rečenica zaokružuje misao.`] }
@@ -116,17 +115,14 @@ try {
       await page.getByRole('button', { name: 'Pregledaj napisano' }).click(wait)
       await page.getByRole('button', { name: /^Pregled rada/ }).first().click(wait)
       await page.getByRole('tab', { name: 'Provjera' }).click(wait)
-      const repaired = page.getByRole('region', { name: 'Popravljeno bez tebe' })
-      await repaired.waitFor(wait)
-      await shot(page, `popravljeno-${viewport.width}`)
+      // Katedra tvrdnju ne mijenja sama (source-repair/run.ts, izmjene tvrdnje isključene): rečenica ostaje, a mjesto je vidljivo.
+      const open = page.getByRole('region', { name: 'Otvorena mjesta' })
+      await open.getByText(strong).waitFor(wait)
+      await shot(page, `otvoreno-${viewport.width}`)
       const spent = await savedSession(page, manuscript.projectId)
-      assert.ok(spent.session.repairBudget.calls >= 2, 'potrošena granica popravaka ostaje zapisana')
+      assert.ok(spent.session.repairBudget.calls >= 1, 'potrošena granica popravaka ostaje zapisana')
       const text = Object.values(spent.session.chapters).map((chapter) => chapter.text).join('\n')
-      assert.ok(text.includes(soft) && !text.includes(strong))
-      // Popravak se i nakon osvježavanja može vratiti.
-      await repaired.getByRole('button', { name: /Vrati/ }).first().click(wait)
-      await page.waitForTimeout(1200)
-      assert.ok(Object.values((await savedSession(page, manuscript.projectId)).session.chapters).some((chapter) => chapter.text.includes(strong)))
+      assert.ok(text.includes(strong) && !text.includes('Prihod od turizma se oporavio'), 'predložena uža tvrdnja ne ulazi bez studenta')
       assert.equal(count(chat, 'source_repair'), 1, 'osvježavanje ne plaća popravak drugi put')
       await context.close()
     })
