@@ -262,7 +262,8 @@ describe('chapter context before metadata-only sources (RP3)', () => {
   // 48.500 znakova novi redoslijed zadržava outline, plan i kraj prethodnog poglavlja, a stari ih gubi (izmjereno; uz granicu
   // poruka umanjenu za system, pregled #127, prozor je oko 1.500 znakova niže i 44.000 je i dalje unutra).
   // Prije (granica 20.000) isti prozor bio je oko 4.990.
-  const ACTIVE = 44_000
+  // Pravilo potpore tvrdnji u nacrtu (writing-brief.ts, oko 1.200 znakova) spušta prozor za toliko.
+  const ACTIVE = 42_800
 
   it('keeps OUTLINE, PLAN POGLAVLJA, the previous chapter tail and the FPZG layer under the cap', () => {
     const { task, ctx } = populismContext(ACTIVE)
@@ -392,7 +393,8 @@ describe('više građe pod granicom od 60.000 znakova', () => {
     expect(AI_COST_LIMITS.maxInputChars).toBe(60_000)
     const now = measure(text, previous)
     // Raniji rezultati rada (CARRIED_FLOOR) uzimaju mjesto trima do četirima najslabijim odlomcima; prije prijenosa ih je bilo barem 20.
-    expect(now.passages).toBeGreaterThanOrEqual(16)
+    // Pravilo potpore tvrdnji uzima mjesto još dvama najslabijima: mjerenje u writing-brief.ts pokazuje da se to isplati.
+    expect(now.passages).toBeGreaterThanOrEqual(14)
     expect(text).toContain('RANIJI REZULTATI RADA')
     expect(now.abstracts).toBe(40)
     expect(now.tail).toBe(FULL_LIMITS.previousChars)
