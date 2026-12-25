@@ -152,6 +152,18 @@ function thesisLine(role: SectionRole, thesis: string | null, thesisInTask: bool
   return 'TEZA I PITANJE: u rukopisu nisu zapisani. Ne izmišljaj ih; pitaj studenta ili to navedi u RUČNO PROVJERI.'
 }
 
+/**
+ * Bez ovoga nacrt iznosi propisana pravila i uzroke bez citata, kao da su autorov zaključak. Mjereno 2026-12-25 na pet potpoglavlja
+ * iz triju radova, u dva uzorka, istom provjerom i istom građom: 40 nalaza bez pravila, 13 s njim, a uz upola kraće pravilo 23.
+ */
+export const SUPPORT_RULE = [
+  'POTPORA TVRDNJI (prođi svaku rečenicu prije predaje):',
+  '- Rečenica koja kaže što propis, sud, struka ili praksa dopušta, zabranjuje, traži ili ne uređuje, ili tvrdi stanje, učestalost, uzrok, učinak ili ponašanje ljudi i ustanova, nosi svoj citat u istoj rečenici, i kad je napisana kao zaključak ("zato", "stoga") i kad prethodna rečenica već citira isti izvor. Vlastiti podaci, rezultati i nacrt ovog rada ne trebaju citat.',
+  `- Kad građa takvu tvrdnju ne nosi, ne piši je kao pravilo ni činjenicu: suzi je na ono što odlomak kaže i citiraj, ili je izostavi. ${MARKERS.needsSource} ostaje samo za tvrdnju bez koje dio ne odgovara na svoje pitanje.`,
+  '- Bez citata ostaju samo rečenice u kojima rad vidljivo primjenjuje, uspoređuje ili ocjenjuje ono što je u istom odlomku već citirano, i to imenujući na što se oslanja; ne dodaju nov uvjet, iznimku ni posljedicu.',
+  '- Izvor se ne dodaje radi broja citata: citat stoji samo uz ono što njegov odlomak doista kaže.',
+].join('\n')
+
 export function buildWritingBrief({
   manuscript,
   sectionId,
@@ -163,6 +175,7 @@ export function buildWritingBrief({
   planThesis = null,
   scopeInTask = false,
   partOfSection = false,
+  drafting = false,
   writingWords,
   legal,
   theoretical = false,
@@ -185,6 +198,8 @@ export function buildWritingBrief({
   scopeInTask?: boolean
   /** Poziv piše samo jedno potpoglavlje dijela (uvod tada ne nosi sve elemente u jednom pozivu). */
   partOfSection?: boolean
+  /** Piše se nov tekst (nacrt), a ne dorađuje postojeći. */
+  drafting?: boolean
   /** Duljina dijela koji se piše u ovom pozivu; doktrina kohezije skalira pragove s njom. */
   writingWords?: number
   /** Pravni dogmatski rad (isLegalReading); bez vrijednosti odlučuju struka i naslov rada. */
@@ -244,6 +259,9 @@ export function buildWritingBrief({
     const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
     lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: collects, sourceMarkers: !abstractRole, rhythm: { workType: manuscript.workType, discipline: disc, role, authorStyle: meta.authorStyle } }))
     lines.push(abstractRole ? 'ODLOMAK: povezan tekst, bez citata i bez uvodne definicije.' : 'ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
+    // Samo za nov tekst: dorada i skraćivanje nose tekst sekcije, pa bi pravilo ondje istisnulo njegovo mjesto i građu.
+    // Zaključak odgovara iz tijela rada i ne uvodi nove tvrdnje, pa citat u svakoj rečenici ondje ne traži.
+    if (drafting && !abstractRole && role !== 'zakljucak') lines.push(SUPPORT_RULE)
     // Sažetak i Summary nemaju citata ni oznaka izvora i ne nose popis RUČNO PROVJERI (uputa zadatka traži samo tekst sažetka).
     lines.push(abstractRole
       ? `OZNAKE: sažetak ne nosi citate ni oznake${collects ? `, ni oznake izvora ni ${DATA_MARKER}${hasData || design === 'tehnicki' ? '' : '; ako rad nema podataka, jedna rečenica kaže da je istraživanje nacrt'}` : '; ne spominje vlastito istraživanje, jer ga rad nema'}. Nikad ne izmišljaj izvor, stranicu ni brojku.`

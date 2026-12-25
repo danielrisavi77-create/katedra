@@ -46,6 +46,20 @@ describe('buildWritingBrief', () => {
     expect(brief(m, 'Uvod', { discipline: 'ekonomija' })).toContain('Šest elemenata')
   })
 
+  it('nov tekst traži citat uz svaku tvrdnju; dorada, zaključak i sažetak ne nose to pravilo', () => {
+    const m = createManuscript({ projectId: 'p', workType: 'd' })
+    m.sections[1] = { ...m.sections[1], title: 'Teorijski okvir' }
+    m.sections.push({ ...m.sections[1], id: 'sazetak', title: 'Sažetak', kind: 'chapter' })
+    const rule = 'POTPORA TVRDNJI'
+    expect(brief(m, 'Teorijski okvir', { drafting: true })).toContain(rule)
+    expect(brief(m, 'Uvod', { drafting: true })).toContain(rule)
+    // Negativne kontrole.
+    expect(brief(m, 'Teorijski okvir')).not.toContain(rule)
+    expect(brief(m, 'Teorijski okvir', { drafting: true, mode: 'review' })).not.toContain(rule)
+    expect(brief(m, 'Zaključak', { drafting: true })).not.toContain(rule)
+    expect(brief(m, 'Sažetak', { drafting: true })).not.toContain(rule)
+  })
+
   it('quotes the full research question even when an ordinal year precedes a lowercase word', () => {
     const rq = 'Istraživačko pitanje rada glasi: u kojoj su mjeri i u kojim oblicima (usmjerenost na narod, antielitizam, isključivanje drugih) objave odabranih političkih aktera na društvenim mrežama u službenoj kampanji za parlamentarne izbore 2024. sadržavale populističke elemente te razlikuju li se po tome etablirane stranke i stranke izazivači?'
     const m = createManuscript({ projectId: 'p', workType: 'z' })
