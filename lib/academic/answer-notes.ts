@@ -75,13 +75,39 @@ function listItems(lines: readonly string[]): string[] | null {
 }
 
 /**
+ * Interne oznake građe iz upute: odlomak "[I1.1]" ili "[I1.1, str. 12]", i izvor "[I1]" odmah iza zagrade s godinom.
+ * Uputa ih u tekstu zabranjuje, a čitatelju ne znače ništa. Samo "[I2]" bez takve zagrade ostaje: u kemiji je to
+ * koncentracija joda, a ne oznaka izvora.
+ */
+const PASSAGE_ID = /[ \t]*\[[IX]\d+\.\d+(?:,[^\][\n]*)?\]/g
+const SOURCE_ID = /(\([^()\n]*\b(?:1[5-9]|20)\d{2}[a-z]?[^()\n]*\))[ \t]*\[I\d+\]/g
+
+export function withoutSourceIds(text: string): string {
+  return text.replace(PASSAGE_ID, '').replace(SOURCE_ID, '$1')
+}
+
+const FENCE = /^\s*```(?:markdown|md|text|txt)?[ \t]*\n([\s\S]*?)\n```\s*$/i
+const PREAMBLE = /^\s*(?:naravno[,!.]\s+)?(?:evo|here is|here's)\b[^\n.]{0,160}:[ \t]*\n\s*\n/i
+// Zvjezdice značajnosti ("0,45**", "** p < 0,01") nisu podebljanje: ispred oznake ne smije stajati znak riječi ni broja.
+const BOLD = /(?<![\p{L}\p{N}*).,])\*\*(?=\S)([^*\n]*[^\s*])\*\*(?!\*)/gu
+
+const ITALIC = /(?<![\p{L}\p{N}*).,])\*(?=\p{L})([^*\n]*[\p{L}\p{N}])\*(?![*\p{L}\p{N}])/gu
+
+/** Markdown i obraćanje modela koji nisu tekst rada, a u Wordu bi ostali vidljivi. */
+export function withoutMarkup(text: string): string {
+  const fenced = FENCE.exec(text)
+  const body = fenced && !fenced[1].includes('```') ? fenced[1] : text
+  return body.replace(PREAMBLE, '').replace(/^[ \t]*#{2,6}[ \t]+(?=\S)/gm, '').replace(/^\s*#[ \t]+(?=\S)/, '').replace(BOLD, '$1').replace(ITALIC, '$1').replace(/[ \t]*<br\s*\/?>[ \t]*/gi, ' ')
+}
+
+/**
  * Razdvaja tijelo i popis napomena nakon teksta. Popis je (a) naslov RUČNO PROVJERI ili NAKON TEKSTA nakon kojeg do
  * kraja stoje samo stavke, retci tablice ili prazni retci, ili (b) završni blok stavki koje sve počinju fiksnom
  * oznakom ([PROVJERI STR.], [TREBA IZVOR] ...). Zadnji takav popis se uzima; tablica-zaglavlje ("Oznaka | Razlog") se
  * ne broji kao napomena. Bez popisa tijelo je ulazni tekst (normaliziran CR) i napomena nema.
  */
 export function splitAnswerNotes(text: string): AnswerParts {
-  const normalized = text.replace(/\r\n?/g, '\n')
+  const normalized = withoutMarkup(withoutSourceIds(text.replace(/\r\n?/g, '\n')))
   const lines = normalized.split('\n')
   for (let at = lines.length - 1; at >= 0; at -= 1) {
     // Naslov je kratak redak; rečenica proze koja počinje istim riječima nije naslov popisa.

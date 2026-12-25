@@ -19,6 +19,19 @@ Dimenzije: `thesis`, `introElements`, `conclusionAnswers`, `markers`, `citationD
 `sourceConsistency`, `sectionWords` (samo uz specifikaciju), `repetition`, `sentenceVariance`,
 `paragraphLength`, `fillers`. Heuristike su namjerno grube i objašnjive; nalaz navodi što je brojano.
 
+## Cijeli rad prije produkcije
+
+`lib/quality/cijeli-rad.ts` napiše rad od plana do Worda istim modulima kao aplikacija, a samo je AI simuliran (bez
+troška). Pada ako se plan ne može odobriti, poglavlje stane, citat ili popis literature izgubi izvor, opseg odskoči od
+plana, a u Wordu nedostaje tekst ili fusnota ili ostane oznaka alata.
+
+| Kada | Naredba | Što piše |
+|---|---|---|
+| Svaki PR (`check`) | `npx vitest run lib/quality/cijeli-rad` | Po jedan rad za svaku vrstu rada i citatni stil, ponovljeno pisanje, neuredni odgovori i negativne kontrole |
+| Prije objave, tjedno i kad se promijeni paket pravila | `npm run check:radovi` (GitHub: "Svi radovi") | Svaki profil i svaka vrsta rada iz paketa |
+
+Prolaz dokazuje da se rad može dovršiti i predati, ne da je dobro napisan: kvalitetu teksta mjeri samo pravi model.
+
 ## Kako pokrenuti
 
 ```bash
