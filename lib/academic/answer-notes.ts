@@ -54,6 +54,7 @@ function plainNotes(lines: readonly string[]): string[] | null {
 
 /** Naslov skupine stavki unutar popisa ("Ostalo za provjeru:"). */
 const GROUP_LABEL = /^\s*(?:\*\*|__)?[^.!?\n]{1,80}:\s*(?:\*\*|__)?\s*$/
+const CLOSING_NOTE = /\b(?:Lekt[aeiou]|DOCX|mentor\p{L}*|prije predaje)\b/iu
 const isItem = (line: string) => BULLET.test(line) || TABLE_ROW.test(line) || MARKER_ITEM.test(line.trim())
 
 /**
@@ -64,7 +65,8 @@ const isItem = (line: string) => BULLET.test(line) || TABLE_ROW.test(line) || MA
 function isListProse(line: string, rest: readonly string[], hasItems: boolean): boolean {
   if (line.trim().length > PLAIN_NOTE_MAX || /^\s*#{1,6}\s/.test(line) || /^\s*\d+(?:\.\d+)+\.?\s/.test(line)) return false
   const following = rest.filter((item) => item.trim() && !SEPARATOR.test(item))
-  if (!following.length) return hasItems
+  // Kratak odlomak rada iza popisa ostaje u tekstu; završna napomena govori o provjeri, a ne o temi.
+  if (!following.length) return hasItems && CLOSING_NOTE.test(line)
   // "U tekstu nema oznaka izvora." pa naslov skupine pa stavke.
   return isItem(following[0]) || (GROUP_LABEL.test(following[0]) && following.length > 1 && isItem(following[1]))
 }
