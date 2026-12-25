@@ -203,3 +203,19 @@ describe('Anthropic AgentProvider', () => {
     }
   })
 })
+
+describe('napor modela', () => {
+  it('nizak napor ide u output_config samo kad ga korak zatraži', async () => {
+    const sent: Array<Record<string, unknown>> = []
+    const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+      sent.push(JSON.parse(String(init?.body)))
+      return new Response('data: {"type":"message_stop"}\n\n', { status: 200 })
+    }
+    const provider = createAnthropicAgentProvider({ apiKey: 'k', fetchImpl })
+    for (const effort of ['low', undefined]) {
+      for await (const event of provider.run({ projectId: 'p', runId: 'r', attempt: 1, payload: { messages: [{ role: 'user', content: 'x' }], effort } })) void event
+    }
+    expect(sent[0].output_config).toEqual({ effort: 'low' })
+    expect(sent[1]).not.toHaveProperty('output_config')
+  })
+})

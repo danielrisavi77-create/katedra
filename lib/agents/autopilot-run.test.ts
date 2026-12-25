@@ -334,7 +334,8 @@ describe('autopilot citation check per chapter', () => {
     expect(built.checker.run).toHaveBeenCalledTimes(1)
     const payload = built.checker.inputs[0].payload as { system: string; messages: Array<{ content: string }>; maxTokens: number }
     expect(payload.system).toBe(KATEDRA_SYSTEM_BOUNDARY)
-    expect(payload.maxTokens).toBe(AUTOPILOT_OUTPUT_CAPS.citation_check)
+    // Lažni model nije u registru, pa granica ostaje zadana (8.192); razmišljanje uz poznati model provjerava test niže.
+    expect(payload).toMatchObject({ maxTokens: AUTOPILOT_OUTPUT_CAPS.citation_check, effort: 'low' })
     expect(payload.messages.map((message) => message.content).join('\n')).toContain('Tekst poglavlja iz modela.')
     // Usage koraka zbraja oba poziva; naplata ide po vlastitom kljucu provjere.
     expect(result.usage).toEqual({ inputTokens: 240, outputTokens: 680 })
@@ -800,7 +801,7 @@ describe('dugo poglavlje na serveru: granica izlaza i provjera citata po dijelov
     expect(fixture.debitCount()).toBe(1 + PARTS.length)
     for (const input of built.partChecker.inputs) {
       const payload = input.payload as { messages: Array<{ content: string }>; maxTokens: number }
-      expect(payload.maxTokens).toBe(AUTOPILOT_OUTPUT_CAPS.citation_check)
+      expect(payload).toMatchObject({ maxTokens: AUTOPILOT_OUTPUT_CAPS.citation_check! + 6_144, effort: 'low' })
       expect(payload.messages[0].content.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     }
     if (result.citationCheck?.status !== 'done') throw new Error('provjera nije dovršena')

@@ -9,9 +9,9 @@ type FetchImplementation = (input: RequestInfo | URL, init?: RequestInit) => Pro
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
 
-function readPayload(payload: unknown): { ok: true; messages: ChatMessage[]; system: string; maxTokens: number; signal?: AbortSignal; images: Array<{ mimeType: string; data: string }> } | { ok: false; message: string } {
+function readPayload(payload: unknown): { ok: true; messages: ChatMessage[]; system: string; maxTokens: number; effort: 'low' | undefined; signal?: AbortSignal; images: Array<{ mimeType: string; data: string }> } | { ok: false; message: string } {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, message: 'Nedostaju poruke za AI zahtjev.' }
-  const value = payload as { messages?: unknown; system?: unknown; maxTokens?: unknown; signal?: AbortSignal; images?: unknown }
+  const value = payload as { messages?: unknown; system?: unknown; maxTokens?: unknown; effort?: unknown; signal?: AbortSignal; images?: unknown }
   if (!Array.isArray(value.messages) || value.messages.length === 0) return { ok: false, message: 'Nedostaju poruke za AI zahtjev.' }
   if (value.system !== undefined && typeof value.system !== 'string') return { ok: false, message: 'Sistemska uputa nije valjana.' }
   if (value.maxTokens !== undefined && (!Number.isInteger(value.maxTokens) || (value.maxTokens as number) < 1)) {
@@ -32,6 +32,7 @@ function readPayload(payload: unknown): { ok: true; messages: ChatMessage[]; sys
     messages: value.messages as ChatMessage[],
     system: (value.system as string | undefined) ?? '',
     maxTokens: (value.maxTokens as number | undefined) ?? 4096,
+    effort: value.effort === 'low' ? 'low' as const : undefined,
     signal: value.signal,
     images: images as Array<{ mimeType: string; data: string }>,
   }
@@ -94,6 +95,7 @@ export function createModelAgentProvider({
           system: parsed.system,
           messages: withImages(parsed.messages, parsed.images),
           maxOutputTokens: parsed.maxTokens,
+          effort: parsed.effort,
           signal: controller.signal,
           fetchImpl,
         })

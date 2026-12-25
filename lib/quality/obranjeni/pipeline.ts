@@ -45,7 +45,7 @@ import type { RepairAction, RepairBudget, RepairStop } from '../../manuscript/so
 import { createManuscript } from '../../manuscript/model'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
-import { resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
+import { effortForTask, resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { MAX_SYSTEM_PROMPT_CHARS } from '../../server/writing-engine/system-boundary'
 import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
 import { foreignAbstractLanguage } from '../../server/writing-engine/foreign-abstract'
@@ -214,16 +214,16 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
   }
   const env = Object.fromEntries(provider.available.map((p) => [PROVIDER_KEY_ENV[p], 'datoteke']))
   /** Kao /api/chat: uloga iz vrste zadatka, poruke iz stroja, granica izlaza po opsegu dijela rezana izlazom lanca uloge. */
-  const request = (task: Record<string, unknown>, context: Record<string, unknown>): { role: ModelRole; messages: TaskMessage[]; maxOutputTokens: number } => {
+  const request = (task: Record<string, unknown>, context: Record<string, unknown>): { role: ModelRole; messages: TaskMessage[]; maxOutputTokens: number; effort?: 'low' } => {
     const built = engineFor(task, context)
     const role = roleForTask(String(task.kind))
     const messages = buildTaskMessages(built.task, built.ctx)
     const inputChars = messages.reduce((sum, message) => sum + message.content.length, MAX_SYSTEM_PROMPT_CHARS)
     const maxOutputTokens = taskOutputTokens(built.task, built.ctx, { base: provider.constants.maxOutputTokens, ceiling: chainOutputCeiling(resolveModelChain(role, env).models), inputChars })
-    return { role, messages, maxOutputTokens }
+    return { role, messages, maxOutputTokens, effort: effortForTask(String(task.kind)) }
   }
   const call = (name: string, req: ReturnType<typeof request>): StepAnswer | null => {
-    const r = provider.call({ caseId: testCase.id, step: name, role: req.role, messages: req.messages, maxOutputTokens: req.maxOutputTokens })
+    const r = provider.call({ caseId: testCase.id, step: name, role: req.role, messages: req.messages, maxOutputTokens: req.maxOutputTokens, effort: req.effort })
     if (r.status === 'ceka') { result.pending.push(name); return null }
     result.steps.push({ step: name, role: req.role, model: r.answer.pick.model, usd: listPriceUsd(r.answer.pick.model, r.answer.usage), usageEstimated: r.answer.usageEstimated, independence: r.answer.pick.independence })
     return r.answer

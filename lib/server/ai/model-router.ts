@@ -74,10 +74,11 @@ export function roleForTask(kind: string | null | undefined): ModelRole {
 }
 
 /**
- * Kratki JSON zadaci (pojmovi, probir, web pretraga) idu s najnizim naporom. Izmjereno 2026-12-25: isti probir uz zadani napor
+ * JSON zadaci (pojmovi, probir, web pretraga, provjera citata, popravak izvora) idu s najnizim naporom. Izmjereno 2026-12-25: isti probir uz zadani napor
  * potrosio je do 36.000 tokena samo na razmisljanje i nije vratio nista, a uz `low` je gotov za 15 do 28 s bez razmisljanja.
+ * Provjera citata istog poglavlja: 28.000 tokena razmisljanja i odrezan odgovor uz zadani, 11.000 do 13.000 ukupno uz `low`, isti nalazi.
  */
-const LOW_EFFORT_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen', 'source_web_search'])
+const LOW_EFFORT_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen', 'source_web_search', 'citation_check', 'source_repair'])
 
 export function effortForTask(kind: string | null | undefined): 'low' | undefined {
   return kind && LOW_EFFORT_TASKS.has(kind) ? 'low' : undefined
