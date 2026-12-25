@@ -78,7 +78,7 @@ export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
   g('socialMedia', true, 'social media', 'društvene mreže', / (?:social media|social network\w*|drustven\w* mrez\w*|socijaln\w* mrez\w*|facebook|twitter|instagram|tiktok)\b/),
   g('politicalCommunication', true, 'political communication', 'politička komunikacija', / (?:political communication|politick\w* komunikacij\w*)/),
   g('campaign', false, 'election campaign', 'izborna kampanja', / (?:campaign\w*|kampanj\w*|predizborn\w*)/),
-  g('communication', false, 'political communication', 'komunikacija', / (?:communicat\w*|komunikac\w*|rhetoric\w*|retori\w*|discours\w*|diskurs\w*)/),
+  g('communication', false, 'communication', 'komunikacija', / (?:communicat\w*|komunikac\w*|rhetoric\w*|retori\w*|discours\w*|diskurs\w*)/),
   g('elections', false, 'elections', 'izbori', / (?:election\w*|elector\w*|parliamentary elect\w*|izbor\w*)/),
   g('politicians', false, 'politicians', 'političari', / (?:politician\w*|politicar\w*|political leader\w*|party leader\w*|celni\w*)/),
   geoGroup('croatia', 'Croatia', 'Hrvatska', / (?:croatia\w*|hrvatsk\w*)/),
@@ -87,7 +87,7 @@ export const CONCEPT_VOCABULARY: readonly ConceptGroup[] = [
     / (?:gdpr|ouzp|opc\w* uredb\w* o zastit\w* (?:osobnih )?podata\w*|general data protection regulation|data protection regulation)\b/,
     'opca uredba o zastiti podataka OUZP zastita osobnih podataka personal data protection privatnost privacy'),
   g('employeeMonitoring', true, 'employee monitoring', 'nadzor zaposlenika',
-    / (?:nadzor\w*(?: \w+){0,3} (?:zaposlenik\w*|zaposlen\w*|radnik\w*)|(?:zaposlenik\w*|radnik\w*) nadzor\w*|nadzir\w* (?:zaposlenik\w*|radnik\w*)|nadzor\w* na radno\w* mjest\w*|(?:employee|workplace|employer) (?:monitoring|surveillance)|surveillance (?:in|at) the workplace|surveillance of (?:employees|workers)|monitoring (?:of )?(?:employees|workers)|privacy (?:at work|in the workplace))/,
+    / (?:nadzor\w*(?: \w+){0,3} (?:zaposlenik\w*|zaposlen\w*|radnik\w*)|(?:zaposlenik\w*|radnik\w*) nadzor\w*|nadzir\w*(?: \w+){0,3} (?:zaposlenik\w*|radnik\w*)|nadzor\w* na radno\w* mjest\w*|(?:employee|workplace|employer) (?:monitoring|surveillance)|surveillance (?:in|at) the workplace|surveillance of (?:employees|workers)|monitoring (?:of )?(?:employees|workers)|privacy (?:at work|in the workplace))/,
     'video nadzor videonadzor video surveillance privatnost na radnom mjestu privacy at work zastita osobnih podataka zaposlenika employee data protection'),
   g('videoSurveillance', true, 'video surveillance', 'videonadzor', / (?:video ?nadzor\w*|video surveillance|cctv)/),
   g('privacy', false, 'privacy', 'privatnost', / (?:privatnost\w*|privacy)/),
@@ -151,8 +151,8 @@ const formWords = (form: string) => foldDiacritics(form).split(/[^a-z0-9]+/).fil
 /** Hrvatski korijen bez nastavka, 3 do 6 znakova (suma -> sum, promet -> prome, podataka -> podata). */
 const hrStem = (w: string) => (w.length <= 5 ? w.slice(0, Math.max(3, w.length - 1)) : w.slice(0, Math.max(5, Math.min(w.length - 2, 6))))
 const enStem = (w: string) => (w.length <= 4 ? w : w.replace(/(?:ies|es|s|y|e)$/, ''))
-/** Srodnica: hrvatski i engleski oblik istog korijena (inflacija/inflation, autoenkoder/autoencoder). */
-const cognate = (w: string) => w.replace(/ph/g, 'f').replace(/th/g, 't').replace(/k/g, 'c').replace(/z/g, 's').replace(/[jy]/g, 'i')
+/** Srodnica: hrvatski i engleski oblik istog korijena (inflacija/inflation, autoenkoder/autoencoder, komunikacija/communication). */
+const cognate = (w: string) => w.replace(/([a-z])\1/g, '$1').replace(/ph/g, 'f').replace(/th/g, 't').replace(/k/g, 'c').replace(/z/g, 's').replace(/[jy]/g, 'i')
 
 function formPattern(words: string[], stem: (w: string) => string): string {
   return words.map((w) => `${stem(w)}\\w*`).join(' (?:\\w+ ){0,2}')
@@ -505,9 +505,11 @@ export function legalQueries(concepts: TopicConcepts, text: string): { hr: strin
   const f = foldText(text)
   const labour = /\b(?:zaposlen|radnik|radni|poslodav|rad(?:u|a)\b|employ|worker|labou?r)/.test(f)
   const data = concepts.groups.some((c) => c.key === 'gdpr' || c.key === 'privacy') || /\b(?:podat|privat|gdpr|data|privacy)/.test(f)
-  const en = [`${head.en} law`]
-  if (labour) en.push(`${head.en} labour law`)
-  if (data) en.push(`${head.en} data protection law`)
+  // Pojam bez potvrdenog engleskog oblika trazi se prijevodom modela, nikad hrvatskom rijecju u engleskom upitu.
+  const headEn = hrOnlyForm(head) ? head.searchEn?.en : head.en
+  const en = headEn ? [`${headEn} law`] : []
+  if (headEn && labour) en.push(`${headEn} labour law`)
+  if (headEn && data) en.push(`${headEn} data protection law`)
   const hr = [`${head.hr} pravo`, `${head.hr} zakon`]
   if (data) hr.push(`${head.hr} zaštita osobnih podataka`)
   return { hr: [...new Set(hr)], en: [...new Set(en)] }

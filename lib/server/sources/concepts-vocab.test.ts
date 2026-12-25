@@ -1,7 +1,7 @@
 // Rjecnik struke i opce rijeci (nalazi testa engina 2026-12-20): opce rijeci teme nisu pojam, kratica GDPR potvrduje
 // puni i engleski oblik, pojam na jeziku studija prolazi presudu, a model ne spusta primarni izvor na "mozda".
 import { describe, expect, it } from 'vitest'
-import { conceptQueries, conceptVerdict, topicConcepts, withStudyForms } from './concepts'
+import { conceptQueries, conceptVerdict, legalQueries, topicConcepts, withStudyForms } from './concepts'
 import { selectFromPool, filtersFromSpec, type DiscoverPool, type RankedSource } from './discover'
 import { buildQueries } from './queries'
 import { studyLanguages } from './study-language'
@@ -84,6 +84,25 @@ describe('probir modelom ne spusta primarni izvor', () => {
     expect(res.candidates.map((c) => c.id)).toContain('legal:a')
     expect(res.candidates.map((c) => c.id)).not.toContain('legal:b')
     expect(res.candidates.map((c) => c.id)).not.toContain('x:c')
+  })
+})
+
+describe('nadzor elektroničke komunikacije radnika', () => {
+  const topic = 'Granice nadzora službene elektroničke pošte i interneta prema hrvatskom i europskom pravu'
+  const question = 'Pod kojim uvjetima poslodavac smije nadzirati elektroničku komunikaciju radnika?'
+  const proposed = [{ hr: 'nadzor elektroničke komunikacije', en: 'electronic communications monitoring', strong: true }, { hr: 'službena elektronička pošta', en: 'corporate e-mail', strong: true }]
+
+  it('glavni pojam je nadzor zaposlenika, a nijedan engleski upit ne nosi hrvatsku riječ ni političku komunikaciju', () => {
+    const concepts = topicConcepts(topic, question, proposed)
+    expect(concepts.head?.key).toBe('employeeMonitoring')
+    const legal = legalQueries(concepts, `${topic} ${question}`)
+    expect(legal.en).toEqual(['employee monitoring law', 'employee monitoring labour law'])
+    expect([...legal.en, ...conceptQueries(concepts).en].join(' ')).not.toMatch(/služben|elektroničk|political/)
+  })
+
+  it('pojam bez potvrđenog engleskog oblika traži se prijevodom modela, a bez prijevoda nema engleskog upita', () => {
+    const concepts = topicConcepts('Službena elektronička pošta u ugovoru', '', [proposed[1]])
+    expect(legalQueries(concepts, 'pravo').en.join(' ')).not.toMatch(/služben/)
   })
 })
 

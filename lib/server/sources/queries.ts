@@ -82,6 +82,7 @@ const BIGRAMS: Array<[RegExp, string]> = [
   // Visecrijecni pojmovi drugih struka (rjecnik struke): inace se raspadnu na opce rijeci.
   [/\bpravo\w*\s+na\s+zaborav\w*/, 'right to be forgotten'],
   [/\bopc\w*\s+uredb\w*\s+o\s+zastit\w*\s+(?:osobnih\s+)?podat\w*/, 'General Data Protection Regulation'],
+  [/\belektronick\w*\s+post\w*/, 'electronic mail'], [/\belektronick\w*\s+komunikacij\w*/, 'electronic communications'],
   [/\bnadzor\w*(?:\s+\w+){0,2}\s+(?:zaposleni[ck]|radni[ck])\w*/, 'employee monitoring'],
   [/\b(?:zastit\w*\s+)?osobn\w*\s+podat\w*/, 'personal data protection'],
   [/\bslobod\w*\s+izrazavanj\w*/, 'freedom of expression'],
