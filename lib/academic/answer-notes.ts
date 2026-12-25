@@ -52,12 +52,29 @@ function plainNotes(lines: readonly string[]): string[] | null {
   return items.length && total <= NOTE_PROSE_MAX && items.every((item) => item.length <= PLAIN_NOTE_MAX && !/^#{1,6}\s/.test(item) && !/^\d+(?:\.\d+)+\.?\s/.test(item)) ? items : null
 }
 
+/** Naslov skupine stavki unutar popisa ("Ostalo za provjeru:"). */
+const GROUP_LABEL = /^\s*(?:\*\*|__)?[^.!?\n]{1,80}:\s*(?:\*\*|__)?\s*$/
+const isItem = (line: string) => BULLET.test(line) || TABLE_ROW.test(line) || MARKER_ITEM.test(line.trim())
+
+/**
+ * Kratki redak proze unutar popisa iza točnog naslova: uvod u skupinu stavki ("Oznake u tekstu:", "U tekstu nema oznaka. Prije
+ * predaje provjeri:") ili završna rečenica iza stavki. Proba 2026-12-25: model je popis dijelio u skupine, pa su napomene
+ * ostajale usred poglavlja. Redak iza kojeg slijedi još proze nije ni jedno ni drugo i popis se ne odvaja.
+ */
+function isListProse(line: string, rest: readonly string[], hasItems: boolean): boolean {
+  if (line.trim().length > PLAIN_NOTE_MAX || /^\s*#{1,6}\s/.test(line) || /^\s*\d+(?:\.\d+)+\.?\s/.test(line)) return false
+  const following = rest.filter((item) => item.trim() && !SEPARATOR.test(item))
+  if (!following.length) return hasItems
+  // "U tekstu nema oznaka izvora." pa naslov skupine pa stavke.
+  return isItem(following[0]) || (GROUP_LABEL.test(following[0]) && following.length > 1 && isItem(following[1]))
+}
+
 /** Stavke popisa iz redaka nakon naslova; null kad među njima ima proze (tada to nije popis napomena). */
-function listItems(lines: readonly string[]): string[] | null {
+function listItems(lines: readonly string[], grouped = false): string[] | null {
   const items: string[] = []
   // Popis bez grafičkih oznaka: redak počinje fiksnom oznakom, a kratak redak odmah uz njega pripada popisu.
   let marked = false
-  for (const line of lines) {
+  for (const [at, line] of lines.entries()) {
     if (!line.trim() || SEPARATOR.test(line) || TABLE_RULE.test(line)) { marked = false; continue }
     if (MARKER_ITEM.test(line.trim())) { items.push(line.trim()); marked = true; continue }
     if (BULLET.test(line)) { items.push(line.replace(BULLET, '').trim()); continue }
@@ -69,6 +86,11 @@ function listItems(lines: readonly string[]): string[] | null {
     // Nastavak prethodne stavke (uvučen redak) pripada stavci; nova proza bez stavke nije popis.
     if (/^\s{2,}\S/.test(line) && items.length) { items[items.length - 1] = `${items[items.length - 1]} ${line.trim()}`; continue }
     if (marked && line.trim().length <= UNMARKED_NOTE_MAX) { items.push(line.trim()); continue }
+    if (grouped && isListProse(line, lines.slice(at + 1), items.length > 0)) {
+      // Naslov skupine ("Oznake u tekstu:") nije napomena; rečenica uz njega jest.
+      if (!GROUP_LABEL.test(line)) items.push(line.trim())
+      continue
+    }
     return null
   }
   return items
@@ -112,7 +134,7 @@ export function splitAnswerNotes(text: string): AnswerParts {
   for (let at = lines.length - 1; at >= 0; at -= 1) {
     // Naslov je kratak redak; rečenica proze koja počinje istim riječima nije naslov popisa.
     if (lines[at].trim().length > HEADING_MAX || !NOTES_HEADING.test(lines[at])) continue
-    const items = listItems(lines.slice(at + 1)) ?? (EXACT_HEADING.test(lines[at]) ? plainNotes(lines.slice(at + 1)) : null)
+    const items = listItems(lines.slice(at + 1), EXACT_HEADING.test(lines[at])) ?? (EXACT_HEADING.test(lines[at]) ? plainNotes(lines.slice(at + 1)) : null)
     if (items === null) break
     // Naslov s popisom u istom retku ("RUČNO PROVJERI: [PROVJERI STR.] uz ...").
     const inline = lines[at].replace(/^[^:]*:\s*/, '').replace(/\*\*|__/g, '').trim()
