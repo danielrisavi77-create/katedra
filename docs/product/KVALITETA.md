@@ -29,7 +29,6 @@ plana, a u Wordu nedostaje tekst ili fusnota ili ostane oznaka alata.
 |---|---|---|
 | Svaki PR (`check`) | `npx vitest run lib/quality/cijeli-rad` | Po jedan rad za svaku vrstu rada i citatni stil, ponovljeno pisanje, neuredni odgovori i negativne kontrole |
 | Prije objave, tjedno i kad se promijeni paket pravila | `npm run check:radovi` (GitHub: "Svi radovi") | Svaki profil i svaka vrsta rada iz paketa |
-| Pri promjeni modela ili upute | `node scripts/evals/pretplata.mjs --only=proba-seminarski --out=<mapa izvan gita>` | Cijeli rad pravim modelima (`evals/proba/`: seminarski, završni, diplomski) preko Claude pretplate, bez API ključa |
 
 Prolaz dokazuje da se rad može dovršiti i predati, ne da je dobro napisan: kvalitetu teksta mjeri samo pravi model.
 
