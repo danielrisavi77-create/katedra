@@ -121,3 +121,14 @@ describe('sluzbeni tekst akata se ne preuzima pri radu (zakon.hr zabranjuje robo
   })
 })
 
+describe('nadzor komunikacije počiva na privatnosti i zaštiti podataka', () => {
+  it('tema koja ne spominje privatnost dobiva Ustav, Opću uredbu, Povelju i Konvenciju', () => {
+    const topic = 'Granice nadzora službene elektroničke pošte i interneta prema hrvatskom i europskom pravu. Smije li poslodavac nadzirati elektroničku komunikaciju radnika?'
+    expect(keys(topic)).toEqual(expect.arrayContaining(['Ustav', 'ZR', 'ZPOUZP', 'OUZP', 'Povelja', 'EKLJP']))
+    expect(legalCaseSuggestions(topic, 'pravo').map((s) => s.database)).toContain('ESLJP (HUDOC)')
+  })
+
+  it('negativna kontrola: nadzor koji nije nad ljudima ne povlači zaštitu podataka', () => {
+    expect(keys('Nadzorni odbor dioničkog društva i nadzor poslovanja banaka')).toEqual(['ZTD'])
+  })
+})
