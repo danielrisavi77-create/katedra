@@ -86,6 +86,7 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
   it('zamišljeni primjer i već označena rečenica nisu nalaz, a stvarna brojka bez izvora jest', () => {
     const text = prompt()
     expect(text).toContain('Nisu nalaz: zamišljeni primjer i račun iz njegovih brojki')
+    expect(text).toContain('objašnjenje riječi u umetku')
     expect(text).toContain('Rečenicu s oznakom [TREBA IZVOR] ne ponavljaj')
     expect(text).toContain('Stvarna brojka, definicija ili nalaz bez izvora jest nalaz')
   })
@@ -106,7 +107,7 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
       id: `s${index}`, title: `Naslov izvora ${index} o populizmu i medijima`, authors: `${surname(index)}, Ime`, year: '2020', type: 'article',
       abstract: `SAZ${index}-${'Populism and media in Europe. '.repeat(90)}`, origin: 'registry', verified: false,
     }))
-    const paragraphs = Array.from({ length: 240 }, (_, n) => Array.from({ length: 8 }, (_, s) => `Tvrdnja ${n}.${s} o populizmu na društvenim mrežama (${surname((n * 8 + s) % 40)}, 2020).`).join(' '))
+    const paragraphs = Array.from({ length: 120 }, (_, n) => Array.from({ length: 8 }, (_, s) => `Tvrdnja ${n}.${s} o populizmu na društvenim mrežama (${surname((n * 8 + s) % 40)}, 2020).`).join(' '))
     const parts = citationCheckParts(paragraphs.join('\n\n'))
     expect(parts.length).toBeGreaterThan(1)
     for (const part of parts) {

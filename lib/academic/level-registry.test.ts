@@ -21,6 +21,9 @@ describe('registar razine (razina.json)', () => {
     const text = JSON.stringify(LEVEL_REGISTRY)
     expect(text).not.toContain('jedan konkretan primjer')
     expect(text).toContain('najviše dva u potpoglavlju')
+    // Definicija svakog pojma davala je i 27 oznaka [TREBA IZVOR] u jednom seminarskom.
+    expect(text).not.toContain('svaki stručni pojam pri prvom pojavljivanju')
+    expect(text).toContain('pojam koji analiza ne koristi ne uvodi')
   })
 
   it('upute (razina.py) nose čitatelja samo kad je zadan', () => {
