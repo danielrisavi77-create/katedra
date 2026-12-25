@@ -120,6 +120,7 @@ describe('POST /api/chat source_web_search', () => {
     expect(globalThis.fetch.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/messages')
     expect(body.model).toBe('claude-haiku-5-5')
     expect(body.tools).toEqual([expect.objectContaining({ type: 'web_search_20250305', name: 'web_search', max_uses: WEB_SEARCH_MAX_USES })])
+    expect(body.output_config).toEqual({ effort: 'low' })
     expect(body.max_tokens).toBe(WEB_SEARCH_MAX_OUTPUT_TOKENS + 6_144)
     expect(response.headers.get('x-katedra-task')).toBe('source_web_search')
   })

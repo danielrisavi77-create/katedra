@@ -1012,6 +1012,7 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       expect(reservation.maxOutputTokens).toBe(17_408)
       expect(mocks.maxAffordableOutputTokens.mock.calls[0][0].maxOutputTokens).toBe(17_408)
       expect(sent().max_tokens).toBe(17_408)
+      expect(sent()).not.toHaveProperty('output_config')
       expect(sent().max_tokens).toBeLessThanOrEqual(reservation.maxOutputTokens)
 
       // Negativne kontrole: kratko poglavlje i slobodno pitanje zadržavaju granicu rute.

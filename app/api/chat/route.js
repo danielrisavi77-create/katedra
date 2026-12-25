@@ -27,7 +27,7 @@ import { isDistributedRateLimitConfigured, releaseRateLimitReservation, reserveD
 import { budgetHeaders, reservationDenialResponse } from '@/lib/ai/reservation-denial'
 import { hasPassBudgetContract, isBillingRpcContractEnabled } from '@/lib/ai/billing-rpc-contract.mjs'
 import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
-import { providerApiKey, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
+import { providerApiKey, effortForTask, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
 import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
 import { SIMULATION_HEADER } from '@/lib/server/ai/simulation'
 import { countChatAttachmentChars, countChatInputChars, validateChatRequest } from '@/lib/chat/validation'
@@ -578,6 +578,7 @@ async function handlePOST(req, requestContext = {}) {
       maxOutputTokens: requestMaxOutputTokens,
       signal: upstreamController.signal,
       cacheSystemPrompt: true,
+      effort: effortForTask(taskRequest?.task.kind),
       ...(webCollector ? { tools: [webSearchTool()], onEvent: webCollector.onEvent } : {}),
     })
     if (opened.ok) {

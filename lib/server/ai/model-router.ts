@@ -73,6 +73,16 @@ export function roleForTask(kind: string | null | undefined): ModelRole {
   return (kind && Object.prototype.hasOwnProperty.call(TASK_ROLE, kind)) ? TASK_ROLE[kind] : 'checks'
 }
 
+/**
+ * Kratki JSON zadaci (pojmovi, probir, web pretraga) idu s najnizim naporom. Izmjereno 2026-12-25: isti probir uz zadani napor
+ * potrosio je do 36.000 tokena samo na razmisljanje i nije vratio nista, a uz `low` je gotov za 15 do 28 s bez razmisljanja.
+ */
+const LOW_EFFORT_TASKS: ReadonlySet<string> = new Set(['source_concepts', 'source_screen', 'source_web_search'])
+
+export function effortForTask(kind: string | null | undefined): 'low' | undefined {
+  return kind && LOW_EFFORT_TASKS.has(kind) ? 'low' : undefined
+}
+
 export type SkipReason = 'unknown_model' | 'missing_provider_key' | 'same_provider_as_writer' | 'same_provider_as_coder_a' | 'duplicate'
 
 export interface ModelChain {
