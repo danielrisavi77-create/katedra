@@ -93,11 +93,20 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
 
   it('stranica: provjera zna isto pravilo kao pisac, a fakultet sa stranicom uz svaki citat nema iznimku', () => {
     const usual = prompt()
-    expect(usual).toMatch(/Tvrdnja koju nosi izvadak sažetka citira se bez stranice i to je ispravno|parafraza bez stranice je ispravna/)
+    expect(usual).toMatch(/takva se tvrdnja citira bez stranice i bez oznake, i kad je članak tiskan|parafraza bez stranice je ispravna/)
     const fpzg = prompt({ unitId: 'fpzg' })
-    expect(fpzg).not.toMatch(/citira se bez stranice i to je ispravno|parafraza bez stranice je ispravna/)
+    expect(fpzg).not.toMatch(/takva se tvrdnja citira bez stranice i bez oznake|parafraza bez stranice je ispravna/)
     for (const text of [usual, fpzg]) expect(text).toContain('Kad uz citat već stoji [PROVJERI STR.]')
     expect(usual).toContain('te sekundarni navod "(autor, godina, prema nositelj, godina)" čiji je nositelj na popisu')
+  })
+
+  it('dokument bez stranica: navod bez stranice nije nalaz, jer ga tako traži uputa za pisanje', () => {
+    const rule = 'Odlomak s oznakom "dokument bez stranica" nema stranicu'
+    const evidence: EvidenceSnapshot[] = [{ sourceId: 'bobba', pageLabel: null, pageKind: 'none', passage: 1, text: 'ODLOMAK-BOBBA style of communication' }]
+    const report = SOURCES.map((source) => (source.id === 'bobba' ? { ...source, type: 'report' as const } : source))
+    expect(prompt({ sources: report, evidence })).toContain(rule)
+    // Negativna kontrola: članak ima tiskanu stranicu i kad je pročitani tekst ne nosi.
+    expect(prompt({ evidence })).not.toContain(rule)
   })
 
   it('dugo poglavlje: svaki dio stane pod granicu, popis necitiranih reže se prije sažetaka citiranih', () => {
