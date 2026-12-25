@@ -16,7 +16,7 @@ describe('completion scan', () => {
   it('returns three concrete next actions without using AI', () => {
     const scan = createCompletionScan(base)
     expect(scan.nextActions).toHaveLength(3)
-    expect(scan.missing).toContain('dodati mentora ili potvrditi da još nije poznat')
+    expect(scan.missing).toContain('mentor')
   })
 
   it('recognizes a draft and records existing strengths', () => {
@@ -36,7 +36,7 @@ describe('completion scan', () => {
   it('counts pasted draft text as available material without a manual material toggle', () => {
     const scan = createCompletionScan({ ...base, startMode: 'existing', currentState: 'draft', importedText: 'Početni tekst rada.' })
     expect(scan.hasExistingDraft).toBe(true)
-    expect(scan.missing).not.toContain('dodati postojeći tekst, upute ili literaturu')
+    expect(scan.missing).not.toContain('postojeći tekst, upute ili literatura')
   })
 
   it('treats a typed topic as a topic even when the state is still "no topic"', () => {
@@ -48,7 +48,7 @@ describe('completion scan', () => {
 
   it('asks for the topic first when the state claims a topic but none was entered', () => {
     const scan = createCompletionScan({ ...base, title: '', currentState: 'topic' })
-    expect(scan.missing).toContain('definirati temu ili radni naslov')
+    expect(scan.missing).toContain('tema ili radni naslov')
     expect(scan.nextActions[0]).toBe('Zapiši temu ili radni naslov rada.')
     expect(scan.nextActions).toHaveLength(3)
   })
@@ -58,7 +58,7 @@ describe('completion scan', () => {
       for (const title of ['', 'Tema']) {
         const scan = createCompletionScan({ ...base, currentState, title })
         const has = scan.strengths.some((item) => item.includes('početnu temu'))
-        const lacks = scan.missing.some((item) => item.includes('temu'))
+        const lacks = scan.missing.some((item) => item.startsWith('tema'))
         expect(has).not.toBe(lacks)
       }
     }

@@ -160,6 +160,8 @@ input[type='file']::file-selector-button { min-height: 36px; margin-right: 12px;
 .pis-catalog-menu small, .pis-catalog-menu p { display: block; margin: 4px 0 0; color: var(--pis-muted); font-size: 14px; line-height: 1.4; }
 .pis-catalog-menu p { padding: 12px 14px; margin: 0; }
 .pis-catalog-note { margin: 10px 0 0; color: var(--pis-muted); font-size: 14px; line-height: 1.5; }
+.pis-catalog-note a,
+.pis-boundary-note a { color: var(--pis-ink); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .pis-catalog-note[data-ai-rule] :is(p, ul, li, details) { margin: 8px 0 0; }
 .pis-onboarding-summary { display: grid; gap: 0; margin: 22px 0 0; padding: 6px 20px; border-radius: 18px; background: var(--pis-paper); }
 .pis-onboarding-summary div { display: grid; grid-template-columns: 180px 1fr; gap: 18px; padding: 15px 0; border-bottom: 1px solid var(--pis-line); }
@@ -199,8 +201,8 @@ input[type='file']::file-selector-button { min-height: 36px; margin-right: 12px;
 .pis-project-home { width: min(var(--pis-content-max), 100%); margin: 0 auto; }
 .pis-project-home-header { display: flex; justify-content: space-between; align-items: end; gap: 24px; }
 .pis-project-home-header > div { min-width: 0; }
-.pis-project-home-header h1 { display: -webkit-box; max-width: 900px; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-family: var(--pis-serif); font-size: clamp(28px, 3vw, 40px); line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
-.pis-project-home-header h1[data-long='true'] { font-size: clamp(24px, 2.6vw, 36px); line-height: 1.15; letter-spacing: -.02em; }
+.pis-project-home-header h1 { display: -webkit-box; max-width: 900px; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; font-family: var(--pis-serif); font-size: clamp(28px, 3vw, 40px); line-height: 1.3; font-weight: 600; letter-spacing: -.02em; }
+.pis-project-home-header h1[data-long='true'] { font-size: clamp(24px, 2.6vw, 36px); }
 
 .pis-project-home-header p:not(.pis-kicker) { margin: 8px 0 0; color: var(--pis-muted); }
 .pis-project-stage { flex: none; padding: 7px 14px; border-radius: 10px; background: var(--pis-hover-surface); color: var(--pis-ink); font-size: 15px; font-weight: 500; white-space: nowrap; }
@@ -414,7 +416,7 @@ html[data-theme='dark'] .pis-project-nav { border-right-color: var(--pis-line); 
 .pis-colors-sample img { display: block; width: 100%; height: auto; background: #fff; }
 .pis-colors-sample table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
 .pis-colors-sample table[data-look='mreza'] :is(th, td) { border: 1px solid var(--pis-line); padding: 4px 8px; }
-.pis-formatbar .pis-insert-toggle { display: none; }
+.pis-formatbar .pis-insert-toggle { padding: 4px 12px; color: var(--pis-ink); font-weight: 600; }
 .pis-insert-menu { display: grid; }
 .pis-insert-menu > button { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0; border: 0; border-top: 1px solid var(--pis-line); background: transparent; color: var(--pis-ink); font: 400 17px/1.3 var(--pis-sans); text-align: left; cursor: pointer; }
 .pis-insert-menu > button > span { width: 22px; text-align: center; color: var(--pis-muted); }
@@ -657,7 +659,7 @@ html[data-theme='dark'] .pis-writing-composer textarea::placeholder { color: var
 .pis-agentic-main { height: 100%; overflow-y: auto; padding: 36px clamp(22px, 4vw, 64px) 80px; background: var(--pis-bg); }
 .pis-agentic-main > * { width: min(1120px, 100%); margin: 0 auto; }
 .pis-agentic-preparation.is-locked { align-content: start; min-height: 260px; }
-.pis-agentic-preparation.is-locked h2 { max-width: 390px; margin: 8px 0 12px; font: 600 clamp(27px, 3.4vw, 38px)/1.18 var(--pis-serif); letter-spacing: -.015em; }
+.pis-agentic-preparation.is-locked h2 { margin: 8px 0 0; font: 600 clamp(20px, 2vw, 25px)/1.25 var(--pis-serif); letter-spacing: -.015em; }
 .pis-agentic-preparation.is-locked > p:nth-of-type(2) { max-width: 430px; margin: 0; color: var(--pis-muted); font-size: 14px; line-height: 1.6; }
 .pis-agentic-preparation-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 22px; padding-bottom: 18px; border-bottom: 1px solid var(--pis-line-strong); }
 .pis-agentic-preparation-heading h2 { margin: 6px 0 9px; font: 600 clamp(27px, 3.4vw, 38px)/1.18 var(--pis-serif); letter-spacing: -.015em; }
@@ -1120,10 +1122,7 @@ html[data-theme='dark'] .pis-pass-warning { background: color-mix(in srgb, var(-
   @supports (animation-timeline: scroll()) {
     .pis-formatbar::after { animation: pis-more-hide linear both; animation-timeline: scroll(nearest inline); }
   }
-  /* Na uskom zaslonu gumbi prikaza bili su iza ruba trake; sada su iza prvog, uvijek vidljivog gumba. */
   .pis-formatbar button { flex: none; min-width: 44px; min-height: 44px; }
-  .pis-formatbar .pis-insert-button { display: none; }
-  .pis-formatbar .pis-insert-toggle { display: inline-block; padding: 4px 12px; color: var(--pis-ink); font-weight: 600; }
   .pis-diagram-rows > div, .pis-diagram-rows > div[data-kind='hijerarhija'] { grid-template-columns: minmax(0, 1fr); padding-bottom: 10px; border-bottom: 1px solid var(--pis-line); }
   .pis-table-dialog > label > :is(input, select) { min-height: 44px; }
   .pis-diagram-rows span { display: flex; gap: 6px; }
@@ -1260,6 +1259,7 @@ html[data-theme='dark'] .pis-pass-warning { background: color-mix(in srgb, var(-
 .pis-export-next .pis-primary-button { display: flex; min-height: 50px; margin-top: 14px; border-radius: 14px; }
 /* Writing assistant lives in the right column; the document stays the hero. */
 .pis-assistant-composer { padding: 16px 14px 28px; }
+.pis-assistant-composer > .pis-catalog-note { margin: 0 0 18px; }
 .pis-assistant-composer .pis-writing-composer-area { width: 100%; margin: 0; }
 .pis-writing-composer-heading { flex-wrap: wrap; }
 .pis-writing-composer-type { display: flex; flex-wrap: wrap; gap: 6px; }

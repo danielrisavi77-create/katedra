@@ -136,8 +136,8 @@ try {
       const manuscript = await seeded(context, `70000000-0000-4000-8000-0000000${viewport.width}`.padEnd(36, '0'))
       const page = await open(context, manuscript)
       await type(page, 'Prije tablice.')
-      if (viewport.width < 700) { await page.getByRole('button', { name: '+ Umetni' }).click(wait); await page.getByRole('dialog', { name: 'Umetni' }).getByRole('button', { name: /Tablica/ }).click(wait) }
-      else await page.getByRole('button', { name: /Tablica$/ }).first().click(wait)
+      await page.getByRole('button', { name: '+ Umetni' }).click(wait)
+      await page.getByRole('dialog', { name: 'Umetni' }).getByRole('button', { name: /Tablica/ }).click(wait)
       const dialog = page.getByRole('dialog', { name: 'Nova tablica' })
       await dialog.getByLabel('Natpis').fill('Udio po godinama')
       await dialog.getByLabel('Tablica', { exact: true }).fill('Godina\tUdio\n2023\t12,5')

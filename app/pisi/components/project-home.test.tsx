@@ -59,7 +59,7 @@ describe('ProjectHome', () => {
 
     expect(screen.getByRole('button', { name: 'Počni pisati' })).toBeTruthy()
     expect(screen.getByText('1 zapis')).toBeTruthy()
-    expect(screen.queryByText(/dodati postojeći tekst, upute ili literaturu/)).toBeNull()
+    expect(screen.queryByText(/postojeći tekst, upute ili literatura/)).toBeNull()
   })
 
   it('shows the same next step on project home and in the writing sidebar', () => {

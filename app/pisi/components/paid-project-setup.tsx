@@ -15,7 +15,7 @@ export type { AgenticWorkspacePhase } from '../../../lib/manuscript/workspace-vi
 const RUN_STORAGE_PREFIX = 'katedra_agent_run_v1:'
 const RESUMABLE_STATUSES = new Set(['pending', 'running', 'paused', 'blocked'])
 
-function PaidProjectFlow({ projectId, passActive, sectionIds, manuscript, requestedPhase, onPhaseChange, onContextUpdated, onAcceptDraft, onOpenSection, onOpenAssistant, lockedMode, webResearchAvailable = false }: { projectId: string; passActive: boolean; sectionIds: string[]; manuscript: ManuscriptV1; requestedPhase?: AgenticWorkspacePhase; onPhaseChange?: (phase: AgenticWorkspacePhase) => void; onContextUpdated?: (manuscript: ManuscriptV1) => void; onAcceptDraft?: (draft: AgenticDraftV1, sectionIds?: string[]) => Promise<boolean>; onOpenSection?: (sectionId: string) => void; onOpenAssistant?: (sectionId?: string) => void; lockedMode?: 'autonomous'; webResearchAvailable?: boolean }) {
+function PaidProjectFlow({ projectId, passActive, passSellable, sectionIds, manuscript, requestedPhase, onPhaseChange, onContextUpdated, onAcceptDraft, onOpenSection, onOpenAssistant, lockedMode, webResearchAvailable = false }: { projectId: string; passActive: boolean; passSellable?: boolean; sectionIds: string[]; manuscript: ManuscriptV1; requestedPhase?: AgenticWorkspacePhase; onPhaseChange?: (phase: AgenticWorkspacePhase) => void; onContextUpdated?: (manuscript: ManuscriptV1) => void; onAcceptDraft?: (draft: AgenticDraftV1, sectionIds?: string[]) => Promise<boolean>; onOpenSection?: (sectionId: string) => void; onOpenAssistant?: (sectionId?: string) => void; lockedMode?: 'autonomous'; webResearchAvailable?: boolean }) {
   const [runId, setRunId] = useState('')
   const [intervention, setIntervention] = useState(false)
 
@@ -79,7 +79,7 @@ function PaidProjectFlow({ projectId, passActive, sectionIds, manuscript, reques
         <h2>Priprema projekta: {manuscript.title || 'Rad bez naslova'}</h2>
         <p>Ovaj projekt: {manuscript.title || 'Rad bez naslova'} · {passActive ? 'Opseg Passa' : 'Vrsta rada'}: {workTypeLabel(manuscript.workType)}</p>
       </header>
-        <AgenticPreparation projectId={projectId} passActive={passActive} sectionIds={sectionIds} manuscript={manuscript} lockedMode={lockedMode} webResearchAvailable={webResearchAvailable} onRunCreated={rememberRun} />
+        <AgenticPreparation projectId={projectId} passActive={passActive} passSellable={passSellable} sectionIds={sectionIds} manuscript={manuscript} lockedMode={lockedMode} webResearchAvailable={webResearchAvailable} onRunCreated={rememberRun} />
     </div>
   )
 }
