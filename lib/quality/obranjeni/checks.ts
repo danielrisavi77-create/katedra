@@ -107,10 +107,11 @@ export const WRITTEN_CHAPTER_MIN_WORDS = 100
 
 /**
  * Tvrdnja bez potpore obara rad kad je kritična ili važna. Brojka kojoj provjera nije našla mjesto samo kad je kritična: provjera
- * vidi izabrane odlomke, ne cijeli izvor.
+ * vidi izabrane odlomke, ne cijeli izvor. Važna oznaka je [TREBA IZVOR] ili [PODATAK: ...]: bilježi je kod, a AI provjera je ne ponavlja.
  */
 export const UNSUPPORTED: Readonly<Record<string, ReadonlySet<string>>> = {
   bez_izvora: new Set(['kriticno', 'vazno']), izvor_ne_podupire: new Set(['kriticno', 'vazno']), izvor_nije_na_popisu: new Set(['kriticno', 'vazno']), brojka_nije_u_izvoru: new Set(['kriticno']),
+  oznaka: new Set(['kriticno', 'vazno']),
 }
 
 /** Nalazi AI provjere citata u obliku tvrdih provjera; nečitljiv odgovor je pad provjere, ne "bez nalaza". */

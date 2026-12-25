@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renderMarkdown, type CaseEntry } from './report'
+import { chapterEntry, renderMarkdown, type CaseEntry } from './report'
 
 const base = { label: 't', generatedAt: '2026-12-12', mode: 'datoteke', cases: [] as CaseEntry[] }
 const entry = (hard: CaseEntry['hard']): CaseEntry => ({ id: 'c1', profileId: 'p', status: 'izmjereno', hard })
@@ -55,5 +55,20 @@ describe('renderMarkdown: otkrivanje izvora', () => {
     const md = renderMarkdown({ ...base, cases: [{ ...entry(undefined), sources: { concepts: null, web: { ...web, overLimit: 3 }, screening: 'x', accepted: 1 } }] })
     expect(md).toContain('UPOZORENJE: agent je izveo 3 pretraga više')
     expect(renderMarkdown({ ...base, cases: [entry(undefined)] })).not.toContain('Otkrivanje izvora')
+  })
+})
+
+describe('oznaka u tekstu i stanje poglavlja', () => {
+  const entry = (severity: 'vazno' | 'sitno') => chapterEntry({
+    title: 'Teorijski dio', steps: [], written: true, checks: null, citationCheck: 'provedena',
+    openCitations: [{ id: 'n1', quote: 'Definicija [TREBA IZVOR].', problem: 'oznaka', note: 'Čeka izvor.', severity, origin: 'local', located: true }],
+  })
+
+  it('[TREBA IZVOR] drži poglavlje otvorenim i kad ga AI provjera ne ponovi', () => {
+    expect(entry('vazno')).toMatchObject({ verified: false, status: 'otvorene tvrdnje', hard: [{ id: 'citat-oznaka' }] })
+  })
+
+  it('negativna kontrola: [PROVJERI STR.] je sitna oznaka i ne otvara tvrdnju', () => {
+    expect(entry('sitno').hard).toEqual([])
   })
 })

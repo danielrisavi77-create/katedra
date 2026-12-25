@@ -17,6 +17,12 @@ describe('registar razine (razina.json)', () => {
     expect(LEVEL_FOR_WORK_TYPE).toEqual(DEFAULT_LEVEL)
   })
 
+  it('niže razine traže primjer samo za nejasan pojam, ne uz svaku definiciju', () => {
+    const text = JSON.stringify(LEVEL_REGISTRY)
+    expect(text).not.toContain('jedan konkretan primjer')
+    expect(text).toContain('najviše dva u potpoglavlju')
+  })
+
   it('upute (razina.py) nose čitatelja samo kad je zadan', () => {
     expect(levelGuidance('diplomski').citatelj).toBeNull()
     expect(levelGuidance('diplomski', 'komisija')).toMatchObject({ citatelj_naziv: 'Povjerenstvo za obranu', izvori_minimalna_kvaliteta: 'B' })

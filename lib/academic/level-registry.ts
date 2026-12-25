@@ -32,7 +32,7 @@ export const LEVEL_REGISTRY = {
       tipicno: ['seminarski', 'esej'],
       smije_se_pretpostaviti: 'opća pismenost struke i pojmovi s uvodnih kolegija',
       pojmovi: {
-        definiraj: 'svaki stručni pojam pri prvom pojavljivanju, uz izvor i jedan konkretan primjer',
+        definiraj: 'svaki stručni pojam pri prvom pojavljivanju, uz izvor; primjer samo za pojam koji bez njega ostaje nejasan, iz teme rada i u istoj rečenici ili odmah iza nje (najviše dva u potpoglavlju, bez oznake izvora kad je zamišljen)',
         pretpostavi: 'ništa izvan uvodnih kolegija',
       },
       omjer_teorija_analiza: [0.65, 0.35],
