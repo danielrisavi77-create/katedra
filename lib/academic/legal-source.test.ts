@@ -4,7 +4,7 @@ import { lintReport } from '../language'
 import { scanChapterCitations } from '../manuscript/citation-check'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { EU_TREATIES, eurlexUrl } from '../server/sources/primary'
-import { citationKeyOf, isAuthorlessLegal, LEGAL_ACTS, legalCitationKey, legalInTextExample, legalReference, matchesLegalKey } from './legal-source'
+import { citationKeyOf, introducedActs, isAuthorlessLegal, LEGAL_ACTS, legalCitationKey, legalInTextExample, legalReference, matchesLegalKey } from './legal-source'
 
 // Izvor kakav dolazi iz kataloga ugovora (primary.ts treatyCandidates -> izvor rada): bez autora, vrsta legal.
 const TEU: ManuscriptSourceV1 = { id: 'eurlex:12016M/TXT', title: 'Ugovor o Europskoj uniji (pročišćena verzija)', year: '2016', type: 'legal', venue: 'SL C 202, 7.6.2016.', urlOrDoi: eurlexUrl('12016M/TXT'), verified: true }
@@ -88,5 +88,24 @@ describe('provjera citata prepoznaje pravni izvor po kratici', () => {
     const found = problems('Odluke se donose jednoglasno (UEU, 2009: čl. 31).', [TEU])
     expect(found).toHaveLength(1)
     expect(found[0].note).toContain('2016')
+  })
+})
+
+describe('propis uveden punim nazivom u rečenici', () => {
+  const amendment = { title: 'Zakon o izmjenama i dopunama Zakona o izborima zastupnika u Hrvatski sabor', type: 'legal', year: '2015', venue: 'Narodne novine' }
+  const basic = { title: 'Zakon o izborima zastupnika u Hrvatski sabor', type: 'legal', year: '1999', venue: 'Narodne novine' }
+  const indexes = (text: string, sources = [basic, amendment]) => introducedActs(text, sources).map((item) => item.index)
+
+  it('sklonjen naziv sa zagradom glasila ili kratice je navod baš tog propisa', () => {
+    expect(indexes('Glas je uveden Zakonom o izmjenama i dopunama Zakona o izborima zastupnika u Hrvatski sabor (NN [PROVJERI NN BR.]; u nastavku: ZID).')).toEqual([1])
+    expect(indexes('Prema Zakonu o izborima zastupnika u Hrvatski sabor (u nastavku: ZIZ) prag je 5 %.')).toEqual([0])
+  })
+
+  it('negativna kontrola: naziv bez uvodne zagrade, drugi propis i zagrada s datumom nisu navod', () => {
+    const labour = [{ title: 'Zakon o radu', type: 'legal', year: '2014', venue: 'Narodne novine' }]
+    expect(indexes('Zakon o radu pomoraca (NN 1/20) uređuje plovidbu.', labour)).toEqual([])
+    expect(indexes('Zakon o radu često se mijenja.', labour)).toEqual([])
+    expect(indexes('Zakon o radu (iz 2014.) često se mijenja.', labour)).toEqual([])
+    expect(indexes('Zakon o radu (NN 93/14) uređuje radni odnos.', labour)).toEqual([0])
   })
 })

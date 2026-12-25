@@ -6,7 +6,7 @@
  */
 
 import { firstAuthorLabel } from '../academic/author-names'
-import { isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
+import { introducedActs, isAuthorlessLegal, matchesLegalKey } from '../academic/legal-source'
 import { familyNames } from '../academic/source-names'
 import { foldName, isInflectedName, plainHyphens } from '../academic/name-fold'
 import { institutionName } from '../server/sources/normalize'
@@ -557,6 +557,7 @@ function sentenceCitations(chapterText: string, sources: readonly ManuscriptSour
       const match = matchNarrative(citation, sources)
       if (match && !match.yearMismatch) positioned.push({ at: citation.at, indexes: indexesOf(match) })
     }
+    for (const act of introducedActs(item.sentence, sources)) positioned.push({ at: act.at, indexes: [act.index] })
     const ordered = positioned.sort((a, b) => a.at - b.at).flatMap((entry) => entry.indexes)
     return { ...item, sources: Array.from(new Set(ordered)), claimText: claimTextOf(item.stripped, narrative) }
   })
@@ -628,6 +629,7 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
       else if (citation.group && !isMarkedCitation(item.sentence, citation.raw)) unmatched.add(citation.raw)
     }
   }
+  for (const act of introducedActs(text, sources)) { cited.add(act.index); exact.add(act.index); recognized.add(act.raw) }
   return { recognized: Array.from(recognized), wrongYear: Array.from(wrongYear), mismatched: Array.from(cited).filter((index) => !exact.has(index)), cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), ambiguous: Array.from(ambiguous.values()), numeric, keyed }
 }
 

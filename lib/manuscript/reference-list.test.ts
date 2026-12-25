@@ -17,6 +17,13 @@ const SOURCES = [
 const TEXT = 'Regionalna integracija ima dugu povijest (Kos-Stanišić, 2010). Ugovor to uređuje (UEU, 2016: čl. 24).'
 
 describe('popis literature samo s citiranim izvorima', () => {
+  it('propis uveden punim nazivom i kraticom ulazi u popis; samo spomenut ne ulazi', () => {
+    const law = src('zid', '', '2015', 'Zakon o izmjenama i dopunama Zakona o izborima zastupnika u Hrvatski sabor', { type: 'legal', venue: 'Narodne novine' })
+    const ids = (text: string) => citedReferenceList(`${TEXT} ${text}`, [...SOURCES, law]).entries.map((s) => s.id)
+    expect(ids('Glas je uveden Zakonom o izmjenama i dopunama Zakona o izborima zastupnika u Hrvatski sabor (NN [PROVJERI NN BR.]; u nastavku: ZID).')).toContain('zid')
+    expect(ids('O Zakonu o izmjenama i dopunama Zakona o izborima zastupnika u Hrvatski sabor raspravljalo se.')).not.toContain('zid')
+  })
+
   it('citirani izvori ostaju, necitirani ispadaju', () => {
     const list = citedReferenceList(TEXT, SOURCES)
     expect(list.entries.map((s) => s.id)).toEqual(['a', 'ueu'])
