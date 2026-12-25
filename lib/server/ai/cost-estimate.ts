@@ -137,6 +137,7 @@ export function paperCalls(type: PaperType, assumptions: Readonly<CostAssumption
     { task: 'plan', role: 'writing', calls: 1, ...io(2_000, 1_500) },
     { task: 'chapter_draft (po potpoglavlju)', role: 'writing', calls: n * parts, ...io(contextCapTokens, Math.round(chapterTokens / parts)) },
     { task: 'citation_check', role: 'checks', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), 800) },
+    { task: 'citation_check (drugi pogled na tvrdnje bez izvora)', role: 'checks', calls: n, ...io(2_500, 600) },
     ...sourceRepairCalls(n, promptOverheadTokens),
     { task: 'improve (1 krug revizije)', role: 'writing', calls: n, ...io(Math.min(contextCapTokens, chapterTokens + sourceContextTokens), chapterTokens) },
     { task: 'summary', role: 'writing', calls: 1, ...io(context, 400) },

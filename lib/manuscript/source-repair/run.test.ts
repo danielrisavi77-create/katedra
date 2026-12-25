@@ -522,6 +522,21 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
     expect((await run({ supportKey: 'I2' }, 'redovito planiraju', [], number)).out.text).toBe(wrap(number))
   })
 
+  it('ponovljena provjera ne otvara pregledanu nepromijenjenu rečenicu kao tvrdnju bez izvora, a novu grešku uz nju i dalje javlja', async () => {
+    const claim = 'Studenti koji redovito planiraju učenje rjeđe odgađaju obveze.'
+    const beside = 'Planiranje zato vrijedi uvesti već na početku studija.'
+    const run = (problem: string) => repairSources(setup({ text: wrap(`${claim} ${beside}`), style: FPZG, findings: [finding(claim, 'bez_izvora', { supportKey: 'I2' })], textChanges: undefined }, {
+      propose: reply([{ radnja: 'podupire', tekst: 'redovito planiraju' }]) as RepairPorts['propose'],
+      check: async () => checkReply([{ quote: beside, problem, note: 'Nalaz ponovljene provjere.', severity: 'vazno' }]),
+    }).input)
+    const quiet = await run('bez_izvora')
+    expect(quiet.text).toContain('(Kovač, 2021: 77)')
+    expect(quiet.findings).toEqual([])
+    // Negativna kontrola: drugačiji nalaz o istoj rečenici ne prolazi šutke.
+    const loud = await run('izvor_ne_podupire')
+    expect(loud.findings.length > 0 || !loud.text.includes('(Kovač, 2021: 77)')).toBe(true)
+  })
+
   it('odlomci s istim brojem ostaju različiti, a isti tekst se ne nudi dvaput', () => {
     const same = record('h', [[null, ALGO, 'none'], [null, ALGO, 'none'], [null, 'Dom za starije uveo je algoritme prevencije nakon visoke incidencije.', 'none']])
     const records = [{ ...same, passages: same.passages.map((item) => ({ ...item, passage: 1 })) }]
