@@ -255,6 +255,22 @@ function isFileNameTitle(title: string, url: string): boolean {
   return inTitle.length > 0 && inTitle.every((word) => inFile.has(word))
 }
 
+/** Zakon.hr svakoj odluci daje isti naslov stranice ("Baza je ažurirana ..."); oznaka i sud stoje samo u poveznici. */
+const DATABASE_TITLE = /^baza je a[žz]urirana /i
+const COURTS: Readonly<Record<string, string>> = {
+  'vrhovni-sud': 'Vrhovni sud', 'ustavni-sud': 'Ustavni sud', 'visoki-upravni-sud': 'Visoki upravni sud',
+  'visoki-trgovacki-sud': 'Visoki trgovački sud', 'visoki-kazneni-sud': 'Visoki kazneni sud', 'visoki-prekrsajni-sud': 'Visoki prekršajni sud',
+}
+
+/** "/c/sudska-praksa/483979/rev-108-2020-2-vrhovni-sud-republike-hrvatske" je "Vrhovni sud Republike Hrvatske, Rev 108/2020-2"; inače prazno. */
+function judgmentTitleFromUrl(url: string): string {
+  const m = /zakon\.hr\/c\/sudska-praksa\/\d+\/([a-z]+)(-[ivx]+)?-(\d+)-(\d{4}|\d{2})(?:-(\d{1,2}))?-([a-z-]+?)-republike-hrvatske\/?$/i.exec(url)
+  const court = m ? COURTS[m[6].toLowerCase()] : undefined
+  if (!m || !court) return ''
+  const mark = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase()
+  return `${court} Republike Hrvatske, ${mark}${m[2] ? `${m[2].toUpperCase()}-` : ' '}${m[3]}/${m[4]}${m[5] ? `-${m[5]}` : ''}`
+}
+
 /** Kad pravog naslova nema, iz imena datoteke ostaje samo ono što se može čitati: bez datuma sprijeda i oznake jezika; "wp 55" nije naslov. */
 function readableFileTitle(title: string): string {
   const cleaned = title.replace(/^(?:\d+[\s_.-]+)+/, '').replace(/[\s_.-]+(?:hr|en|de|final|v\d+)$/i, '').trim()
@@ -283,7 +299,7 @@ export function validateWebSearchAnswer(text: string, results: ReadonlyMap<strin
     const modelTitle = clip(e.naslov, WEB_HIT_LIMITS.titleChars)
     const searchTitle = PLACEHOLDER_TITLE.test(found.title.trim()) || (modelTitle && isFileNameTitle(found.title, found.url)) ? '' : found.title
     const chosen = modelTitle && (!searchTitle || titleAgreement(modelTitle, searchTitle) >= TITLE_AGREEMENT_MIN) ? modelTitle : searchTitle
-    const title = isFileNameTitle(chosen, found.url) ? readableFileTitle(chosen) : chosen
+    const title = DATABASE_TITLE.test(chosen || found.title) ? judgmentTitleFromUrl(found.url) : isFileNameTitle(chosen, found.url) ? readableFileTitle(chosen) : chosen
     if (title.length < 3) { rejected += 1; continue }
     seen.add(key)
     const yearRaw = typeof e.godina === 'number' ? e.godina : typeof e.godina === 'string' ? Number(e.godina) : NaN
