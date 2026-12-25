@@ -47,6 +47,12 @@ describe('AgenticPreparation', () => {
     expect(screen.queryByRole('button', { name: 'Pokreni autonomni tijek' })).toBeNull()
   })
 
+  it('ne poziva na kupnju Passa koji se za ovu vrstu rada još ne prodaje', () => {
+    render(<AgenticPreparation projectId="project-1" passActive={false} passSellable={false} sectionIds={['intro']} manuscript={manuscript} onRunCreated={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Pass za ovu vrstu rada stiže uskoro.' })).toBeTruthy()
+    expect(screen.queryByText(/Aktiviraj Pass/)).toBeNull()
+  })
+
   it('starts the selected workflow with the locked project context', async () => {
     const user = userEvent.setup()
     const onRunCreated = vi.fn()

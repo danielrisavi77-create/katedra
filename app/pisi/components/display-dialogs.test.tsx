@@ -119,6 +119,9 @@ describe('uređivač: fusnota i prikazi u svakom radu', () => {
     const onChange = vi.fn()
     render(<ManuscriptEditor section={section([{ type: 'paragraph', content: [{ type: 'text', text: 'Prvi odlomak.' }] }])} onChange={onChange} onSelectionChange={vi.fn()} onDisplayStyleChange={vi.fn()} />)
     fireEvent.click(await screen.findByRole('button', { name: '+ Umetni' }))
+    // Prikazi su samo u izborniku, na svakoj širini; u traci ostaje fusnota.
+    expect(document.querySelector('.pis-formatbar')?.textContent).toContain('Fusnota')
+    expect(document.querySelector('.pis-formatbar')?.textContent).not.toMatch(/Tablica|Grafikon|Dijagram|Slika|Boje/)
     const menu = screen.getByRole('dialog', { name: 'Umetni' })
     for (const name of ['Fusnota', 'Tablica', 'Grafikon', 'Dijagram', 'Slika', 'Boje prikaza']) expect(menu.textContent).toContain(name)
     fireEvent.click(Array.from(menu.querySelectorAll('button')).find((item) => item.textContent?.includes('Dijagram')) as HTMLButtonElement)

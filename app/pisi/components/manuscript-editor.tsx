@@ -255,8 +255,7 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('orderedList') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleOrderedList().run()}>1. Lista</button>
         <button type="button" className={editor.isActive('blockquote') ? 'is-active' : ''} onClick={() => editor.chain().focus().toggleBlockquote().run()}>{'"'} Citat</button>
         <button type="button" className={editor.isActive('link') ? 'is-active' : ''} onClick={setLink}>↗ Link</button>
-        {INSERTS.map((item) => <button key={item.type} type="button" className={`pis-insert-button${editor.isActive(item.type) ? ' is-active' : ''}`} title={item.title} onClick={() => open(item.type)}>{`${item.icon} ${item.name}`}</button>)}
-        {onDisplayStyleChange && <button type="button" className="pis-insert-button" title="Boje i izgled svih tablica, grafikona i dijagrama" onClick={() => setPanel({ type: 'colors' })}>◐ Boje</button>}
+        {INSERTS.filter((item) => item.type === 'footnote').map((item) => <button key={item.type} type="button" className={editor.isActive(item.type) ? 'is-active' : ''} title={item.title} onClick={() => open(item.type)}>{`${item.icon} ${item.name}`}</button>)}
         <i />
         <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
         {citations && <CitationLensButton lens={lens} />}

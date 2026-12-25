@@ -20,6 +20,7 @@ const workTypeLabels: Record<ManuscriptV1['workType'], string> = {
 export function AgenticPreparation({
   projectId,
   passActive,
+  passSellable = true,
   sectionIds,
   manuscript,
   lockedMode,
@@ -28,6 +29,8 @@ export function AgenticPreparation({
 }: {
   projectId: string
   passActive: boolean
+  /** Pass za ovu vrstu rada još se ne prodaje: poruka ne poziva na kupnju koja ne postoji. */
+  passSellable?: boolean
   sectionIds: string[]
   manuscript: ManuscriptV1
   lockedMode?: 'autonomous'
@@ -51,7 +54,7 @@ export function AgenticPreparation({
     return (
       <section className="pis-agentic-preparation is-locked" aria-labelledby="pis-preparation-locked-title">
         <p className="pis-kicker">Priprema rada</p>
-        <h2 id="pis-preparation-locked-title">Aktiviraj Pass za ovaj projekt.</h2>
+        <h2 id="pis-preparation-locked-title">{passSellable ? 'Aktiviraj Pass za ovaj projekt.' : 'Pass za ovu vrstu rada stiže uskoro.'}</h2>
         <AgenticProcessPreview mode="guided" sourcePolicy="uploaded_only" />
         <p>Materijali, planiranje i vođeni proces izrade dostupni su nakon potvrđene naplate.</p>
       </section>

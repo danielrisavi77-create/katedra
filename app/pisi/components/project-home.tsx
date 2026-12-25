@@ -68,7 +68,7 @@ export function ProjectHome({ manuscript, passActive, syncStatus, cloudSync = fa
         <div><b>{syncStatus === 'synced' ? 'Metapodaci sinkronizirani' : 'Rukopis je lokalno spremljen'}</b><span>{cloudSync ? 'Tekst se sprema i na tvoj račun' : 'Tekst ostaje na ovom uređaju'}</span></div>
       </div>
 
-      {scan.missing.length > 0 && <p className="pis-project-home-note">Sljedeće još nedostaje: {scan.missing.join(', ')}.</p>}
+      {scan.missing.length > 0 && <p className="pis-project-home-note">Još nedostaje: {scan.missing.join(', ')}.</p>}
     </section>
   )
 }

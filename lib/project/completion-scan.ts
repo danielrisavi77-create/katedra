@@ -24,13 +24,13 @@ export function createCompletionScan(input: CompletionScanInput): CompletionScan
   const hasExistingDraft = Boolean(input.importedText.trim())
 
   if (input.title.trim()) strengths.push('Imaš početnu temu ili naslov rada.')
-  else missing.push('definirati temu ili radni naslov')
+  else missing.push('tema ili radni naslov')
   if (input.mentor.trim()) strengths.push('Mentor je zabilježen u projektu.')
-  else missing.push('dodati mentora ili potvrditi da još nije poznat')
+  else missing.push('mentor')
   if (input.deadline) strengths.push('Rok predaje je postavljen.')
-  else missing.push('postaviti rok predaje')
+  else missing.push('rok predaje')
   if (input.materials.length) strengths.push(`Imaš ${input.materials.length} pripremljen${input.materials.length === 1 ? ' materijal' : 'a materijala'}.`)
-  else if (!hasExistingDraft) missing.push('dodati postojeći tekst, upute ili literaturu')
+  else if (!hasExistingDraft) missing.push('postojeći tekst, upute ili literatura')
   if (hasExistingDraft) strengths.push('Postojeći tekst može poslužiti kao početna verzija.')
 
   // A topic that is actually entered outranks a stale "no topic yet" state.

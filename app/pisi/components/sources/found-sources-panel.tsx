@@ -51,7 +51,7 @@ export interface FoundSourcesPanelProps {
 }
 
 /** Cijena jednog klika "Dodaj u rad" (probir relevantnosti jednog kandidata, gornja procjena). */
-export const ADD_COST_NOTE = `"Dodaj u rad" najprije provjerava relevantnost izvora za temu (naplaćen AI poziv iz proračuna Passa, ${SCREEN_CALL_COST_LABEL}); u rad ulazi samo izvor kojem provjera potvrdi relevantnost s razlogom.`
+export const ADD_COST_NOTE = `"Dodaj u rad" najprije provjerava relevantnost izvora za temu (troši mali dio Passa, ${SCREEN_CALL_COST_LABEL}); u rad ulazi samo izvor kojem provjera potvrdi relevantnost s razlogom.`
 
 /** fetch bez mreže baca TypeError s engleskim tekstom preglednika ("Failed to fetch"); studentu se ne pokazuje. */
 function failureText(cause: unknown, fallback: string): string {

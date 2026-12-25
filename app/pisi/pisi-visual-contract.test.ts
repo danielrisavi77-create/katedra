@@ -159,3 +159,10 @@ it('tekst ne prolazi iznad ljepljive trake uređivača: pomak je jednak gornjem 
 it('opis načina rada ima svoj redak, a ne stupac strelice', () => {
   expect(css).toMatch(/\.pis-mode-options small \{ grid-column: 2;/)
 })
+
+it('naslov projekta ima redak dovoljno visok za slova s repom, a poveznice u napomenama se vide', () => {
+  const rule = /\.pis-project-home-header h1 \{([^}]*)\}/.exec(css)?.[1] ?? ''
+  expect(rule).toContain('overflow: hidden')
+  expect(Number(/line-height: ([\d.]+)/.exec(rule)?.[1])).toBeGreaterThanOrEqual(1.3)
+  expect(css).toMatch(/\.pis-catalog-note a,\s*\.pis-boundary-note a \{[^}]*text-decoration: underline/)
+})

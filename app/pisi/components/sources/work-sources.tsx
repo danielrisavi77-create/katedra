@@ -22,7 +22,7 @@ export type ScreenCall = (manuscript: ManuscriptV1, snapshot: SourceScreenSnapsh
 /** Naplaćen probir kroz /api/chat (source_screen); presude potpisuje server i šalje ih tek nakon naplate. */
 export const defaultScreenCall: ScreenCall = (manuscript, sourceScreen) => screenSourcesTask({ manuscript, sourceScreen })
 
-export const SCREEN_COST_NOTE = `Provjera relevantnosti je naplaćen AI poziv iz proračuna Passa (${SCREEN_CALL_COST_LABEL} za do ${SCREEN_BATCH} izvora).`
+export const SCREEN_COST_NOTE = `Provjera relevantnosti troši mali dio Passa (${SCREEN_CALL_COST_LABEL} za do ${SCREEN_BATCH} izvora).`
 
 /** DOI (i kao poveznica) ili mrežna adresa; ostalo bi ušlo u popis literature kao adresa izvora. */
 const LINK_OR_DOI = /^(?:https?:\/\/[^\s.]+\.\S+|(?:doi:\s*)?10\.\d{4,9}\/\S+|(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?)$/i
