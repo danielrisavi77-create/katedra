@@ -95,7 +95,7 @@ export type CitationMergeResult =
   | { ok: true; raw: string; findings: number }
   | { ok: false; reason: string; part: number }
 
-interface Row { quote: string; problem: string; note?: string; severity?: string; relation?: string; source?: string }
+interface Row { quote: string; problem: string; note?: string; severity?: string; relation?: string; source?: string; oslonac?: string }
 
 const dedupeKey = (row: Row) => `${row.problem}|${row.quote.replace(/\s+/g, ' ').trim().toLowerCase()}`
 
@@ -128,6 +128,8 @@ export function mergeCitationCheckOutputs(outputs: readonly string[]): CitationM
       const relation = relationForProblem(value.problem, value.relation)
       if (relation) row.relation = relation
       if (typeof value.source === 'string') row.source = value.source
+      // Bez oslonca popravak ne zna koji izvor nosi tvrdnju, pa bi u podijeljenom poglavlju uvijek ostala otvorena.
+      if (typeof value.oslonac === 'string') row.oslonac = value.oslonac
       const key = dedupeKey(row)
       if (seen.has(key)) continue
       seen.add(key)

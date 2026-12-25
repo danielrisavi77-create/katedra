@@ -56,6 +56,8 @@ export interface CitationFinding {
   relation?: CitationRelation
   /** Ključ citiranog izvora u uputi ("I3"), kad ga je provjera navela. */
   sourceKey?: string
+  /** Ključ izvora čiji prikazani odlomak nosi tvrdnju bez citata ("oslonac"): popravak smije dodati samo njegov citat. */
+  supportKey?: string
   /** Id izvora iz rukopisa na koji se nalaz odnosi (iz ključa ili iz citata u rečenici): popravak ne mora pogađati izvor. */
   sourceId?: string
   /** Cijela rečenica točno kako stoji u tekstu, kad je `quote` skraćen ili ju je model odrezao: po njoj se tekst mijenja. */
@@ -730,8 +732,9 @@ export function mergeFindings(local: CitationFinding[], ai: CitationFinding[]): 
     const note = lead.note.includes(other.note) || other.note.trim() === '' ? lead.note : `${lead.note} ${other.note}`
     const relation = lead.relation ?? other.relation
     const sourceKey = lead.sourceKey ?? other.sourceKey
+    const supportKey = lead.supportKey ?? other.supportKey
     const extra = { sourceId: lead.sourceId ?? other.sourceId, sentence: lead.sentence ?? other.sentence, number: lead.number ?? other.number }
-    byQuote.set(key, { ...lead, note, origin: ORIGIN_JOIN(existing.origin, finding.origin), located: existing.located || finding.located, ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}), ...(extra.sourceId ? { sourceId: extra.sourceId } : {}), ...(extra.sentence ? { sentence: extra.sentence } : {}), ...(extra.number ? { number: extra.number } : {}) })
+    byQuote.set(key, { ...lead, note, origin: ORIGIN_JOIN(existing.origin, finding.origin), located: existing.located || finding.located, ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}), ...(supportKey ? { supportKey } : {}), ...(extra.sourceId ? { sourceId: extra.sourceId } : {}), ...(extra.sentence ? { sentence: extra.sentence } : {}), ...(extra.number ? { number: extra.number } : {}) })
   }
   const order = new Map<string, number>()
   Array.from(byQuote.keys()).forEach((key, index) => order.set(key, index))
@@ -798,13 +801,14 @@ export function parseCitationCheckResponse(raw: string, chapterText: string, sou
     const severity: CitationSeverity = row.severity === 'kriticno' || row.severity === 'vazno' || row.severity === 'sitno' ? row.severity : 'vazno'
     const relation = relationForProblem(problem, row.relation)
     const sourceKey = typeof row.source === 'string' && /^[IX]\d{1,4}$/.test(row.source.trim()) ? row.source.trim() : undefined
+    const supportKey = problem === 'bez_izvora' && typeof row.oslonac === 'string' ? /^\[?(I\d{1,4})(?:\.\d+)?(?![\d.])/.exec(row.oslonac.trim())?.[1] : undefined
     // Model zna napisati i nalog studentu; u bilješku ulazi samo opis otvorenog mjesta.
     const base = (typeof row.note === 'string' ? describeOnly(row.note.trim().slice(0, 400)) : '') || `${PROBLEM_LABEL[problem as CitationProblem]}.`
     // Kontekstualizacija, proturječje i potpora uz nepotvrđenu stranicu vidljivi su u bilješci (sučelje prikazuje bilješku).
     const note = relation === 'contextualizes' || relation === 'contradicts' || relation === 'supports' ? `${RELATION_LABEL[relation]}${sourceKey ? ` (${sourceKey})` : ''}. ${base}` : base
     const sentence = sentenceOf(quote, sentences)
     const sourceId = sourceKey?.startsWith('I') ? sources[Number(sourceKey.slice(1)) - 1]?.id : undefined
-    findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', ...(sentence ? { sentence } : {}), ...(sourceId ? { sourceId } : {}), located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')), ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}) }))
+    findings.push(makeFinding({ quote, problem: problem as CitationProblem, note, severity, origin: 'ai', ...(sentence ? { sentence } : {}), ...(sourceId ? { sourceId } : {}), ...(supportKey ? { supportKey } : {}), located: haystack.includes(normalizeQuote(trimQuote(quote)).replace(/…$/, '')), ...(relation ? { relation } : {}), ...(sourceKey ? { sourceKey } : {}) }))
   }
   // Model je vratio nalaze, ali nijedan nije razumljiv: to nije "bez nalaza", nego neuspjela provjera.
   if (list.length > 0 && findings.length === 0) return { ok: false, reason: 'Nalazi provjere nisu u očekivanom obliku.' }

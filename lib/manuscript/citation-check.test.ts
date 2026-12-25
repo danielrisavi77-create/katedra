@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MARKERS } from '../academic/markers'
-import { DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
+import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
 import { createManuscript, createSection } from './model'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -215,6 +215,22 @@ describe('odnos izvora prema tvrdnji u odgovoru provjere (supports, contextualiz
     if (parsed.ok === false) throw new Error(parsed.reason)
     const merged = mergeFindings([], parsed.findings)
     expect(merged.find((finding) => finding.quote.startsWith('Stranka'))).toMatchObject({ relation: 'contradicts', severity: 'kriticno' })
+  })
+})
+
+describe('oslonac tvrdnje bez izvora', () => {
+  it('čita se samo uz bez_izvora i samo kao oznaka odlomka', () => {
+    const text = 'Planiranje smanjuje odgađanje obveza.'
+    const support = (problem: string, oslonac: unknown) => {
+      const out = parseCitationCheckResponse(`${CITATION_JSON_OPEN}${JSON.stringify({ findings: [{ quote: text, problem, note: 'Nema.', severity: 'vazno', oslonac }] })}${CITATION_JSON_CLOSE}`, text)
+      return out.ok ? out.findings[0].supportKey : 'pad'
+    }
+    expect(support('bez_izvora', 'I14.2')).toBe('I14')
+    expect(support('bez_izvora', '[I14.2, čl. 28]')).toBe('I14')
+    expect(support('bez_izvora', 'I3')).toBe('I3')
+    expect(support('bez_izvora', 'nema')).toBeUndefined()
+    expect(support('bez_izvora', null)).toBeUndefined()
+    expect(support('izvor_ne_podupire', 'I14.2')).toBeUndefined()
   })
 })
 

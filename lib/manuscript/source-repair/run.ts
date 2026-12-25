@@ -8,7 +8,7 @@ import { CITATION_SINGLE_MAX_CHARS } from '../citation-chunks'
 import type { ManuscriptSourceV1 } from '../types'
 import { citationGroups } from './citations'
 import { passageKeys, passageRef, type SourceRepairItem } from './contract'
-import { candidatesFor, carriedByCode, claimOf, numbersCovered, pageCandidates, type Candidate, type RepairMaterial } from './evidence'
+import { candidatesFor, carriedByCode, claimOf, numbersCovered, pageCandidates, usesPages, type Candidate, type RepairMaterial } from './evidence'
 import { refuseChange } from './guard'
 import { openSlots, repairPages, setPage, slotSource } from './pages'
 import { hasFormalNumber, needOf, protectedReason, type Protection, type RepairNeed } from './policy'
@@ -180,9 +180,18 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
   let material: RepairMaterial = { ...input.material, chapter: text }
   const found: NewSource[] = []
   const citedIn = (sentence: string): string[] => citationGroups(sentence, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : [])))
+  /**
+   * Izvor koji je provjera sama navela uz tvrdnju bez citata. Propis ispada: traži članak, a njega odlomak ne upisuje pouzdano.
+   * Rečenica s oznakom ili citatom ostaje za ostale putove.
+   */
+  const supportOf = (work: Work): string | null => {
+    const key = work.finding.problem === 'bez_izvora' && !work.before.includes('[') && !citedIn(work.before).length ? /^I(\d+)$/.exec(work.finding.supportKey ?? '') : null
+    const source = key ? input.material.sources[Number(key[1]) - 1] : undefined
+    return source && usesPages(source) ? source.id : null
+  }
   const works = collect(input, open).filter((work) => {
-    // Bez izmjene tvrdnje rečenica bez citata nema što dobiti: ne troši se poziv.
-    if (changes || work.need !== 'potpora' || citedIn(work.before).length) return true
+    // Bez izmjene tvrdnje rečenica bez citata dobiva samo citat izvora koji je provjera navela; inače se ne troši poziv.
+    if (changes || work.need !== 'potpora' || citedIn(work.before).length || supportOf(work)) return true
     open.push({ quote: work.before, problem: work.finding.problem, why: WHY.off })
     return false
   })
@@ -204,7 +213,8 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
           work.model = { text: applied.text, action: 'odlomak', reason: 'U pročitanom tekstu citiranog izvora stoje brojke i pojmovi ove tvrdnje.', candidate: carried, ...(applied.page ? { page: applied.page } : {}), model: false, level: 2 }
           return false
         }
-        work.candidates = candidatesFor(claim, cited, material)
+        const support = supportOf(work)
+        work.candidates = candidatesFor(claim, support ? [support] : cited, material)
         return changes || work.candidates.length > 0
       }
       if (work.safe) return false
@@ -244,7 +254,9 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
       }
       if (proposal.kind === 'podupire') {
         const applied = candidate ? applySupport(work.before, work.finding, candidate, material, style, work.candidates) : null
-        if (applied && (changes || !applied.newCitation)) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
+        const added = Boolean(applied?.newCitation) && !fresh && candidate !== null && candidate.sourceId === supportOf(work)
+        if (applied && added) work.model = version(applied, 'citat_dodan', 'Tvrdnju nosi odlomak pročitanog izvora ovog rada, pa je dodan citat. Rečenica nije mijenjana.', candidate)
+        else if (applied && (changes || !applied.newCitation)) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
         else { work.search = true; work.why = applied ? WHY.off : WHY.support }
         return
       }

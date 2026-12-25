@@ -26,11 +26,13 @@ export const REPAIR_LIMITS = {
 
 /**
  * Smije li popravak mijenjati tvrdnju ili dodati citat (sužavanje, uklanjanje, drugi i novi izvor). Isključeno dok mjerenje na
- * više radova ne pokaže nula štetnih izmjena (2026-12-22); potvrda stranice i odlomak koji nosi tvrdnju rade.
+ * više radova ne pokaže nula štetnih izmjena (2026-12-22); potvrda stranice i odlomak koji nosi tvrdnju rade. Iznimka je citat
+ * dodan rečenici koja ostaje ista (`citat_dodan`): provjera je uz nalaz navela izvor koji tvrdnju nosi (supportKey), popravak je
+ * neovisno odabrao odlomak istog izvora, a ponovljena provjera nema prigovora.
  */
 export const REPAIR_TEXT_CHANGES = false
 
-export type RepairAction = 'stranica_potvrdena' | 'stranica_ispravljena' | 'stranica_uklonjena' | 'odlomak' | 'drugi_izvor' | 'novi_izvor' | 'ublazeno' | 'uklonjeno'
+export type RepairAction = 'stranica_potvrdena' | 'stranica_ispravljena' | 'stranica_uklonjena' | 'odlomak' | 'drugi_izvor' | 'citat_dodan' | 'novi_izvor' | 'ublazeno' | 'uklonjeno'
 
 export interface SourceRepair {
   id: string
