@@ -26,8 +26,8 @@ function longChapter(chars: number, paragraphChars = 900): string {
   return paragraphs.join('\n\n')
 }
 
-/** Dugo poglavlje: oko dvostruke granice jednog poziva (CITATION_SINGLE_MAX_CHARS), pa ide u najmanje tri dijela. */
-const LONG_CHARS = 2 * CITATION_SINGLE_MAX_CHARS - 3_000
+/** Dugo poglavlje: trostruka granica jednog poziva (CITATION_SINGLE_MAX_CHARS), pa ide u najmanje tri dijela. */
+const LONG_CHARS = 3 * CITATION_SINGLE_MAX_CHARS
 
 const block = (findings: unknown[]) => `${CITATION_JSON_OPEN}${JSON.stringify({ findings })}${CITATION_JSON_CLOSE}`
 const squash = (value: string) => value.replace(/\s+/g, '')

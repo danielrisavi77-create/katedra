@@ -12,17 +12,13 @@
 import { AI_PROBLEMS, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, extractCitationJson, relationForProblem } from './citation-check'
 
 /**
- * Poglavlje do ovoliko znakova provjerava se jednim pozivom. Uputa bez izvora ima najmanje oko
- * 3350 znakova (od RP8 nosi i pravila odnosa izvora prema tvrdnji), a uz citatni dijalekt fakulteta
- * i redak o neprikazanim izvorima oko 3800, pa granica ostavlja rezervu za dulji naslov rada i oko
- * 8000 znakova građe citiranih izvora. Razmjerno granici ulaza (×3: 15500 -> 46500).
+ * Veličina dijela za provjeru citata prati izlaz, ne ulaz: model prije nalaza razmišlja razmjerno tekstu koji provjerava.
+ * Proba 2026-12-25 (Haiku 5.5, nizak napor, granica 14.336 tokena): dio od 8.400 do 11.000 znakova trošio je 11.000 do 26.000
+ * tokena i često ostao odrezan, a dio od 4.200 znakova 7.000 do 8.000. Ukupno vrijeme i izlaz poglavlja ostaju približno isti.
  */
-export const CITATION_SINGLE_MAX_CHARS = 46_500
-/**
- * Najveći dio dugog poglavlja: ostavlja oko 20000 znakova za građu citiranih izvora uz uputu (×3: 12000 -> 36000).
- * Izlaz jednog dijela raste s njim: AUTOPILOT_OUTPUT_CAPS.citation_check (lib/agents/autopilot-run.ts).
- */
-export const CITATION_CHUNK_CHARS = 36_000
+export const CITATION_SINGLE_MAX_CHARS = 6_000
+/** Najveći dio duljeg poglavlja; ostatak upute do granice ulaza nosi građu citiranih izvora. */
+export const CITATION_CHUNK_CHARS = 5_000
 
 interface Span { start: number; end: number }
 
