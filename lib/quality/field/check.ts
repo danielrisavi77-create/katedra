@@ -244,7 +244,7 @@ const QUOTED_TERM = /["„“«]\s*[^\s"„“”«»]+(?:[ \t]+[^\s"„“”«
 
 const joined = (value: string) => fold(value).replace(/[\s-]/g, '')
 /** Rečenica koja o oblicima govori kao o primjeru. */
-const EXAMPLE_SENTENCE = /[^.!?\n]*(?:primjerice|na primjer|poput|, kao |zapis|grafij|inačic|varijant|parov)[^.!?\n]*/giu
+const EXAMPLE_SENTENCE = /primjerice|na primjer|poput|, kao |zapis|grafij|inačic|varijant|parov/iu
 /** Dvije inačice navedene jedna uz drugu ("chris-craft i chriscraft", "crash test i crash-test") u takvoj rečenici ne broje se. */
 function withoutPairs(sentence: string): string {
   const words = sentence.split(/\s+/)
@@ -267,7 +267,7 @@ function withoutPairs(sentence: string): string {
  */
 export function termVariants(text: string): Array<{ forms: string[]; count: number }> {
   // Kratak izraz u navodnicima je navođenje oblika ("crash test" i "crash-test" u radu o inačicama), ne autorova uporaba.
-  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(QUOTED_TERM, ' | ').replace(EXAMPLE_SENTENCE, withoutPairs)
+  const clean = withoutMarkers(text).replace(/\^\[[^\]\n]*\]/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(QUOTED_TERM, ' | ').replace(/[^.!?\n]+/g, (sentence) => (EXAMPLE_SENTENCE.test(sentence) ? withoutPairs(sentence) : sentence))
   const hyphenated = [...clean.matchAll(/(?<![\p{L}\d-])(\p{L}{1,12})-(\p{L}{2,20})(?![\p{L}\d-])/gu)]
   const groups = new Map<string, Map<string, number>>()
   for (const match of hyphenated) {

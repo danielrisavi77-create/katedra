@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { abbreviationReport, brokenCrossReferences, consistencyNotes, headingNumbers, workDecisions } from './consistency'
+import { abbreviationDefinitions, abbreviationReport, brokenCrossReferences, consistencyNotes, headingNumbers, workDecisions } from './consistency'
 import type { ManuscriptV1, TiptapNode } from './types'
 
 const para = (text: string): TiptapNode => ({ type: 'paragraph', content: [{ type: 'text', text }] })
@@ -79,5 +79,25 @@ describe('memorija rada za model', () => {
 
   it('novi nacrt ranijeg poglavlja (proposed) ima prednost pred spremljenim sadržajem', () => {
     expect(workDecisions(manuscript, 'Analiza', { Teorija: 'Državni zavod za statistiku (DZS) objavljuje podatke.' })[0]).toContain('DZS (Državni zavod za statistiku)')
+  })
+})
+
+describe('uvođenje kratica u dugom radu', () => {
+  // Dosadašnji izraz kao mjerilo: brži oblik mora naći ista uvođenja.
+  const SLOW = /([\p{L}][\p{L}\s,'’-]{3,160}?)\s*\((?:u\s+nastavku:\s*|dalje:\s*|engl\.\s+[^;)]{2,80};\s*)?(\p{Lu}[\p{Lu}\d]{1,7})\)/gu
+  const slow = (text: string) => [...text.matchAll(SLOW)].map((match) => [match.index, match[1].trim(), match[2]])
+  const fast = (text: string) => abbreviationDefinitions(text).map((item) => [item.index, item.name, item.abbreviation])
+
+  it('nalazi ista uvođenja kao prijašnji izraz', () => {
+    const pieces = ['Hrvatska narodna banka', ' ', '  ', '(HNB)', '(dalje: EU)', '(u nastavku: BDP)', '(engl. gross domestic product; GDP)', '. ', ', ', '-', '’', 'a', 'ab', 'abc', '2023', '\n', ' i ', '(HNB', 'veoma dugačak naziv ustanove koja se bavi istraživanjem '.repeat(4), ')', '(A1)']
+    let seed = 7
+    const next = (max: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * max) }
+    let found = 0
+    for (let round = 0; round < 3000; round += 1) {
+      const text = Array.from({ length: 3 + next(12) }, () => pieces[next(pieces.length)]).join('')
+      expect(fast(text), JSON.stringify(text)).toEqual(slow(text))
+      found += fast(text).length
+    }
+    expect(found).toBeGreaterThan(1000)
   })
 })
