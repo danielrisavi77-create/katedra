@@ -191,12 +191,15 @@ export function matchesLegalKey(citedAuthor: string, source: LegalSourceLike): b
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** Zagrada kojom se propis uvodi u rečenicu: glasilo ili kratica za nastavak rada. */
 const INTRODUCTION = String.raw`\s*\((?=[^()]*(?:(?<!\p{L})(?:NN|SL|Narodne\s+novine|Službeni\s+list)(?!\p{L})|u\s+nastavku|dalje(?:\s+u\s+tekstu)?\s*:))[^()]*\)`
+const INTRODUCTION_RE = new RegExp(INTRODUCTION, 'iu')
 
 /**
  * Propisi koje tekst uvodi punim nazivom u rečenici: "Zakonom o izborima (NN 116/99, u nastavku: ZIZ)". Prva riječ naziva
  * je sklonjena, ostatak stoji kako jest. Naziv bez takve zagrade nije navod: "Zakon o radu pomoraca" nije Zakon o radu.
  */
 export function introducedActs(text: string, sources: readonly LegalSourceLike[]): Array<{ index: number; at: number; raw: string }> {
+  // Poziva se za svaku rečenicu: bez uvodne zagrade vrsta izvora se ne računa.
+  if (!INTRODUCTION_RE.test(text)) return []
   return sources.flatMap((source, index) => {
     if (!isAuthorlessLegal(source) || isJudgment(source)) return []
     const [head, ...rest] = titleStem(legalActOf(source)?.title ?? source.title).split(/\s+/)
