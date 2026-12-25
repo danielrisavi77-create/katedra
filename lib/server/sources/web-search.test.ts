@@ -172,3 +172,20 @@ describe('tekstna polja bez poveznica', () => {
     expect(hit.why).toBe('Okvir; više na')
   })
 })
+
+describe('naslov koji je ime datoteke', () => {
+  const titleOf = (url: string, title: string) => {
+    const key = url.replace('https://', '')
+    const results = new Map<string, WebSearchResultRecord>([[key, { url, title, pageAge: null }]])
+    return validateWebSearchAnswer(JSON.stringify({ kandidati: [{ url, naslov: title, vrsta: 'ostalo' }] }), results, NOW).hits.map((h) => h.title)
+  }
+
+  it('gubi datum i oznaku jezika, a ime bez ijedne prave riječi otpada', () => {
+    expect(titleOf('https://edps.example/20-01-31_guidelines_on_electronic_communications_en.pdf', '20 01 31 guidelines on electronic communications en')).toEqual(['Guidelines on electronic communications'])
+    expect(titleOf('https://zastita.example/wp_55.pdf', 'wp 55')).toEqual([])
+  })
+
+  it('negativna kontrola: pravi naslov s godinom sprijeda ostaje kakav jest', () => {
+    expect(titleOf('https://izvor.example/dokument.pdf', '2020 godina izazova en')).toEqual(['2020 godina izazova en'])
+  })
+})

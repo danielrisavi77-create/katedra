@@ -31,16 +31,24 @@ export interface LegalCatalogEntry {
   scope: string
 }
 
+/**
+ * Nadzor komunikacije i ljudi: tema "Granice nadzora službene elektroničke pošte" ne spominje privatnost ni osobne podatke, a
+ * počiva baš na tim aktima. Bez ovoga je probni diplomski citirao Opću uredbu i Konvenciju kojih nije bilo među izvorima.
+ */
+const SURVEILLANCE = String.raw`nadz(?:or\w*|ir\w+) (?:\w+ ){0,3}(?:komunikacij\w*|post\w|interneta?|radnik\w*|zaposlen\w*)|pracenj\w* (?:\w+ ){0,2}(?:komunikacij\w*|radnik\w*|zaposlen\w*)|videonadzor\w*|prisluskivanj\w*|tajnost\w* (?:dopisivanja|komunikacij\w*)`
+
+const withSurveillance = (terms: RegExp): RegExp => new RegExp(`${terms.source}| (?:${SURVEILLANCE})`)
+
 const zakonHr = (id: number, slug: string) => `https://www.zakon.hr/z/${id}/${slug}`
 
 /** ID-evi na zakon.hr provjereni 2026-12-20 (z/94 Ustav, z/307 ZR, z/1023 ZPOUZP, z/174 ZKP, z/98 KZ, z/134 ZPP, z/75 ZOO, z/65 ZUP, z/546 ZTD, z/364 EKLJP). */
 export const LEGAL_CATALOG: readonly LegalCatalogEntry[] = [
   { key: 'Ustav', url: zakonHr(94, 'ustav-republike-hrvatske'), provider: 'narodne-novine', scope: 'ustavna jamstva temeljnih prava i sloboda, ustavno sudovanje',
-    terms: / (?:ustav\w*|temeljn\w+ prav\w+|ljudsk\w+ prav\w+|privatn\w+ zivot\w*|dostojanstv\w*|ustavn\w+ sud\w*)/ },
+    terms: withSurveillance(/ (?:ustav\w*|temeljn\w+ prav\w+|ljudsk\w+ prav\w+|privatn\w+ zivot\w*|dostojanstv\w*|ustavn\w+ sud\w*)/) },
   { key: 'ZR', url: zakonHr(307, 'zakon-o-radu'), provider: 'narodne-novine', scope: 'radni odnosi, prava i obveze radnika i poslodavca, otkaz, radno vrijeme',
     terms: / (?:radnik\w*|zaposlenik\w*|zaposlenic\w*|poslodavac\w*|poslodavc\w*|radn\w+ odnos\w*|otkaz\w*|ugovor\w* o radu|zakon\w* o radu|radn\w+ vrijem\w*|godisnj\w+ odmor\w*|kolektivn\w+ ugovor\w*|sindikat\w*|mobing\w*)/ },
   { key: 'ZPOUZP', url: zakonHr(1023, 'zakon-o-provedbi-opce-uredbe-o-zastiti-podataka'), provider: 'narodne-novine', scope: 'provedba Opće uredbe u RH: AZOP, videonadzor, obrada osobnih podataka',
-    terms: / (?:gdpr|opc\w+ uredb\w+ o zastiti podataka|osobn\w+ podat\w+|zastit\w+ podataka|zastit\w+ osobnih|obrad\w+ podataka|videonadzor\w*|privatnost\w*|voditelj\w* obrade|ispitanik\w*|azop\w*)/ },
+    terms: withSurveillance(/ (?:gdpr|opc\w+ uredb\w+ o zastiti podataka|osobn\w+ podat\w+|zastit\w+ podataka|zastit\w+ osobnih|obrad\w+ podataka|videonadzor\w*|privatnost\w*|voditelj\w* obrade|ispitanik\w*|azop\w*)/) },
   { key: 'ZKP', url: zakonHr(174, 'zakon-o-kaznenom-postupku'), provider: 'narodne-novine', scope: 'kazneni postupak, dokazi, istraga, mjere procesne prisile',
     terms: / (?:kazneni postup\w+|kaznen\w+ postup\w+|istrag\w*|optuznic\w*|okrivljenik\w*|nezakonit\w+ dokaz\w*|dokazn\w+ radnj\w*|pritvor\w*|zakon\w* o kaznenom postupku)/ },
   { key: 'KZ', url: zakonHr(98, 'kazneni-zakon'), provider: 'narodne-novine', scope: 'kaznena djela, kaznenopravne sankcije, kaznena odgovornost',
@@ -56,11 +64,11 @@ export const LEGAL_CATALOG: readonly LegalCatalogEntry[] = [
   { key: 'ZTD', url: zakonHr(546, 'zakon-o-trgovackim-drustvima'), provider: 'narodne-novine', scope: 'trgovačka društva, uprava i nadzorni odbor, korporativno upravljanje',
     terms: / (?:trgovack\w+ drustv\w*|drustv\w* s ogranicenom odgovornoscu|dionick\w+ drustv\w*|nadzorn\w+ odbor\w*|korporativn\w+ upravljanj\w*|zakon\w* o trgovackim)/ },
   { key: 'OUZP', url: eurlexUrl('32016R0679'), provider: 'eurlex', scope: 'zaštita pojedinaca pri obradi osobnih podataka u EU (načela, prava ispitanika, obveze voditelja obrade)',
-    terms: / (?:gdpr|opc\w+ uredb\w+ o zastiti podataka|uredb\w+ \(?eu\)? 2016 679|osobn\w+ podat\w+|zastit\w+ podataka|zastit\w+ osobnih|obrad\w+ podataka|voditelj\w* obrade|ispitanik\w*|privatnost\w*)/ },
+    terms: withSurveillance(/ (?:gdpr|opc\w+ uredb\w+ o zastiti podataka|uredb\w+ \(?eu\)? 2016 679|osobn\w+ podat\w+|zastit\w+ podataka|zastit\w+ osobnih|obrad\w+ podataka|voditelj\w* obrade|ispitanik\w*|privatnost\w*)/) },
   { key: 'Povelja', url: eurlexUrl('12016P/TXT'), provider: 'eurlex', scope: 'temeljna prava u pravu EU (čl. 7 privatni život, čl. 8 zaštita osobnih podataka)',
-    terms: / (?:povelj\w+ (?:eu |europske unije )?o temeljnim|temeljn\w+ prav\w+|ljudsk\w+ prav\w+|osobn\w+ podat\w+|zastit\w+ osobnih|privatnost\w*|privatn\w+ zivot\w*|nediskriminacij\w*)/ },
+    terms: withSurveillance(/ (?:povelj\w+ (?:eu |europske unije )?o temeljnim|temeljn\w+ prav\w+|ljudsk\w+ prav\w+|osobn\w+ podat\w+|zastit\w+ osobnih|privatnost\w*|privatn\w+ zivot\w*|nediskriminacij\w*)/) },
   { key: 'EKLJP', url: zakonHr(364, 'europska-konvencija-za-zastitu-ljudskih-prava-i-temeljnih-sloboda'), provider: 'narodne-novine', scope: 'Europska konvencija i praksa ESLJP (čl. 8 privatni i obiteljski život, čl. 6 pošteno suđenje)',
-    terms: / (?:konvencij\w+ za zastitu ljudskih|eklj\w+|esljp\w*|europsk\w+ sud\w* za ljudska prava|ljudsk\w+ prav\w+|privatn\w+ zivot\w*|privatnost\w*|postene? sudjenj\w*)/ },
+    terms: withSurveillance(/ (?:konvencij\w+ za zastitu ljudskih|eklj\w+|esljp\w*|europsk\w+ sud\w* za ljudska prava|ljudsk\w+ prav\w+|privatn\w+ zivot\w*|privatnost\w*|postene? sudjenj\w*)/) },
 ]
 
 const allActs = (): readonly KnownAct[] => [...LEGAL_ACTS, ...NATIONAL_ACTS]
@@ -147,7 +155,7 @@ export function legalCaseSuggestions(text: string, discipline: string): ManualOf
   const named = namedCases(text)
   const out: ManualOfficial[] = []
   const withNamed = (base: ManualOfficial, names: string[]): ManualOfficial => (names.length ? { ...base, note: `Predmeti koje tema imenuje: ${names.join('; ')}. ${base.note}` } : base)
-  const humanRights = / (?:ljudsk\w+ prav\w+|konvencij\w+ za zastitu|esljp\w*|eklj\w+|privatn\w+ zivot\w*|privatnost\w*|osobn\w+ podat\w+|povelj\w+ (?:eu |europske unije )?o temeljnim|temeljn\w+ prav\w+)/.test(folded)
+  const humanRights = withSurveillance(/ (?:ljudsk\w+ prav\w+|konvencij\w+ za zastitu|esljp\w*|eklj\w+|privatn\w+ zivot\w*|privatnost\w*|osobn\w+ podat\w+|povelj\w+ (?:eu |europske unije )?o temeljnim|temeljn\w+ prav\w+)/).test(folded)
   const euLaw = humanRights || / (?:gdpr|uredb\w+ eu|direktiv\w+|pravo eu|prav\w+ europske unije|europsk\w+ unij\w+|osobn\w+ podat\w+|zastit\w+ podataka)/.test(folded)
   if (humanRights || named.echr.length) out.push(withNamed(COURT_LINKS.echr, named.echr))
   if (euLaw || named.cjeu.length) out.push(withNamed(COURT_LINKS.cjeu, named.cjeu))

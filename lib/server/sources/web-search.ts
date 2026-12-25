@@ -242,7 +242,7 @@ export function titleAgreement(modelTitle: string, searchTitle: string): number 
 export const TITLE_AGREEMENT_MIN = 0.6
 
 /** Naslov rezultata koji nije naslov rada: gola domena ("repozitorij.aukos.unios.hr", PDF bez metapodataka) ili poveznica za preskakanje izbornika. */
-const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content|first release|priop[ćc]enje|prethodno priop[ćc]enje|(?:izvorni|pregledni|stru[čc]ni) (?:znanstveni )?(?:rad|[čc]lanak)|\d+(?:st|nd|rd|th) edition|(?:izvor podataka: )?crosbi|untitled|article contents|reference number|final draft|\[bookmark:.*|microsoft word\b.*)$/i
+const PLACEHOLDER_TITLE = /^(?:(?:[a-z0-9-]+\.)+[a-z]{2,}|sko[čc]i na glavni sadr[žz]aj|skip to (?:main )?content|first release|priop[ćc]enje|prethodno priop[ćc]enje|(?:izvorni|pregledni|stru[čc]ni) (?:znanstveni )?(?:rad|[čc]lanak)|\d+(?:st|nd|rd|th) edition|(?:izvor podataka: )?crosbi|untitled|baza je a[žz]urirana .*|article contents|reference number|final draft|\[bookmark:.*|microsoft word\b.*)$/i
 
 /** Naslov izveden iz naziva datoteke u poveznici ("Smjernice radni odnosi" za Smjernice_radni-odnosi.pdf, i skracen) nije naslov djela. */
 function isFileNameTitle(title: string, url: string): boolean {
@@ -253,6 +253,12 @@ function isFileNameTitle(title: string, url: string): boolean {
   const inFile = new Set(parts(file.replace(/\.[a-z]{3,4}$/i, '')))
   const inTitle = parts(title)
   return inTitle.length > 0 && inTitle.every((word) => inFile.has(word))
+}
+
+/** Kad pravog naslova nema, iz imena datoteke ostaje samo ono što se može čitati: bez datuma sprijeda i oznake jezika; "wp 55" nije naslov. */
+function readableFileTitle(title: string): string {
+  const cleaned = title.replace(/^(?:\d+[\s_.-]+)+/, '').replace(/[\s_.-]+(?:hr|en|de|final|v\d+)$/i, '').trim()
+  return /\p{L}{4}/u.test(cleaned) ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : ''
 }
 
 /**
@@ -276,7 +282,8 @@ export function validateWebSearchAnswer(text: string, results: ReadonlyMap<strin
     if (!host || isBlockedHost(host)) { rejected += 1; continue }
     const modelTitle = clip(e.naslov, WEB_HIT_LIMITS.titleChars)
     const searchTitle = PLACEHOLDER_TITLE.test(found.title.trim()) || (modelTitle && isFileNameTitle(found.title, found.url)) ? '' : found.title
-    const title = modelTitle && (!searchTitle || titleAgreement(modelTitle, searchTitle) >= TITLE_AGREEMENT_MIN) ? modelTitle : searchTitle
+    const chosen = modelTitle && (!searchTitle || titleAgreement(modelTitle, searchTitle) >= TITLE_AGREEMENT_MIN) ? modelTitle : searchTitle
+    const title = isFileNameTitle(chosen, found.url) ? readableFileTitle(chosen) : chosen
     if (title.length < 3) { rejected += 1; continue }
     seen.add(key)
     const yearRaw = typeof e.godina === 'number' ? e.godina : typeof e.godina === 'string' ? Number(e.godina) : NaN
