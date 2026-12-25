@@ -90,6 +90,15 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
     expect(text).toContain('Stvarna brojka, definicija ili nalaz bez izvora jest nalaz')
   })
 
+  it('stranica: provjera zna isto pravilo kao pisac, a fakultet sa stranicom uz svaki citat nema iznimku', () => {
+    const usual = prompt()
+    expect(usual).toMatch(/Tvrdnja koju nosi izvadak sažetka citira se bez stranice i to je ispravno|parafraza bez stranice je ispravna/)
+    const fpzg = prompt({ unitId: 'fpzg' })
+    expect(fpzg).not.toMatch(/citira se bez stranice i to je ispravno|parafraza bez stranice je ispravna/)
+    for (const text of [usual, fpzg]) expect(text).toContain('Kad uz citat već stoji [PROVJERI STR.]')
+    expect(usual).toContain('te sekundarni navod "(autor, godina, prema nositelj, godina)" čiji je nositelj na popisu')
+  })
+
   it('dugo poglavlje: svaki dio stane pod granicu, popis necitiranih reže se prije sažetaka citiranih', () => {
     // Prezimena samo od slova: "Prezime1" i "Prezime0" bila bi isto prezime za parser citata.
     const surname = (index: number) => `Prezime${'abcdefghijklmnopqrstuvwxyz'[index % 26]}${'xyz'[Math.floor(index / 26)]}`
@@ -109,7 +118,7 @@ describe('uputa provjere citata nosi građu citiranih izvora (RP8)', () => {
       expect(text, `prvi citirani izvor ${first}`).toContain(`SAZ${first}-`)
     }
     // Poglavlje koje ostavlja malo mjesta uz uputu i citira jedan izvor: sažetak citiranog ostaje, popis ostalih ode.
-    const single = Array.from({ length: 1_000 }, (_, n) => `Tvrdnja ${n} o populizmu na društvenim mrežama (${surname(0)}, 2020).`).join(' ').slice(0, TASK_INPUT_CAP - 5_500)
+    const single = Array.from({ length: 1_000 }, (_, n) => `Tvrdnja ${n} o populizmu na društvenim mrežama (${surname(0)}, 2020).`).join(' ').slice(0, TASK_INPUT_CAP - 6_000)
     const tight = prompt({ chapterText: single, sources: many })
     expect(tight.length).toBeLessThanOrEqual(TASK_INPUT_CAP)
     expect(tight).toContain('SAZ0-')
