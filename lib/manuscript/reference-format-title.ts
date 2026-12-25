@@ -28,8 +28,12 @@ function evidenceForm(word: string, evidence: string): string | null {
 export function sentenceCaseTitle(title: string, evidence = ''): string {
   const whole = shouts(title) && longWords(title) >= 2
   let startsSentence = true
-  return title.split(/(\s[-–—]\s|[:?!.]\s+)/).map((part) => {
-    if (/^(?:\s[-–—]\s|[:?!.]\s+)$/.test(part)) { startsSentence = !/^\s/.test(part); return part }
+  return title.split(/(\s[-–—]\s|[:?!.]\s+)/).map((part, index, parts) => {
+    if (/^(?:\s[-–—]\s|[:?!.]\s+)$/.test(part)) {
+      // Točka iza broja je redni broj ili datum ("OD 2019. DO 2023. GODINE"), a ne kraj rečenice.
+      startsSentence = !/^\s/.test(part) && !(part.startsWith('.') && /\d$/.test(parts[index - 1] ?? ''))
+      return part
+    }
     const opens = startsSentence
     startsSentence = false
     if (!shouts(part) || !(whole || longWords(part) >= 3)) return part
@@ -48,4 +52,20 @@ export function sentenceCaseTitle(title: string, evidence = ''): string {
       return evidenceForm(word, evidence) ?? (isName || initial ? capital : lower)
     })
   }).join('')
+}
+
+/** Riječi koje u engleskom nazivu časopisa ostaju malim slovom. */
+const SMALL_WORDS = new Set('a an and as at by for from in of on or the to with'.split(' '))
+/** Riječi po kojima se naziv prepoznaje kao engleski. */
+const ENGLISH_NAME = /\b(?:journal|review|studies|quarterly|proceedings|bulletin|yearbook|annals|of|and|the)\b/i
+
+/** Naziv časopisa ili zbornika pisan samo velikim slovima: engleski dobiva veliko slovo u svakoj punoj riječi, ostali rečenični oblik. */
+export function venueCase(venue: string): string {
+  if (!shouts(venue) || longWords(venue) < 3) return venue
+  if (!ENGLISH_NAME.test(venue)) return sentenceCaseTitle(venue)
+  return venue.replace(/\p{L}[\p{L}'’]*/gu, (word, at: number) => {
+    const lower = word.toLowerCase()
+    if (ACRONYMS.has(word) || (at > 0 && SMALL_WORDS.has(lower))) return ACRONYMS.has(word) ? word : lower
+    return `${lower[0].toUpperCase()}${lower.slice(1)}`
+  })
 }
