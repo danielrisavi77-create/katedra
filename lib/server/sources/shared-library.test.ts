@@ -111,6 +111,66 @@ it('remote search only sends the topic and preserves Croatian provenance',async(
  } finally {vi.unstubAllGlobals()}
 })
 
+describe('Puni tekst nakon spajanja s registrom', () => {
+  const title = 'Razvoj ruralnih prostora'
+  const topic = 'zaštita voda'
+  const doi = '10.1212/rural'
+  const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })
+
+  async function search(env: Record<string, string>, registryDoi: string | null, year = 2025) {
+    const article = baseCandidate('crossref', '42', new Date(), {
+      title, doi: registryDoi, type: 'article', year, authors: [{ family: 'Horvat', given: 'Ana' }],
+    })
+    return discoverSources({
+      spec, topic, env, http: testClient([]), filters: { yearFrom: 2020 },
+      connectors: {
+        openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
+        crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [article] } } },
+      },
+    })
+  }
+
+  it.each(['registar', 'knjižnica'])('Neon i registar daju jedan pogodak kad DOI ima samo %s', async (withDoi) => {
+    const hit = {
+      source: 'Hrčak', title, hash: 'a'.repeat(64), authors: 'Horvat, Ana',
+      doi: withDoi === 'knjižnica' ? doi : null, url: 'https://hrcak.srce.hr/42',
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([hit])))
+    try {
+      const result = await search({ LIBRARY_READ_TOKEN: 'test', LIBRARY_SEARCH_URL: 'https://library.example.org/v1/search' }, withDoi === 'registar' ? doi : null)
+      expect(result.maybe).toMatchObject([{ doi, year: 2025, provider: ['crossref', 'hrcak'], relevanceReason: expect.stringContaining('u punom tekstu') }])
+      expect(result.candidates).toHaveLength(0)
+      expect(result.coverage.find(r => r.connector === 'library')).toMatchObject({ hits: 1, passedFilters: 1 })
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('lokalni Dabar bez DOI-ja zadržava dokaz iz punog teksta i nakon spajanja', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'katedra-dabar-'))
+    const env = { PUBLIC_LIBRARY_DB: join(dir, 'test.sqlite') }
+    const db = new DatabaseSync(env.PUBLIC_LIBRARY_DB)
+    try {
+      db.exec(`CREATE TABLE queue(doi TEXT PRIMARY KEY);
+        CREATE TABLE papers(id INTEGER PRIMARY KEY,doi TEXT,pmc TEXT,title TEXT,authors TEXT,year INTEGER,journal TEXT,lang TEXT,url TEXT,license TEXT,updated INTEGER);
+        CREATE VIRTUAL TABLE words USING fts5(title,body);
+        CREATE TABLE works(id INTEGER PRIMARY KEY,repo TEXT,filename TEXT,hash TEXT,title TEXT,authors TEXT,url TEXT,lang TEXT,license TEXT);
+        CREATE VIRTUAL TABLE work_fts USING fts5(title,body);`)
+      db.prepare(`INSERT INTO works VALUES(1,'Dabar/primjer','rad.pdf','abc',?,'Horvat, Ana','https://dabar.srce.hr/42','hr',
+        'https://creativecommons.org/licenses/by/4.0/')`).run(title)
+      db.prepare('INSERT INTO work_fts(rowid,title,body) VALUES(1,?,?)').run(title, topic)
+      const result = await search(env, doi)
+      expect(result.maybe).toMatchObject([{ doi, year: 2025, provider: ['crossref', 'dabar'], relevanceReason: expect.stringContaining('u punom tekstu') }])
+      expect(result.candidates).toHaveLength(0)
+      const old = await search(env, doi, 1990)
+      expect(old.maybe).toHaveLength(0)
+      expect(old.candidates).toHaveLength(0)
+      db.exec("UPDATE works SET title='Planiranje gradova'; UPDATE work_fts SET title='Planiranje gradova'")
+      const separate = await search(env, doi)
+      expect(separate.maybe).toMatchObject([{ doi: null, year: null, provider: ['dabar'], relevanceReason: expect.stringContaining('Godina nije poznata') }])
+      expect(separate.candidates).toHaveLength(0)
+    } finally { db.close(); rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
 describe('Udaljena knjižnica', () => {
   const env = { LIBRARY_READ_TOKEN:'test', LIBRARY_SEARCH_URL:'https://library.example.org/v1/search' }
   const row = { source:'Hrčak', hash:'a'.repeat(64), title:'Zaštita voda', doi:'10.1212/ABC', lang:'hr', url:'https://hrcak.srce.hr/42', authors:'Horvat, Ana; Kovač, Ivo' }

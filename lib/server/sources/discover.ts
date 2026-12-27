@@ -607,7 +607,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   const planned: PlannedQuery[] = []
   const newRow = (database: string, connector: ProviderId | null, query: string | null, over: Partial<CoverageRow> = {}): CoverageRow => ({ database, connector, query, status: 'ok', hits: 0, passedFilters: 0, kept: 0, ...over })
   /** Redak bez mreže (ručna baza, lokalni indeks): zadržava mjesto u zapisu pretrage među upitima. */
-  const order: Array<{ row: CoverageRow; candidates: SourceCandidate[]; query?: PlannedQuery }> = []
+  const order: Array<{ row: CoverageRow; candidates: SourceCandidate[]; query?: PlannedQuery; fullText?: boolean }> = []
   /** Isti upit istom registru šalje se jednom (`scope` razlikuje filtre). */
   const ask = (database: string, connector: ProviderId, query: string, priority: number, run: () => Promise<ConnectorResult>, scope = ''): PlannedQuery | null => {
     const key = `${connector}${scope}\u0000${query}`
@@ -703,21 +703,25 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     : null
   const { dropped: withoutIndex } = await runLanes(planned, { env, closesAt: collectUntil })
   const body = await localBody
-  const croatian = localCroatian(topic,now,env)
-  for (const id of ['hrcak','dabar'] as const) {
+  const croatian = localCroatian(topic, now, env)
+  for (const id of ['hrcak', 'dabar'] as const) {
     const candidates = croatian.filter(c => c.provider.includes(id))
-    if (candidates.length) order.push({row:newRow(id==='hrcak'?'Hrčak (zajednička knjižnica)':'Dabar (zajednička knjižnica)',id,topic,{hits:candidates.length}),candidates})
+    if (candidates.length) order.push({
+      row: newRow(id === 'hrcak' ? 'Hrčak (zajednička knjižnica)' : 'Dabar (zajednička knjižnica)', id, topic, { hits: candidates.length }),
+      candidates, fullText: true,
+    })
   }
-  const bodyIds = new Set(body.candidates.map(c => c.id))
-  const localIds = new Set(croatian.map(c => c.id))
   if (body.candidates.length) order.push({
     row: newRow(`Zajednička knjižnica (puni tekst, ${body.engine})`, body.engine === 'Neon' ? 'library' : 'europepmc', topic, { hits: body.candidates.length }),
-    candidates: body.candidates,
+    candidates: body.candidates, fullText: true,
   })
+  // Spajanjem s registrom rad može dobiti drugi ID ili DOI, ali zadržava izvorne retke pretrage.
+  const fullTextRows: number[] = []
   // Spajanje redom plana, bez obzira na to koji je registar prije odgovorio: isti ulaz daje isti popis.
   for (const item of order) {
     if (item.query && withoutIndex.has(item.query)) continue
     const row = coverage.push(item.row) - 1
+    if (item.fullText) fullTextRows.push(row)
     for (const candidate of item.query?.candidates ?? item.candidates) entries.push({ candidate, row })
   }
   if (bookAsks.length && bookAsks.every((item) => item.row.status === 'ok' && item.row.hits === 0)) warnings.push('Pretraga knjiga (OpenAlex, Crossref) nije vratila nijednu knjigu ni poglavlje: dodaj knjige ručno (knjižnica fakulteta, Google Scholar).')
@@ -838,10 +842,11 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     const classic = classicHit && (spec.discipline !== 'pravo' || isLegalWork(c)) ? classicHit : undefined
     const legal = primaryReason.get(c.id)
     const core = (c.doi ? coreByKey.get(`doi:${c.doi}`) : undefined) ?? coreByKey.get(`t:${titleKey(c.title)}`)
+    const fullTextHit = fullTextRows.some(row => grp.rows.has(row))
     let filterNote = ''
     if (!passesFilters(c, filters, { foundational: Boolean(classic || legal || core) })) {
-      // Zapisi iz Neona nemaju godinu. Takav pogodak smije samo na probir, uz iste uvjete jezika i autorstva.
-      const undatedLibraryHit = body.engine === 'Neon' && bodyIds.has(c.id) && c.year === null
+      // Zapis iz knjižnice može biti bez godine. Takav pogodak smije samo na probir, uz iste uvjete jezika i autorstva.
+      const undatedLibraryHit = fullTextHit && c.year === null
       if (!fromWeb && (!undatedLibraryHit || (filters.requireAuthor && !c.authors.length))) continue
       // Web pogodak je model namjerno nasao: o godini i nepotpunim podacima odlucuje probir, a ne filtar. Zabranjen jezik i pravila
       // koja bi probir ionako proveo bez modela (enciklopedija, bez autora) izbacuju ga ovdje, s razlogom u zapisu.
@@ -874,7 +879,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       else verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; ni naslov ni sažetak ne pogađaju pojmove teme, pa o njemu odlučuje probir.' }
     }
     // Spominjanje pojmova u punom tekstu nije potvrda relevantnosti za rad.
-    if (!verdict && (bodyIds.has(c.id) || localIds.has(c.id)) && !ruleExclusionReason(c, rules)) {
+    if (!verdict && fullTextHit && !ruleExclusionReason(c, rules)) {
       verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pojmovi su pronađeni u punom tekstu. Provjeri kontekst prije odabira izvora.' }
     }
     // Iznimka filtra dopušta samo probir, čak i kad naslov pogađa pojmove teme.
