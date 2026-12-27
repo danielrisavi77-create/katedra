@@ -546,7 +546,7 @@ describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, k
   // Prije je pogodak bez razloga koji pogada pojam tiho otpadao; test 9 je pokazao da tako nestaju bas sluzbeni izvori (DZS, Europski parlament).
   it('web pogodak bez pojma teme u naslovu ide na "mozda" i bez razloga koji ga pogada; zabranjen jezik otpada, s razlogom u rezultatu', async () => {
     const mkHit = (why: string, language = 'hr'): WebHit => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [], year: 2023, venue: 'Agencija', doi: null, language, type: 'izvjestaj', why })
-    const run = (h: WebHit) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, web: [h], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
+    const run = (h: WebHit) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, http: testClient([]), limit: 5, proposedConcepts: proposal, web: [h], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
     for (const why of ['Pravni temelji nadzora zaposlenika i videonadzor u radnim prostorijama.', '']) {
       const res = await run(mkHit(why))
       expect(res.maybe.map((c) => c.title)).toContain('Smjernice radni odnosi')

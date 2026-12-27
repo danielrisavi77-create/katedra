@@ -1,3 +1,4 @@
+import { enqueueRegistry, fullTextCandidates, localCandidates, localCroatian } from './shared-library'
 // Orkestrator: baze iz plana istrazivanja redom, dedupe, filtri, bodovanje, uravnotezenje po sourceMix,
 // izvjestaj o pokrivenosti (zapis pretrage za metodologiju).
 import type { PaperSpec, SourceMix } from '../writing-engine/paper-spec'
@@ -640,6 +641,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     }
   }
 
+  const localBody = fullTextCandidates(topic, now, env, collectUntil)
+  const local = localCandidates(topic, now, env)
+  if (local.length) order.push({ row: newRow('Zajednička knjižnica (PMC)', 'europepmc', topic, { hits: local.length }), candidates: local })
+
   // Hrčak: lokalni indeks metapodataka (OAI-PMH, connectors/hrcak.ts) za sve discipline, i kad ga plan ne navodi.
   // Kandidati idu kroz isti filter relevantnosti kao ostali registri.
   if (!planHasHrcak) {
@@ -697,6 +702,18 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     ? findClassics({ http, env, concepts, now, discipline: spec.discipline, timeoutMs: classicsTimeoutMs(0, opts.deadlineMs) })
     : null
   const { dropped: withoutIndex } = await runLanes(planned, { env, closesAt: collectUntil })
+  const body = await localBody
+  const croatian = localCroatian(topic,now,env)
+  for (const id of ['hrcak','dabar'] as const) {
+    const candidates = croatian.filter(c => c.provider.includes(id))
+    if (candidates.length) order.push({row:newRow(id==='hrcak'?'Hrčak (zajednička knjižnica)':'Dabar (zajednička knjižnica)',id,topic,{hits:candidates.length}),candidates})
+  }
+  const bodyDois = new Set([...body.candidates,...croatian].map(c => c.doi))
+  const localIds = new Set(croatian.map(c=>c.id))
+  if (body.candidates.length) order.push({
+    row: newRow(`Zajednička knjižnica (puni tekst, ${body.engine})`, body.engine === 'Neon' ? 'library' : 'europepmc', topic, { hits: body.candidates.length }),
+    candidates: body.candidates,
+  })
   // Spajanje redom plana, bez obzira na to koji je registar prije odgovorio: isti ulaz daje isti popis.
   for (const item of order) {
     if (item.query && withoutIndex.has(item.query)) continue
@@ -781,6 +798,7 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       note: `Poveznice iz stvarnih rezultata pretrage; ${confirmedCount} od ${resolved.length} potvrđeno u registru (Hrčak, Crossref, OpenAlex)${landingCount ? `, a ${landingCount} meta oznakama stranice rada (repozitorij, Hrčak)` : ''}.` }) - 1
     for (const r of resolved) entries.push({ candidate: r.candidate, row })
   }
+  enqueueRegistry(entries.map(e => e.candidate), env)
   // Razlog modela za web pogodak (podatak za studenta, ne presuda) po id-u, DOI-ju i naslovu: spojeni rad moze dobiti id registra.
   const webWhy = new Map<string, string>()
   for (const r of resolved) {
@@ -852,6 +870,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       const whyText = webWhy.get(c.id) ?? (c.doi ? webWhy.get(`doi:${c.doi}`) : undefined) ?? webWhy.get(`t:${titleKey(c.title)}`)
       if (whyText && conceptVerdict({ title: `${c.title} ${whyText}`, abstract: null, type: c.type }, concepts)) verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; naslov ne pogađa pojmove teme, samo razlog modela, pa ga procijeni sam.' }
       else verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; ni naslov ni sažetak ne pogađaju pojmove teme, pa o njemu odlučuje probir.' }
+    }
+    // Spominjanje pojmova u punom tekstu nije potvrda relevantnosti za rad.
+    if (!verdict && ((c.doi && bodyDois.has(c.doi)) || localIds.has(c.id)) && !ruleExclusionReason(c, rules)) {
+      verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pojmovi su pronađeni u punom tekstu. Provjeri kontekst prije odabira izvora.' }
     }
     // Filtar je propustio web pogodak samo na probir: ni po pojmovima relevantan ne ulazi u rad bez ocjene.
     if (verdict && filterNote) verdict = { ...verdict, level: 'maybe', reason: `${verdict.reason}${filterNote}` }

@@ -8,14 +8,14 @@ export type SourceType = 'article' | 'preprint' | 'book' | 'chapter' | 'conferen
 
 export type ProviderId =
   | 'openalex' | 'crossref' | 'semanticscholar' | 'pubmed' | 'europepmc' | 'core' | 'doaj'
-  | 'hrcak' | 'eurlex' | 'narodne-novine' | 'data-link'
+  | 'hrcak' | 'dabar' | 'library' | 'eurlex' | 'narodne-novine' | 'data-link'
   /** Web pretraga modelom (alat web_search providera); nije registar i nema konektor (lib/server/sources/web-resolve.ts). */
   | 'web'
   /** Pogodak web pretrage potvrden meta oznakama same stranice rada (citation_*, DC.*), ne registrom (web-resolve.ts). */
   | 'web-landing'
 
 /** Registri s konektorom (sve osim web pretrage modelom). */
-export type RegistryProviderId = Exclude<ProviderId, 'web' | 'web-landing'>
+export type RegistryProviderId = Exclude<ProviderId, 'web' | 'web-landing' | 'dabar' | 'library'>
 
 export interface SourceAuthor { family: string; given: string }
 
