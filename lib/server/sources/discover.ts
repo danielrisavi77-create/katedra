@@ -708,8 +708,8 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     const candidates = croatian.filter(c => c.provider.includes(id))
     if (candidates.length) order.push({row:newRow(id==='hrcak'?'Hrčak (zajednička knjižnica)':'Dabar (zajednička knjižnica)',id,topic,{hits:candidates.length}),candidates})
   }
-  const bodyDois = new Set([...body.candidates,...croatian].map(c => c.doi))
-  const localIds = new Set(croatian.map(c=>c.id))
+  const bodyIds = new Set(body.candidates.map(c => c.id))
+  const localIds = new Set(croatian.map(c => c.id))
   if (body.candidates.length) order.push({
     row: newRow(`Zajednička knjižnica (puni tekst, ${body.engine})`, body.engine === 'Neon' ? 'library' : 'europepmc', topic, { hits: body.candidates.length }),
     candidates: body.candidates,
@@ -840,13 +840,15 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
     const core = (c.doi ? coreByKey.get(`doi:${c.doi}`) : undefined) ?? coreByKey.get(`t:${titleKey(c.title)}`)
     let filterNote = ''
     if (!passesFilters(c, filters, { foundational: Boolean(classic || legal || core) })) {
-      if (!fromWeb) continue
+      // Zapisi iz Neona nemaju godinu. Takav pogodak smije samo na probir, uz iste uvjete jezika i autorstva.
+      const undatedLibraryHit = body.engine === 'Neon' && bodyIds.has(c.id) && c.year === null
+      if (!fromWeb && (!undatedLibraryHit || (filters.requireAuthor && !c.authors.length))) continue
       // Web pogodak je model namjerno nasao: o godini i nepotpunim podacima odlucuje probir, a ne filtar. Zabranjen jezik i pravila
       // koja bi probir ionako proveo bez modela (enciklopedija, bez autora) izbacuju ga ovdje, s razlogom u zapisu.
       const badLanguage = filters.languages !== null && c.language !== null && !filters.languages.includes(c.language)
       const rule = badLanguage ? null : ruleExclusionReason(c, rules)
       if (badLanguage || rule) {
-        webDropped.push({ title: c.title, url: c.url ?? '', reason: badLanguage ? `jezik izvora (${c.language}) nije među dopuštenima` : `pravilo isključivanja: ${rule}` })
+        if (fromWeb) webDropped.push({ title: c.title, url: c.url ?? '', reason: badLanguage ? `jezik izvora (${c.language}) nije među dopuštenima` : `pravilo isključivanja: ${rule}` })
         continue
       }
       if (c.year === null) filterNote = ' Godina nije poznata: provjeri je na poveznici.'
@@ -872,10 +874,10 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
       else verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pronađeno web pretragom; ni naslov ni sažetak ne pogađaju pojmove teme, pa o njemu odlučuje probir.' }
     }
     // Spominjanje pojmova u punom tekstu nije potvrda relevantnosti za rad.
-    if (!verdict && ((c.doi && bodyDois.has(c.doi)) || localIds.has(c.id)) && !ruleExclusionReason(c, rules)) {
+    if (!verdict && (bodyIds.has(c.id) || localIds.has(c.id)) && !ruleExclusionReason(c, rules)) {
       verdict = { level: 'maybe', basis: 'pojmovi', reason: 'Pojmovi su pronađeni u punom tekstu. Provjeri kontekst prije odabira izvora.' }
     }
-    // Filtar je propustio web pogodak samo na probir: ni po pojmovima relevantan ne ulazi u rad bez ocjene.
+    // Iznimka filtra dopušta samo probir, čak i kad naslov pogađa pojmove teme.
     if (verdict && filterNote) verdict = { ...verdict, level: 'maybe', reason: `${verdict.reason}${filterNote}` }
     if (!verdict) continue
     for (const r of grp.rows) coverage[r].passedFilters += 1

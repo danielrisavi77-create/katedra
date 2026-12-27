@@ -140,6 +140,36 @@ describe('Udaljena knjižnica', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  it('pogotke samo u punom tekstu bez DOI-ja nudi za probir i poštuje pravila isključivanja', async () => {
+    const topic = 'zaštita voda'
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })
+    const hrcak = { ...row, doi: null, title: 'Razvoj ruralnih prostora' }
+    const dabar = { ...hrcak, source: 'Dabar/primjer', hash: 'b'.repeat(64), title: 'Planiranje gradova', url: 'https://dabar.srce.hr/42' }
+    const excluded = { ...hrcak, hash: 'c'.repeat(64), title: 'Upravljanje prostorom', authors: null, url: 'https://hrcak.srce.hr/43' }
+    const foreign = { ...hrcak, hash: 'd'.repeat(64), title: 'Stadtplanung', lang: 'de', url: 'https://hrcak.srce.hr/44' }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([hrcak, dabar, excluded, foreign])))
+    try {
+      const discovery = await discoverSources({
+        spec, topic, env, http: testClient([]),
+        // Zapis bez autora propuštamo kroz početni filtar kako bi ga isključilo pravilo probira.
+        filters: { requireAuthor: false },
+        connectors: {
+          openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
+          crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [] } } },
+        },
+      })
+      expect(discovery.coverage.find(c => c.connector === 'library')).toMatchObject({ hits: 4, passedFilters: 2 })
+      expect(discovery.maybe.map(c => c.title).sort()).toEqual([dabar.title, hrcak.title])
+      for (const candidate of discovery.maybe) {
+        expect(candidate).toMatchObject({ doi: null, year: null, relevanceLevel: 'maybe' })
+        expect(candidate.relevanceReason).toContain('u punom tekstu')
+        expect(candidate.relevanceReason).toContain('Godina nije poznata')
+      }
+      expect(discovery.webDropped).toBeUndefined()
+      expect(discovery.candidates).toHaveLength(0)
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('istek roka knjižnice ne odbacuje rezultate registra', async () => {
     const topic = 'zaštita voda'
     const spec = resolvePaperSpec({discipline:'drustvene',workType:'d',topic})
