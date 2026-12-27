@@ -151,13 +151,30 @@ async function bodyHits(terms: string[], timeoutMs: number): Promise<string[]> {
   }
 }
 
+// Jedan nečitljiv zapis ne smije sakriti ostale rezultate knjižnice.
+function libraryHit(row: unknown, now: Date): SourceCandidate | null {
+  if (!row || typeof row !== 'object') return null
+  const { source, hash, doi, title, url, authors, lang } = row as Record<string, unknown>
+  if (typeof source !== 'string' || !source.trim() || typeof hash !== 'string' || !hash.trim()
+    || typeof title !== 'string' || !title.trim() || (authors != null && typeof authors !== 'string')
+    || (lang != null && typeof lang !== 'string') || (url != null && typeof url !== 'string')
+    || (doi != null && typeof doi !== 'string')) return null
+  const provider = source.startsWith('Dabar/') ? 'dabar' : source.startsWith('Hrčak') ? 'hrcak' : 'library'
+  const identifier = typeof doi === 'string' ? doi.trim().toLowerCase() : ''
+  return baseCandidate(provider, hash, now, {
+    title, doi: DOI.test(identifier) ? identifier : null, type:'article', openAccess:true,
+    url: typeof url === 'string' ? url : null, language: typeof lang === 'string' ? lang : null,
+    authors: typeof authors === 'string' ? authors.split(' · ')[0].split('; ').map(splitName) : [],
+  })
+}
+
 /** Provjera prava i aktualnosti uvijek ide kroz lokalnu knjižnicu, čak i za pogotke indeksa. */
 export async function fullTextCandidates(topic: string, now: Date, env: Env = process.env, deadline = Infinity): Promise<BodyMatches> {
   const empty: BodyMatches = { engine: 'SQLite', candidates: [] }
   const path = libraryPath(env)
-  if ((!path || !existsSync(path)) && env.LIBRARY_READ_TOKEN) {
+  if ((!path || !existsSync(path)) && env.LIBRARY_READ_TOKEN?.trim()) {
     const timeout = Math.min(8000, Math.floor(deadline - Date.now()))
-    if (timeout <= 0 || topic.trim().length < 3) return empty
+    if (timeout <= 0 || topic.trim().length < 3 || DOI.test(topic.trim())) return empty
     try {
       if (!env.LIBRARY_SEARCH_URL) return empty
       const endpoint = new URL(env.LIBRARY_SEARCH_URL)
@@ -168,12 +185,14 @@ export async function fullTextCandidates(topic: string, now: Date, env: Env = pr
         body:JSON.stringify({q:topic.trim().slice(0,240)})
       })
       if (!response.ok) return empty
-      const rows: {source:string,hash:string,doi:string|null,title:string,url:string,authors:string,lang:string}[] = await response.json()
-      return {engine:'Neon', candidates:rows.map(r=>baseCandidate(
-        r.source.startsWith('Dabar/')?'dabar':r.source.startsWith('Hrčak')?'hrcak':'library',r.hash,now,{
-          title:r.title,doi:r.doi,type:'article',url:r.url,openAccess:true,language:r.lang,
-          authors:(r.authors||'').split(' · ')[0].split('; ').map(splitName)
-        }))}
+      const rows: unknown = await response.json()
+      if (!Array.isArray(rows)) return empty
+      const candidates = new Map<string, SourceCandidate>()
+      for (const row of rows) {
+        const candidate = libraryHit(row, now)
+        if (candidate && !candidates.has(candidate.id)) candidates.set(candidate.id, candidate)
+      }
+      return { engine:'Neon', candidates:[...candidates.values()] }
     } catch { return empty }
   }
   if (!path || !existsSync(path) || DOI.test(topic.trim())) return empty
