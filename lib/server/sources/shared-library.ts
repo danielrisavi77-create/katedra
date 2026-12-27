@@ -2,7 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { baseCandidate, splitName } from './normalize'
+import { baseCandidate, isHttpUrl, splitName } from './normalize'
 import { contentTerms } from './queries'
 import type { SourceCandidate } from './types'
 
@@ -151,6 +151,13 @@ async function bodyHits(terms: string[], timeoutMs: number): Promise<string[]> {
   }
 }
 
+function libraryUrl(value: unknown): string | null {
+  const url = typeof value === 'string' ? value.trim() : ''
+  if (!isHttpUrl(url)) return null
+  const parsed = URL.parse(url)
+  return parsed && !parsed.username && !parsed.password ? url : null
+}
+
 // Jedan nečitljiv zapis ne smije sakriti ostale rezultate knjižnice.
 function libraryHit(row: unknown, now: Date): SourceCandidate | null {
   if (!row || typeof row !== 'object') return null
@@ -163,7 +170,7 @@ function libraryHit(row: unknown, now: Date): SourceCandidate | null {
   const identifier = typeof doi === 'string' ? doi.trim().toLowerCase() : ''
   return baseCandidate(provider, hash, now, {
     title, doi: DOI.test(identifier) ? identifier : null, type:'article', openAccess:true,
-    url: typeof url === 'string' ? url : null, language: typeof lang === 'string' ? lang.trim() || null : null,
+    url: libraryUrl(url), language: typeof lang === 'string' ? lang.trim() || null : null,
     authors: typeof authors === 'string' ? authors.split(' · ')[0].split('; ').map(splitName) : [],
   })
 }
@@ -194,9 +201,10 @@ export async function fullTextCandidates(topic: string, now: Date, env: Env = pr
         const existing = candidates.get(candidate.id)
         if (!existing) candidates.set(candidate.id, candidate)
         else if (candidate.doi) {
-          // Redoslijed zapisa za isti DOI ne smije sakriti autora ili jezik prije probira.
+          // Redoslijed zapisa za isti DOI ne smije sakriti podatke prije probira.
           if (!existing.authors.length) existing.authors = candidate.authors
           existing.language ??= candidate.language
+          existing.url ??= candidate.url
           existing.provider = [...new Set([...existing.provider, ...candidate.provider])]
         }
       }

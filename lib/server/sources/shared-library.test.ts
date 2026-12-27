@@ -262,6 +262,34 @@ describe('Udaljena knjižnica', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  it.each(['Hrčak', 'Dabar'])('čuva poveznicu za isti DOI kad prvi stigne %s', async first => {
+    const hrcak = { ...row, url: null }
+    const dabar = { ...row, source: 'Dabar/primjer', hash: 'b'.repeat(64), doi: row.doi.toLowerCase(), url: 'https://dabar.srce.hr/42' }
+    const other = { ...hrcak, doi: '10.1212/other', hash: 'c'.repeat(64) }
+    const hits = first === 'Hrčak' ? [hrcak, dabar, other] : [dabar, hrcak, other]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(hits)))
+    try {
+      const { candidates } = await fullTextCandidates(row.title, new Date(), env)
+      expect(candidates).toMatchObject([
+        { doi: dabar.doi, url: dabar.url, provider: expect.arrayContaining(['hrcak', 'dabar']) },
+        { doi: other.doi, url: null },
+      ])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('uzima prvu upotrebljivu poveznicu i preskače neispravne adrese i one s korisničkim imenom', async () => {
+    const hits = [
+      { ...row, url: '  ' }, { ...row, url: 'https://' }, { ...row, url: 'ftp://example.org/a' },
+      { ...row, url: 'https://user@example.org/a' }, row, { ...row, url: 'https://example.org/other' },
+      { ...row, doi: null, hash: 'd'.repeat(64), url: 'javascript:void(0)' },
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(hits)))
+    try {
+      const { candidates } = await fullTextCandidates(row.title, new Date(), env)
+      expect(candidates).toMatchObject([{ doi: '10.1212/abc', url: row.url }, { doi: null, url: null }])
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('pogotke samo u punom tekstu bez DOI-ja nudi za probir i poštuje pravila isključivanja', async () => {
     const topic = 'zaštita voda'
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })
