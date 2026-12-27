@@ -200,6 +200,34 @@ describe('Udaljena knjižnica', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  it.each(['Hrčak', 'Dabar'])('čuva autora za isti DOI kad prvi stigne %s', async first => {
+    const topic = 'zaštita voda'
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })
+    const hrcak = { ...row, title: 'Razvoj ruralnih prostora', authors: null }
+    const dabar = {
+      ...hrcak, source: 'Dabar/primjer', hash: 'b'.repeat(64), doi: row.doi.toLowerCase(),
+      url: 'https://dabar.srce.hr/42', authors: 'Horvat, Ana',
+    }
+    const other = { ...hrcak, doi: '10.1212/other', title: 'Planiranje gradova', hash: 'c'.repeat(64) }
+    const hits = first === 'Hrčak' ? [hrcak, dabar, other] : [dabar, hrcak, other]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(hits)))
+    try {
+      const result = await discoverSources({
+        spec, topic, env, http: testClient([]),
+        connectors: {
+          openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
+          crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [] } } },
+        },
+      })
+      expect(result.maybe).toMatchObject([{
+        doi: '10.1212/abc', authors: [{ family: 'Horvat', given: 'Ana' }],
+        provider: expect.arrayContaining(['hrcak', 'dabar']),
+      }])
+      expect(result.coverage.find(r => r.connector === 'library')).toMatchObject({ hits: 2, passedFilters: 1 })
+      expect(result.candidates).toHaveLength(0)
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('pogotke samo u punom tekstu bez DOI-ja nudi za probir i poštuje pravila isključivanja', async () => {
     const topic = 'zaštita voda'
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })

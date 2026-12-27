@@ -190,7 +190,14 @@ export async function fullTextCandidates(topic: string, now: Date, env: Env = pr
       const candidates = new Map<string, SourceCandidate>()
       for (const row of rows) {
         const candidate = libraryHit(row, now)
-        if (candidate && !candidates.has(candidate.id)) candidates.set(candidate.id, candidate)
+        if (!candidate) continue
+        const existing = candidates.get(candidate.id)
+        if (!existing) candidates.set(candidate.id, candidate)
+        else if (candidate.doi) {
+          // Redoslijed zapisa za isti DOI ne smije sakriti autora prije probira.
+          if (!existing.authors.length) existing.authors = candidate.authors
+          existing.provider = [...new Set([...existing.provider, ...candidate.provider])]
+        }
       }
       return { engine:'Neon', candidates:[...candidates.values()] }
     } catch { return empty }
