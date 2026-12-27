@@ -163,7 +163,7 @@ function libraryHit(row: unknown, now: Date): SourceCandidate | null {
   const identifier = typeof doi === 'string' ? doi.trim().toLowerCase() : ''
   return baseCandidate(provider, hash, now, {
     title, doi: DOI.test(identifier) ? identifier : null, type:'article', openAccess:true,
-    url: typeof url === 'string' ? url : null, language: typeof lang === 'string' ? lang : null,
+    url: typeof url === 'string' ? url : null, language: typeof lang === 'string' ? lang.trim() || null : null,
     authors: typeof authors === 'string' ? authors.split(' · ')[0].split('; ').map(splitName) : [],
   })
 }
@@ -194,8 +194,9 @@ export async function fullTextCandidates(topic: string, now: Date, env: Env = pr
         const existing = candidates.get(candidate.id)
         if (!existing) candidates.set(candidate.id, candidate)
         else if (candidate.doi) {
-          // Redoslijed zapisa za isti DOI ne smije sakriti autora prije probira.
+          // Redoslijed zapisa za isti DOI ne smije sakriti autora ili jezik prije probira.
           if (!existing.authors.length) existing.authors = candidate.authors
+          existing.language ??= candidate.language
           existing.provider = [...new Set([...existing.provider, ...candidate.provider])]
         }
       }

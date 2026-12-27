@@ -228,6 +228,40 @@ describe('Udaljena knjižnica', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  it.each(['Hrčak', 'Dabar'])('filtrira po poznatom jeziku istog DOI-ja kad prvi stigne %s', async first => {
+    const topic = 'zaštita voda'
+    const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })
+    const hrcak = { ...row, title: 'Razvoj ruralnih prostora', lang: null }
+    const dabar = { ...hrcak, source: 'Dabar/primjer', hash: 'b'.repeat(64), doi: row.doi.toLowerCase(), lang: 'de' }
+    const unknown = { ...hrcak, hash: 'c'.repeat(64), doi: '10.1212/other', title: 'Planiranje gradova' }
+    const hits = first === 'Hrčak' ? [hrcak, dabar, unknown] : [dabar, hrcak, unknown]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(hits)))
+    try {
+      const result = await discoverSources({
+        spec, topic, env, http: testClient([]), filters: { languages: ['hr'] },
+        connectors: {
+          openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
+          crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [] } } },
+        },
+      })
+      expect(result.maybe).toMatchObject([{ doi: unknown.doi, language: null }])
+      expect(result.candidates).toHaveLength(0)
+      expect(result.coverage.find(r => r.connector === 'library')).toMatchObject({ hits: 2, passedFilters: 1 })
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('uzima prvi poznati jezik za isti DOI i ne prenosi ga na druge zapise', async () => {
+    const hits = [
+      { ...row, lang: '  ' }, { ...row, lang: 'hr' }, { ...row, lang: 'de' },
+      { ...row, doi: null, hash: 'd'.repeat(64), lang: '' },
+    ]
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(hits)))
+    try {
+      const { candidates } = await fullTextCandidates(row.title, new Date(), env)
+      expect(candidates).toMatchObject([{ doi: '10.1212/abc', language: 'hr' }, { doi: null, language: null }])
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('pogotke samo u punom tekstu bez DOI-ja nudi za probir i poštuje pravila isključivanja', async () => {
     const topic = 'zaštita voda'
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic })
