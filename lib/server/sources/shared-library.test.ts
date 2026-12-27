@@ -110,3 +110,49 @@ it('remote search only sends the topic and preserves Croatian provenance',async(
    expect(JSON.parse(remote.mock.calls[0][1].body)).toEqual({q:'vode'})
  } finally {vi.unstubAllGlobals()}
 })
+
+describe('Udaljena knjižnica', () => {
+  const env = { LIBRARY_READ_TOKEN:'test', LIBRARY_SEARCH_URL:'https://library.example.org/v1/search' }
+  const row = { source:'Hrčak', hash:'a'.repeat(64), title:'Zaštita voda', doi:'10.1212/ABC', lang:'hr', url:'https://hrcak.srce.hr/42', authors:'Horvat, Ana; Kovač, Ivo' }
+  it('ne šalje upit bez tokena, nakon roka ili za sam DOI', async () => {
+    const remote = vi.fn()
+    vi.stubGlobal('fetch', remote)
+    try {
+      await fullTextCandidates('vode', new Date(), {...env, LIBRARY_READ_TOKEN:'  '})
+      await fullTextCandidates('vode', new Date(), env, Date.now()-1)
+      await fullTextCandidates(row.doi, new Date(), env)
+      expect(remote).not.toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('izdvaja nevaljane zapise i spaja isti DOI neovisno o veličini slova', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([
+      null, {...row, title:42}, {...row, authors:12}, row,
+      {...row, doi:'10.1212/abc', hash:'b'.repeat(64)},
+      {...row, source:'Dabar/primjer', hash:'c'.repeat(64), doi:null, authors:null}
+    ])))
+    try {
+      const result = await fullTextCandidates('vode', new Date(), env)
+      expect(result.candidates).toMatchObject([
+        {doi:'10.1212/abc', authors:[{family:'Horvat'}, {family:'Kovač'}], provider:['hrcak']},
+        {doi:null, authors:[], provider:['dabar']},
+      ])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('istek roka knjižnice ne odbacuje rezultate registra', async () => {
+    const topic = 'zaštita voda'
+    const spec = resolvePaperSpec({discipline:'drustvene',workType:'d',topic})
+    const remote = vi.fn().mockRejectedValue(new DOMException('timeout', 'TimeoutError'))
+    vi.stubGlobal('fetch',remote)
+    try {
+      const article = baseCandidate('crossref','42',new Date(),{doi:'10.1212/abc',title:row.title,type:'article',year:2024})
+      const discovery = await discoverSources({spec,topic,env,http:testClient([]),filters:{languages:null,yearFrom:null},connectors:{
+        openalex:{id:'openalex',label:'OpenAlex',async search(){return {candidates:[]}}},
+        crossref:{id:'crossref',label:'Crossref',async search(){return {candidates:[article]}}},
+      }})
+      expect(remote).toHaveBeenCalledWith(new URL(env.LIBRARY_SEARCH_URL), expect.objectContaining({signal:expect.any(AbortSignal)}))
+      expect(discovery.coverage.some(c=>c.hits>0 && /crossref/i.test(c.database))).toBe(true)
+    } finally { vi.unstubAllGlobals() }
+  })
+})
