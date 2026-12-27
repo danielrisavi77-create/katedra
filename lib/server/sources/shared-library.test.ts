@@ -104,7 +104,7 @@ it('remote search only sends the topic and preserves Croatian provenance',async(
  const remote=vi.fn().mockResolvedValue(Response.json([{source:'Hrčak',hash:'a'.repeat(64),title:'Primjer',doi:'10.21861/hgg.2022.84.01.01',lang:'hr',url:'https://hrcak.srce.hr/280384',authors:'A, B'}]))
  vi.stubGlobal('fetch',remote)
  try {
-   const result=await fullTextCandidates('vode',new Date(),{LIBRARY_READ_TOKEN:'test'})
+   const result=await fullTextCandidates('vode',new Date(),{LIBRARY_READ_TOKEN:'test', LIBRARY_SEARCH_URL:'https://library.example.org/v1/search'})
    expect(result.engine).toBe('Neon')
    expect(result.candidates[0]?.provider).toContain('hrcak')
    expect(JSON.parse(remote.mock.calls[0][1].body)).toEqual({q:'vode'})

@@ -26,4 +26,4 @@ A hit in the body alone goes to “Možda” after the usual eligibility filters
 
 ### Udaljena knjižnica
 
-Kad lokalni indeks nije dostupan, poslužitelj može koristiti LIBRARY_READ_TOKEN za pretragu javnih znanstvenih radova na Neonu preko Rendera. Varijabla pripada isključivo poslužitelju. Nikad ne koristite prefiks NEXT_PUBLIC_. Pretraga šalje temu do 240 znakova, bez rukopisa, identiteta korisnika ili kolačića. Istek vremena ili nedostupan servis ostavlja ostale registre u radu.
+Kad lokalni indeks nije dostupan, poslužitelj može koristiti LIBRARY_SEARCH_URL (HTTPS odredište /v1/search) i LIBRARY_READ_TOKEN za pretragu javnih znanstvenih radova na Neonu preko Rendera. Varijabla pripada isključivo poslužitelju. Nikad ne koristite prefiks NEXT_PUBLIC_. Pretraga šalje temu do 240 znakova, bez rukopisa, identiteta korisnika ili kolačića. Istek vremena ili nedostupan servis ostavlja ostale registre u radu.

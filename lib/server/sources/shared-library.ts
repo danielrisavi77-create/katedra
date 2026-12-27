@@ -159,7 +159,10 @@ export async function fullTextCandidates(topic: string, now: Date, env: Env = pr
     const timeout = Math.min(8000, Math.floor(deadline - Date.now()))
     if (timeout <= 0 || topic.trim().length < 3) return empty
     try {
-      const response = await fetch('https://ductura-library-26358956.onrender.com/v1/search', {
+      if (!env.LIBRARY_SEARCH_URL) return empty
+      const endpoint = new URL(env.LIBRARY_SEARCH_URL)
+      if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.pathname !== '/v1/search' || endpoint.search || endpoint.hash) return empty
+      const response = await fetch(endpoint, {
         method:'POST', redirect:'error', cache:'no-store', signal:AbortSignal.timeout(timeout),
         headers:{Authorization:'Bearer '+env.LIBRARY_READ_TOKEN,'Content-Type':'application/json'},
         body:JSON.stringify({q:topic.trim().slice(0,240)})
