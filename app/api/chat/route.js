@@ -40,6 +40,7 @@ import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS
 import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, screeningKey, signScreenAnswer } from '@/lib/server/sources/verdict-token'
 import { topicNormal } from '@/lib/manuscript/source-verdict'
 import { signWebAnswer } from '@/lib/server/sources/source-link'
+import { enqueueWeb } from '@/lib/server/sources/shared-library'
 import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
 import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '@/lib/server/writing-engine'
 
@@ -755,7 +756,11 @@ async function handlePOST(req, requestContext = {}) {
           }
         }
         if (ping) clearInterval(ping)
-        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })))))
+        if (webCollector) {
+          const answer = signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })
+          enqueueWeb(answer.hits)
+          controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(answer))))
+        }
         if (screenTask) {
           // Potpisane presude tek nakon uspjesne naplate: pad naplate znaci da nema presude (fail closed, izvor ne ulazi).
           await consume()
