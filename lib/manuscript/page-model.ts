@@ -3,13 +3,14 @@
 // popis literature) dolaze iz istih funkcija; test page-model.test.ts uspoređuje tekst s tekstom izvezenog dokumenta.
 // Prijedlozi iz studija koji još nisu u rukopisu prikazuju se na svom mjestu, ali su označeni: u Word ne ulaze.
 
+import { DOCUMENT_STRINGS, localTitle } from '../academic/work-language'
 import { partKeys, type DocumentFormat, type PageNumberScheme } from '../academic/document-format'
 import { normalizeSectionTitle, sectionRole } from '../academic/section-roles'
 import type { ChartData } from './charts'
 import type { DiagramData } from './diagrams'
 import { displayColors, tableView, type DisplayContext, type TableView } from './display-look'
 import type { ColorsValue } from './palette'
-import { captionKind, generatedPartOf, isNumberedSection, stripHeadingNumber, stripRunsNumber, tocIndex, WORK_TYPE_LABEL, type ListKind, type TitlePageInfo } from './docx-document'
+import { captionKind, generatedPartOf, isNumberedSection, stripHeadingNumber, stripRunsNumber, tocIndex, type ListKind, type TitlePageInfo } from './docx-document'
 import { manuscriptToExportModel, type ExportBlock, type ExportRun } from './docx-model'
 import type { FigureData } from './figures'
 import { appendPlainText } from './model'
@@ -70,7 +71,6 @@ export interface PageModel {
 
 export interface PageProposal { taskId: string; sectionId: string; text: string }
 
-const LIST_TITLE: Record<ListKind, string> = { tablica: 'Popis tablica', slika: 'Popis slika' }
 const plain = (block: ExportBlock) => block.runs.map((run) => run.text).join('')
 
 /** Rukopis kakav bi bio nakon prihvata prijedloga: isti put teksta u dokument kao pri prihvatu. */
@@ -91,15 +91,17 @@ export function buildPageModel(
 ): PageModel {
   const proposals = (options.proposals ?? []).filter((item) => item.text.trim())
   const working = withProposals(manuscript, proposals)
-  const cited = withCitedReferences(working, { style: format.citation.value.key, accessDate: format.accessDate.value })
+  const cited = withCitedReferences(working, { style: format.citation.value.key, accessDate: format.accessDate.value, language: format.language })
   const ordered = [...cited.sections].sort((a, b) => a.order - b.order)
   const model = manuscriptToExportModel(cited)
+  const strings = DOCUMENT_STRINGS[format.language ?? 'hr']
+  const LIST_TITLE: Record<ListKind, string> = { tablica: strings.listTables, slika: strings.listFigures }
   const upper = format.chapterTitlesUppercase.value
   const look: DisplayContext = { style: manuscript.meta.displayStyle, rule: format.displayRule }
-  const chapterTitle = (title: string) => (upper ? title.toLocaleUpperCase('hr-HR') : title)
+  const chapterTitle = (title: string) => (upper ? title.toLocaleUpperCase(strings.lang) : title)
 
   const sections = model.sections
-    .map((section, index) => ({ ...section, source: ordered[index], numbered: isNumberedSection(section), keys: section.kind === 'references' ? ['literatura' as const] : partKeys(section.title) }))
+    .map((section, index) => ({ ...section, title: localTitle(section.title, format.language ?? 'hr'), source: ordered[index], numbered: isNumberedSection(section), keys: section.kind === 'references' ? ['literatura' as const] : partKeys(section.title) }))
     .filter((section) => { const generated = generatedPartOf(section.title); return !(generated && 'toc' in generated) })
   const content = sections.filter((section) => !generatedPartOf(section.title)).flatMap((section) => section.blocks)
   const has: Record<ListKind, boolean> = {
@@ -165,23 +167,23 @@ export function buildPageModel(
         const captionBlock: PageBlock = { id: `${id}:natpis`, kind: 'natpis', runs: [{ text }], keepNext: true }
         captions[kind].push({ id: captionBlock.id, text })
         blocks.push(...(below ? [{ ...body, keepNext: true }, captionBlock] : [captionBlock, { ...body, keepNext: true }]))
-        blocks.push({ id: `${id}:izvor`, kind: 'izvor', runs: [{ text: source ? `Izvor: ${source}` : 'Izvor: ' }] })
+        blocks.push({ id: `${id}:izvor`, kind: 'izvor', runs: [{ text: source ? `${strings.source}: ${source}` : `${strings.source}: ` }] })
       }
       if (block.type === 'table' && block.table) {
-        display('tablica', 'Tablica', ++tableNumber, block.table.caption, block.table.source, { id, kind: 'tablica', runs: [], rows: block.table.rows, table: tableView(block.table, look) }, format.tableCaption.value === 'below')
+        display('tablica', strings.table, ++tableNumber, block.table.caption, block.table.source, { id, kind: 'tablica', runs: [], rows: block.table.rows, table: tableView(block.table, look) }, format.tableCaption.value === 'below')
         return
       }
       if (block.type === 'chart' && block.chart) {
-        display('slika', 'Grafikon', ++chartNumber, block.chart.caption, block.chart.source, { id, kind: 'grafikon', runs: [], chart: block.chart, colors: displayColors(block.chart.colors, look) }, format.figureCaption.value === 'below')
+        display('slika', strings.chart, ++chartNumber, block.chart.caption, block.chart.source, { id, kind: 'grafikon', runs: [], chart: block.chart, colors: displayColors(block.chart.colors, look) }, format.figureCaption.value === 'below')
         return
       }
       if (block.type === 'diagram' && block.diagram) {
-        display('slika', 'Dijagram', ++diagramNumber, block.diagram.caption, block.diagram.source, { id, kind: 'dijagram', runs: [], diagram: block.diagram, colors: displayColors(block.diagram.colors, look) }, format.figureCaption.value === 'below')
+        display('slika', strings.diagram, ++diagramNumber, block.diagram.caption, block.diagram.source, { id, kind: 'dijagram', runs: [], diagram: block.diagram, colors: displayColors(block.diagram.colors, look) }, format.figureCaption.value === 'below')
         return
       }
       if (block.type === 'figure' && block.figure) {
-        const license = FIGURE_LICENSE[block.figure.license]
-        display('slika', 'Slika', ++figureNumber, block.figure.caption, [block.figure.source, license].filter(Boolean).join(', '), { id, kind: 'slika', runs: [], figure: block.figure }, format.figureCaption.value === 'below')
+        const license = strings.license[block.figure.license]
+        display('slika', strings.figure, ++figureNumber, block.figure.caption, [block.figure.source, license].filter(Boolean).join(', '), { id, kind: 'slika', runs: [], figure: block.figure }, format.figureCaption.value === 'below')
         return
       }
       if (block.type === 'heading') {
@@ -214,7 +216,7 @@ export function buildPageModel(
     return bibliography
   }
 
-  const tocPart: PagePart = { key: 'sadrzaj', title: 'Sadržaj', generated: true, blocks: [] }
+  const tocPart: PagePart = { key: 'sadrzaj', title: strings.toc, generated: true, blocks: [] }
   const tocAt = tocIndex(sections, format.tocPosition.value)
   const studentLists = new Set(sections.flatMap((section) => { const generated = generatedPartOf(section.title); return generated && 'lists' in generated ? generated.lists : [] }))
   sections.forEach((section, index) => {
@@ -224,28 +226,27 @@ export function buildPageModel(
   if (tocAt >= sections.length) parts.push(tocPart)
   pushList('tablica')
   pushList('slika')
-  if (options.abbreviations?.length && !sections.some((section) => /^popis kratica/.test(normalizeSectionTitle(section.title)))) {
-    parts.push({ key: 'kratice', title: 'Popis kratica', generated: true, blocks: [
-      heading('kratice:0', 'Popis kratica', false),
+  if (options.abbreviations?.length && !sections.some((section) => /^(popis kratica|list of abbreviations)/.test(normalizeSectionTitle(section.title)))) {
+    parts.push({ key: 'kratice', title: strings.abbreviations, generated: true, blocks: [
+      heading('kratice:0', strings.abbreviations, false),
       ...options.abbreviations.map((item, index): PageBlock => ({ id: `kratice:${index + 1}`, kind: 'kratica', label: item.abbreviation, runs: [{ text: item.expansion }] })),
     ] })
   }
 
   for (const { part, kind } of lists) part.blocks.push(...captions[kind].map((item, index): PageBlock => ({ id: `popis-${kind}:${index + 1}`, kind: 'stavka-sadrzaja', level: 1, target: item.id, runs: [{ text: item.text }] })))
   tocPart.blocks.push(
-    { id: 'sadrzaj:0', kind: 'naslov-sadrzaja', runs: [{ text: chapterTitle('Sadržaj') }], breakBefore: true, keepNext: true },
+    { id: 'sadrzaj:0', kind: 'naslov-sadrzaja', runs: [{ text: chapterTitle(strings.toc) }], breakBefore: true, keepNext: true },
     ...outline.map((item, index): PageBlock => ({ id: `sadrzaj:${index + 1}`, kind: 'stavka-sadrzaja', level: item.level, label: item.label, target: item.id, runs: [{ text: item.text }] })),
   )
   return { parts, notes, numbering: introKey === null ? 'neprekinuto' : scheme, introKey }
 }
-
-const FIGURE_LICENSE: Record<FigureData['license'], string> = { vlastito: '', 'javno-dobro': 'javno dobro', cc0: 'CC0', 'cc-by': 'CC BY', 'cc-by-sa': 'CC BY-SA', dopustenje: 'uz dopuštenje nositelja prava' }
 
 /** Naslovnica istim redom i razmacima kao titlePageChildren u izvozu. */
 function titlePart(title: string, manuscript: ManuscriptV1, format: DocumentFormat, info: TitlePageInfo): PagePart {
   const page = format.titlePage.value
   const base = format.size.value
   const social = page.template === 'socijalni-rad'
+  const strings = DOCUMENT_STRINGS[format.language ?? 'hr']
   const blocks: PageBlock[] = []
   const line = (text: string, options: Partial<TitleLine>) => blocks.push({ id: `naslovnica:${blocks.length}`, kind: 'naslovnica', runs: [{ text }], title: { size: base, before: 0, ...options } })
   const standard = (size: number) => (social ? { size: 14, bold: true } : { size })
@@ -256,8 +257,8 @@ function titlePart(title: string, manuscript: ManuscriptV1, format: DocumentForm
   if (info.program) line(info.program, social ? standard(base) : {})
   line(info.author || 'Ime i prezime upisuješ pri preuzimanju', { ...standard(base + 2), before: 120, hint: !info.author })
   line(title, { size: social ? 16 : Math.max(base + 6, 16), bold: true, caps: social, before: 60 })
-  line(WORK_TYPE_LABEL[manuscript.workType], { ...standard(base + 2), caps: true, before: 24 })
-  if (info.mentor) line(`Mentor: ${info.mentor}`, { ...(social ? standard(base) : {}), before: 90 })
+  line(strings.workType[manuscript.workType], { ...standard(base + 2), caps: true, before: 24 })
+  if (info.mentor) line(`${strings.mentor}: ${info.mentor}`, { ...(social ? standard(base) : {}), before: 90 })
   const place = [info.city, info.year].filter(Boolean).join(', ')
   line(place ? `${place}.` : '', { ...(social ? standard(base) : {}), before: info.mentor ? 120 : 210 })
   return { key: 'naslovnica', title: 'Naslovnica', generated: true, blocks }

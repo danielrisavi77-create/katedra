@@ -110,7 +110,7 @@ const BlockView = memo(function BlockView({ block, format, slice, width }: { blo
     return (
       <div {...common} style={style}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(block.chart, { font: format.font.value, colors: block.colors }))}`} width={shown} height={Math.round(shown * CHART_SIZE.height / CHART_SIZE.width)} alt={block.chart.caption || 'Grafikon'} />
+        <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(block.chart, { font: format.font.value, colors: block.colors, language: format.language }))}`} width={shown} height={Math.round(shown * CHART_SIZE.height / CHART_SIZE.width)} alt={block.chart.caption || 'Grafikon'} />
       </div>
     )
   }

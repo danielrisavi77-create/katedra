@@ -10,6 +10,7 @@ import { splitAnswerNotes } from '../academic/answer-notes'
 import { resolveDocumentFormat, type DocumentFacts } from '../academic/document-format'
 import { evaluatePlanGate, approvePlan } from '../academic/plan-gate'
 import { sectionRole } from '../academic/section-roles'
+import { workLanguage } from '../academic/work-language'
 import { priorChapterText, worstCategory } from '../agents/autopilot-checks'
 import { manuscriptCitationStyle } from '../academic/citation-style'
 import type { EvidenceSnapshot, WritingTask, WritingTaskContext } from '../manuscript/ai-task-contract'
@@ -42,9 +43,40 @@ export const TEST_SOURCES: ManuscriptSourceV1[] = AUTHORS.map((authors, index) =
   abstract: `Rad opisuje ${index + 1}. skup nalaza o temi i uspoređuje dva stajališta iz literature.`, verified: true, origin: 'student',
 }))
 
-const TEST_EVIDENCE: EvidenceSnapshot[] = TEST_SOURCES.flatMap((source, index) => [1, 2].map((passage) => ({
-  sourceId: source.id, pageLabel: String(10 + index + passage), pageKind: 'printed' as const, passage, text: `Izvor ${index + 1} u odlomku ${passage} opisuje nalaz o temi i njegova ograničenja.`,
+const AUTHORS_EN = ['Smith, Anna', 'Brown, John; Taylor, Mary', 'Wilson, Petra', 'Evans, Luke', 'Walker, Joan', 'Harris, Thomas', 'Clarke, Maya', 'Turner, Damian']
+
+/** Za rad na engleskom: isti izvori s engleskim podacima, da u Wordu svaki hrvatski znak dolazi iz aplikacije. */
+export const TEST_SOURCES_EN: ManuscriptSourceV1[] = TEST_SOURCES.map((source, index) => ({
+  ...source, title: `Invented source number ${index + 1}`, authors: AUTHORS_EN[index], venue: 'Invented Journal',
+  abstract: `The paper describes finding set ${index + 1} on the topic and compares two positions from the literature.`,
+}))
+
+const evidenceOf = (sources: ManuscriptSourceV1[], text: (index: number, passage: number) => string): EvidenceSnapshot[] => sources.flatMap((source, index) => [1, 2].map((passage) => ({
+  sourceId: source.id, pageLabel: String(10 + index + passage), pageKind: 'printed' as const, passage, text: text(index, passage),
 })))
+const TEST_EVIDENCE = evidenceOf(TEST_SOURCES, (index, passage) => `Izvor ${index + 1} u odlomku ${passage} opisuje nalaz o temi i njegova ograničenja.`)
+const TEST_EVIDENCE_EN = evidenceOf(TEST_SOURCES_EN, (index, passage) => `Source ${index + 1}, passage ${passage}, describes a finding on the topic and its limitations.`)
+
+/** Stalni hrvatski nizovi aplikacije koji u radu na engleskom ne smiju stići u Word. */
+const CROATIAN_TRACE = /[čćšžđ]|\b(Uvod|Literatura|Analiza|Metodologija|Rezultati|Rasprava|Popis|Tablica|Slika|Grafikon|Dijagram|Izvor|Mentor:|Pristupljeno|Diplomski rad|str\.|i dr)(?![\p{L}])/iu
+
+/** Oznake koje aplikacija čita i student ih rješava prije predaje; ostaju iste u svakom radu. */
+const APP_MARKERS = /\[(?:TREBA IZVOR|PROVJERI|PODATAK|DOPUNI)[^\]]*\]/gi
+
+/** Hrvatski tragovi u dokumentu rada na engleskom, bez onoga što smije ostati hrvatsko (ustanova i hrvatski sažetak). */
+export function croatianTraces(docxText: string, allowed: readonly string[]): string[] {
+  const norm = (value: string) => flat(value.replace(APP_MARKERS, ' ')).toLocaleLowerCase('hr')
+  let rest = norm(docxText)
+  // Redom dokumenta, svaki jednom: isti hrvatski tekst drugdje u radu i dalje je nalaz.
+  let from = 0
+  for (const item of allowed.map(norm).filter(Boolean)) {
+    const at = rest.indexOf(item, from)
+    if (at < 0) continue
+    rest = `${rest.slice(0, at)} ${rest.slice(at + item.length)}`
+    from = at
+  }
+  return [...rest.matchAll(new RegExp(CROATIAN_TRACE.source, 'giu'))].slice(0, 5).map((hit) => rest.slice(Math.max(0, hit.index - 40), hit.index + 40))
+}
 
 export interface WholeWorkInput {
   workType: LegacyWorkType
@@ -79,7 +111,10 @@ export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkRe
   const model = getModelSpec('claude-opus-5-6')
   if (!model) throw new Error('Model nije u registru.')
   const fetchImpl = createSimulatedFetch({ latencyMs: 0 })
-  let manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'cijeli-rad', title: input.title, workType: input.workType, now: NOW }), sources: TEST_SOURCES, meta: input.meta }
+  const english = workLanguage(engine.profile?.writing) === 'en'
+  const testSources = english ? TEST_SOURCES_EN : TEST_SOURCES
+  const testEvidence = english ? TEST_EVIDENCE_EN : TEST_EVIDENCE
+  let manuscript: ManuscriptV1 = { ...createManuscript({ projectId: 'cijeli-rad', title: input.title, workType: input.workType, now: NOW }), sources: testSources, meta: input.meta }
   let calls = 0
 
   const ask = async (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'> = {}): Promise<string> => {
@@ -118,7 +153,7 @@ export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkRe
   let previousChapter: { title: string; text: string } | null = null
   for (const section of chapterSectionsToWrite(manuscript)) {
     const result = await writeCheckedChapter({
-      section, plan, previousChapter, evidence: TEST_EVIDENCE, fullTextIds: TEST_SOURCES.map((source) => source.id), sources: manuscript.sources, proposed: { ...proposed }, citationStyle,
+      section, plan, previousChapter, evidence: testEvidence, fullTextIds: testSources.map((source) => source.id), sources: manuscript.sources, proposed: { ...proposed }, citationStyle,
       priorFootnotes: priorFootnotes(manuscript.sections, section.id, proposed), priorText: priorChapterText(manuscript.sections, section.id, proposed),
       discipline: disciplineFor(manuscript, engine.profile), isFatal: () => true, show: () => {}, stream: ask,
     })
@@ -177,12 +212,16 @@ export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkRe
   const wordNotes = (html.value.match(/<li id="[^"]*footnote-\d+"/g) ?? []).length
   if (wordNotes !== notes) problems.push(`u Wordu je ${wordNotes} fusnota, a u radu ${notes}`)
   const body = Object.values(proposed).join('\n').toLocaleLowerCase('hr')
-  const unlisted = TEST_SOURCES.filter((source) => {
+  const unlisted = testSources.filter((source) => {
     const surname = (source.authors ?? '').split(',')[0].toLocaleLowerCase('hr')
     const cited = body.includes(surname) || body.includes(`[@${surname.normalize('NFD').replace(/[\u0300-\u036f]/g, '')}`)
-    return cited && !word.slice(word.lastIndexOf('literatura')).includes(source.title.toLocaleLowerCase('hr'))
+    return cited && !word.slice(word.lastIndexOf(english ? 'references' : 'literatura')).includes(source.title.toLocaleLowerCase('hr'))
   })
   if (unlisted.length) problems.push(`u popisu literature nema ${unlisted.length} citiranih izvora: ${unlisted[0].title}`)
   for (const [name, pattern] of TOOL_TRACES) { const hit = pattern.exec(docxText); if (hit) problems.push(`u Wordu je ${name}: ${docxText.slice(Math.max(0, hit.index - 40), hit.index + 40).replace(/\s+/g, ' ')}`) }
+  if (english) {
+    const croatianAbstract = manuscript.sections.filter((section) => sectionRole(section.title, section.kind) === 'sazetak').flatMap((section) => [section.title, ...documentText(section.content).split(/\n+/)])
+    for (const hit of croatianTraces(docxText, [input.facts.institution ?? '', input.facts.unitName ?? '', ...croatianAbstract])) problems.push(`rad je na engleskom, a u Wordu je hrvatski tekst: ${hit}`)
+  }
   return done(plan, docxText)
 }

@@ -82,10 +82,10 @@ export function chartText(data: ChartData): string {
 export function parseChartText(paragraph: string): TiptapNode | null {
   const { lines, colors } = takeColorsLine(paragraph.split('\n').map((line) => line.trim()).filter(Boolean))
   const head = /^Grafikon(?: \d+\.?)? \((stupci|linija)\):\s*(.*)$/.exec(lines[0] ?? '')
-  if (!head || lines.length < 3 || !/^Izvor:/.test(lines[lines.length - 1])) return null
+  if (!head || lines.length < 3 || !/^(?:Izvor|Source):/.test(lines[lines.length - 1])) return null
   const body = lines.slice(1, -1)
   if (!body.every((line) => line.startsWith('|'))) return null
-  const node = chartNode({ caption: head[2], source: lines[lines.length - 1].replace(/^Izvor:\s*/, ''), kind: head[1] as ChartKind, rows: parsePastedTable(body.filter((line) => !/^[\s|:-]+$/.test(line)).join('\n')), ...colorsField(colors) })
+  const node = chartNode({ caption: head[2], source: lines[lines.length - 1].replace(/^(?:Izvor|Source):\s*/, ''), kind: head[1] as ChartKind, rows: parsePastedTable(body.filter((line) => !/^[\s|:-]+$/.test(line)).join('\n')), ...colorsField(colors) })
   return chartData(node) ? node : null
 }
 
@@ -112,9 +112,9 @@ const DASHES = ['', '6 3', '2 3', '10 4', '4 2 1 2', '1 2']
 const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 /** Hrvatski zapis broja na osi: decimalni zarez, bez nepotrebnih decimala. */
-export function formatAxisNumber(value: number): string {
+export function formatAxisNumber(value: number, language?: 'en'): string {
   const rounded = Math.round(value * 1000) / 1000
-  return rounded.toLocaleString('hr-HR', { maximumFractionDigits: 3 })
+  return rounded.toLocaleString(language === 'en' ? 'en-GB' : 'hr-HR', { maximumFractionDigits: 3 })
 }
 
 /** "Lijepi" koraci osi (1, 2, 5 × 10^n) koji pokrivaju raspon s nulom. */
@@ -129,9 +129,10 @@ export function niceScale(min: number, max: number, ticks = 5): { min: number; m
 }
 
 /** Opis grafikona riječima za Word i čitače zaslona: vrsta, nizovi i sve vrijednosti dok ih nema previše. */
-export function chartAlt(data: ChartData): string {
+export function chartAlt(data: ChartData, language?: 'en'): string {
   const { labels, series } = chartSeries(data.rows)
-  const values = series.map((item) => `${item.name}: ${item.values.map((value, index) => `${labels[index]} ${value === null ? 'bez podatka' : formatAxisNumber(value)}`).join(', ')}`).join('; ')
+  const values = series.map((item) => `${item.name}: ${item.values.map((value, index) => `${labels[index]} ${value === null ? (language === 'en' ? 'no data' : 'bez podatka') : formatAxisNumber(value, language)}`).join(', ')}`).join('; ')
+  if (language === 'en') return `${data.kind === 'stupci' ? 'Bar' : 'Line'} chart. ${labels.length * series.length <= 24 ? values : `Series: ${series.map((item) => item.name).join(', ')}; categories from ${labels[0]} to ${labels[labels.length - 1]}`}.`
   return `${data.kind === 'stupci' ? 'Stupčasti' : 'Linijski'} grafikon. ${labels.length * series.length <= 24 ? values : `Nizovi: ${series.map((item) => item.name).join(', ')}; kategorije od ${labels[0]} do ${labels[labels.length - 1]}`}.`
 }
 
@@ -139,14 +140,14 @@ export function chartAlt(data: ChartData): string {
  * Grafikon u boji: uz boju svaki niz ima i uzorak (stupci) ili oblik točke i crtu (linija), a kad ima mjesta i ispisanu
  * vrijednost, pa se nizovi razlikuju i u crno-bijelom ispisu (grafikoni.md: boja ne smije biti jedini nositelj informacije).
  */
-function colorChartSvg(data: ChartData, colors: readonly string[], font: string): string {
+function colorChartSvg(data: ChartData, colors: readonly string[], font: string, language?: 'en'): string {
   const { width, height } = CHART_SIZE
   const { labels, series } = chartSeries(data.rows)
   const values = series.flatMap((item) => item.values).filter((value): value is number => value !== null)
   const scale = niceScale(Math.min(...values), Math.max(...values))
   const ticks: number[] = []
   for (let tick = scale.min; tick <= scale.max + scale.step / 2; tick += scale.step) ticks.push(tick)
-  const left = Math.max(40, ...ticks.map((tick) => textWidth(formatAxisNumber(tick), 12) + 14))
+  const left = Math.max(40, ...ticks.map((tick) => textWidth(formatAxisNumber(tick, language), 12) + 14))
   const right = 12
   const plotW = width - left - right
   const band = plotW / Math.max(1, labels.length)
@@ -173,21 +174,21 @@ function colorChartSvg(data: ChartData, colors: readonly string[], font: string)
   const parts: string[] = [`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="${font}" font-size="12">`, `<rect width="${width}" height="${height}" fill="#ffffff"/>`]
   for (const tick of ticks) {
     if (Math.abs(tick) > scale.step / 2) parts.push(`<line x1="${num(left)}" x2="${width - right}" y1="${num(y(tick))}" y2="${num(y(tick))}" stroke="#e7e4de"/>`)
-    parts.push(textLines([formatAxisNumber(tick)], left - 7, y(tick) + 4, { size: 12, fill: INK, anchor: 'end' }))
+    parts.push(textLines([formatAxisNumber(tick, language)], left - 7, y(tick) + 4, { size: 12, fill: INK, anchor: 'end' }))
   }
   names.forEach((lines, index) => parts.push(textLines(lines, left + band * (index + 0.5), top + plotH + 17, { size: 12, fill: INK, anchor: 'middle', leading: 14 })))
 
   // Bijela podloga ispod brojke: crta mreže ne smije prolaziti kroz vrijednost.
   const valueText = (value: number, x: number, at: number) => {
-    const w = textWidth(formatAxisNumber(value), 11) + 2
+    const w = textWidth(formatAxisNumber(value, language), 11) + 2
     return `<rect x="${num(x - w / 2)}" y="${num(at - 9)}" width="${num(w)}" height="11" fill="#ffffff"/>${valueLabel(value, x, at)}`
   }
-  const valueLabel = (value: number, x: number, at: number) => textLines([formatAxisNumber(value)], x, at, { size: 11, fill: INK, anchor: 'middle' })
+  const valueLabel = (value: number, x: number, at: number) => textLines([formatAxisNumber(value, language)], x, at, { size: 11, fill: INK, anchor: 'middle' })
   const stroke = (s: number) => `stroke="${colors[s]}" stroke-width="2.2"${DASHES[s] ? ` stroke-dasharray="${DASHES[s]}"` : ''}`
   if (data.kind === 'stupci') {
     const groupW = Math.min(band * 0.78, series.length * 70)
     const barW = groupW / series.length
-    const widest = Math.max(...values.map((value) => textWidth(formatAxisNumber(value), 11)))
+    const widest = Math.max(...values.map((value) => textWidth(formatAxisNumber(value, language), 11)))
     series.forEach((item, s) => item.values.forEach((value, index) => {
       if (value === null) return
       const x = left + band * index + (band - groupW) / 2 + barW * s
@@ -232,11 +233,12 @@ function colorChartSvg(data: ChartData, colors: readonly string[], font: string)
  * SVG grafikona iz podataka. Bez `colors` crta dosadašnji sivi izgled, isti kao prije uvođenja paleta. Čista funkcija: isti ulaz daje isti SVG, pa ga testovi čitaju kao tekst.
  * Prazne ćelije su rupe (stupac izostaje, linija se prekida); kod ne izmišlja vrijednosti.
  */
-export function chartSvg(data: ChartData, options: { font?: string; colors?: ColorsValue | null } = {}): string {
+export function chartSvg(data: ChartData, options: { font?: string; colors?: ColorsValue | null; language?: 'en' } = {}): string {
   const { width, height } = CHART_SIZE
   const font = esc(options.font || 'Times New Roman')
+  const language = options.language
   const palette = seriesOf(options.colors)
-  if (palette && chartSeries(data.rows).series.length) return colorChartSvg(data, palette, font)
+  if (palette && chartSeries(data.rows).series.length) return colorChartSvg(data, palette, font, options.language)
   const { labels, series } = chartSeries(data.rows)
   const values = series.flatMap((item) => item.values).filter((value): value is number => value !== null)
   const scale = niceScale(values.length ? Math.min(...values) : 0, values.length ? Math.max(...values) : 1)
@@ -254,7 +256,7 @@ export function chartSvg(data: ChartData, options: { font?: string; colors?: Col
   for (let tick = scale.min; tick <= scale.max + scale.step / 2; tick += scale.step) {
     const ty = y(tick)
     parts.push(`<line x1="${left}" x2="${width - right}" y1="${ty.toFixed(1)}" y2="${ty.toFixed(1)}" stroke="#e2e2e2"/>`)
-    parts.push(`<text x="${left - 6}" y="${(ty + 4).toFixed(1)}" text-anchor="end" fill="#333333">${esc(formatAxisNumber(tick))}</text>`)
+    parts.push(`<text x="${left - 6}" y="${(ty + 4).toFixed(1)}" text-anchor="end" fill="#333333">${esc(formatAxisNumber(tick, language))}</text>`)
   }
   parts.push(`<line x1="${left}" x2="${width - right}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#333333"/>`)
   parts.push(`<line x1="${left}" x2="${left}" y1="${top}" y2="${top + plotH}" stroke="#333333"/>`)

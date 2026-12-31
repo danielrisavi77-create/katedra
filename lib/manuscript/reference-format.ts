@@ -16,6 +16,32 @@ export interface ReferenceFormatOptions {
   style?: string | null
   /** Datum pristupa mrežnim izvorima (zadano da, kad izvor ima retrievedAt). */
   accessDate?: boolean
+  /** Rad na engleskom: veznici, kratice i datum pristupa na engleskom; podaci izvora se ne prevode. */
+  language?: 'en'
+}
+
+/** Stalne riječi zapisa literature. */
+const WORDS = {
+  hr: { and: ' i ', etAl: ' i dr.', etAlVancouver: ', i sur', editor: '(ur)', noYear: 'b.g.', noYearApa: 's. a.', in: 'U:', inApa: 'U', inIeee: ' u ', pages: 'str. ', volume: 'sv.', issue: 'br.', articleNo: 'br. članka', available: 'Dostupno na: ', availableOnline: '[Online]. Dostupno: ', accessed: 'pristupljeno', accessedFpzg: 'Pristupljeno', cited: 'citirano', quoteOpen: '„', quoteClose: '“' },
+  en: { and: ' and ', etAl: ' et al.', etAlVancouver: ', et al', editor: '(ed.)', noYear: 'n.d.', noYearApa: 'n.d.', in: 'In:', inApa: 'In', inIeee: ' in ', pages: 'pp. ', volume: 'vol.', issue: 'no.', articleNo: 'article no.', available: 'Available at: ', availableOnline: '[Online]. Available: ', accessed: 'accessed', accessedFpzg: 'Accessed', cited: 'cited', quoteOpen: '"', quoteClose: '"' },
+} as const
+type Words = (typeof WORDS)[keyof typeof WORDS]
+
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** "15 January 2013"; prazno kad datum nije valjan. */
+function englishAccessDate(iso: string | undefined): string {
+  const date = iso ? new Date(iso) : null
+  if (!date || Number.isNaN(date.getTime())) return ''
+  return `${date.getUTCDate()} ${EN_MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`
+}
+
+/** Hrvatska vrsta ocjenskog rada iz registra u engleskom popisu. */
+function englishThesisKind(kind: string): string {
+  if (/disertacija|doktorski/i.test(kind)) return 'doctoral dissertation'
+  if (/diplomski|magistarski/i.test(kind)) return "master's thesis"
+  if (/završni/i.test(kind)) return 'undergraduate thesis'
+  if (/specijalistički/i.test(kind)) return 'specialist thesis'
+  return 'thesis'
 }
 
 export function referenceStyleFamily(style: string | null | undefined): ReferenceStyleFamily {
@@ -107,27 +133,27 @@ function initialName(author: AuthorName): string {
 }
 
 /** Pravila navođenja FPZG-a: "Anić, Vladimir i Silić, Josip", od trećeg autora "Babić, Stjepan i dr.", urednici uz oznaku "(ur)". */
-function fpzgAuthors(authors: AuthorName[], editors: boolean): string {
-  const names = authors.length >= 3 ? `${fullName(authors[0])} i dr.` : authors.map(fullName).join(' i ')
-  return names && editors ? `${names} (ur)` : names
+function fpzgAuthors(authors: AuthorName[], editors: boolean, words: Words): string {
+  const names = authors.length >= 3 ? `${fullName(authors[0])}${words.etAl}` : authors.map(fullName).join(words.and)
+  return names && editors ? `${names} ${words.editor}` : names
 }
 
-function authorText(family: ReferenceStyleFamily, authors: AuthorName[]): string {
+function authorText(family: ReferenceStyleFamily, authors: AuthorName[], words: Words): string {
   if (!authors.length) return ''
   switch (family) {
     case 'fpzg': return authors.map(fullName).join('; ')
-    case 'harvard': return joinNames(authors.map(initialName), ' i ', ', ')
+    case 'harvard': return joinNames(authors.map(initialName), words.and, ', ')
     case 'apa': return authors.length === 1 ? initialName(authors[0]) : `${authors.slice(0, -1).map(initialName).join(', ')}, & ${initialName(authors[authors.length - 1])}`
     case 'chicago': {
       const [first, ...rest] = authors
       const others = rest.map((author) => (author.given ? `${author.given} ${author.family}` : author.family))
-      return joinNames([fullName(first), ...others], ' i ', ', ')
+      return joinNames([fullName(first), ...others], words.and, ', ')
     }
-    case 'ieee': return joinNames(authors.map((author) => (author.given ? `${initialsOf(author.given)} ${author.family}` : author.family)), ' i ', ', ')
+    case 'ieee': return joinNames(authors.map((author) => (author.given ? `${initialsOf(author.given)} ${author.family}` : author.family)), words.and, ', ')
     case 'vancouver': {
       const names = authors.map((author) => (author.given ? `${author.family} ${initialsOf(author.given).replace(/[.\s-]/g, '').replace(',', ' ')}` : author.family))
       // ICMJE: do šest autora svi, inače prvih šest i "i sur." (tako glasi i uputa za pisanje, lib/agents/doctrine).
-      return names.length > 6 ? `${names.slice(0, 6).join(', ')}, i sur` : names.join(', ')
+      return names.length > 6 ? `${names.slice(0, 6).join(', ')}${words.etAlVancouver}` : names.join(', ')
     }
   }
 }
@@ -154,10 +180,12 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   if (legal) return [{ text: legal }]
 
   const family = referenceStyleFamily(options.style)
+  const words = WORDS[options.language ?? 'hr']
+  const english = options.language === 'en'
   const year = source.year || ''
   const fpzg = isFpzgStyle(options.style)
   const names = authorNames(source.authors)
-  const authors = fpzg ? fpzgAuthors(names, source.type === 'book' && /navedene osobe su urednici/.test(source.notes ?? '')) : authorText(family, names)
+  const authors = fpzg ? fpzgAuthors(names, source.type === 'book' && /navedene osobe su urednici/.test(source.notes ?? ''), words) : authorText(family, names, words)
   const title = cleanTitle(fpzg ? source.title.trim() : sentenceCaseTitle(source.title.trim(), source.abstract)).replace(/[\s,;]+$/, '')
   const place = publicationPlace(source)
   const thesis = source.type === 'thesis'
@@ -172,21 +200,21 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
   const pages = fpzg ? pageRange(source.pages).replace(/–/g, '-') : pageRange(source.pages)
   const venueItalic = !isBook && (source.type === 'article' || source.type === 'chapter' || source.type === 'conference')
   const web = Boolean(link) && !DOI_URL.test(link as string)
-  const accessed = options.accessDate !== false && web ? croatianAccessDate(source.retrievedAt) : ''
-  const accessText = accessed ? (family === 'vancouver' ? `[citirano ${accessed}]` : fpzg ? `Pristupljeno ${wordyDate(source.retrievedAt)}` : `(pristupljeno ${accessed})`) : ''
+  const accessed = options.accessDate !== false && web ? (english ? englishAccessDate(source.retrievedAt) : croatianAccessDate(source.retrievedAt)) : ''
+  const accessText = accessed ? (family === 'vancouver' ? `[${words.cited} ${accessed}]` : fpzg ? `${words.accessedFpzg} ${english ? `${accessed}.` : wordyDate(source.retrievedAt)}` : `(${words.accessed} ${accessed})`) : ''
 
   const out: ReferenceSegment[] = []
   const push = (text: string, italic = false) => { if (text) out.push(italic ? { text, italic } : { text }) }
   const titleParts = (quoted = false): void => {
-    if (quoted) { push(`„${title.replace(/[.,]$/, '')}“`); return }
+    if (quoted) { push(`${words.quoteOpen}${title.replace(/[.,]$/, '')}${words.quoteClose}`); return }
     if (isBook) push(endStop(title), true)
     else push(endStop(title))
   }
   /** Poglavlje: "U: *Naslov knjige* (str. 71–96)." */
-  const chapterPart = (lead: string): void => { push(` ${lead} `); push(venue.replace(/\.$/, ''), true); push(`${pages ? ` (str. ${pages})` : ''}.`) }
+  const chapterPart = (lead: string): void => { push(` ${lead} `); push(venue.replace(/\.$/, ''), true); push(`${pages ? ` (${words.pages}${pages})` : ''}.`) }
   const venuePart = (sep = ' '): void => {
     if (!venue) return
-    if (chapter) { chapterPart('U:'); return }
+    if (chapter) { chapterPart(words.in); return }
     push(sep)
     if (venueItalic) { push(venue.replace(/\.$/, ''), true); push('.') } else push(endStop(venue))
   }
@@ -204,10 +232,10 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
 
   switch (family) {
     case 'fpzg': {
-      push([authors, year ? `(${year})` : '(b.g.)'].filter(Boolean).join(' ') + ' ')
+      push([authors, year ? `(${year})` : `(${words.noYear})`].filter(Boolean).join(' ') + ' ')
       if (fpzg && thesis) {
         const [kind, ...institution] = venue.split(', ')
-        push(`${title.replace(/\.$/, '')} (${/disertacija$/i.test(kind) ? 'neobjavljena' : 'neobjavljen'} ${lowerFirst(kind)}).`)
+        push(`${title.replace(/\.$/, '')} (${english ? `unpublished ${englishThesisKind(kind)}` : `${/disertacija$/i.test(kind) ? 'neobjavljena' : 'neobjavljen'} ${lowerFirst(kind)}`}).`)
         if (institution.length) push(` ${endStop(institution.join(', '))}`)
       } else if (fpzg && source.type === 'book' && venue && source.place) { titleParts(); push(` ${source.place}: ${endStop(venue)}`) }
       else { titleParts(); if (!journalPart(' ', '', ': ')) venuePart() }
@@ -215,15 +243,15 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
       break
     }
     case 'harvard': {
-      push([authors, year ? `(${year})` : '(b.g.)'].filter(Boolean).join(' ') + ' ')
-      titleParts(); if (!journalPart(', ', '', isArticleNumber(pages) ? ', ' : ', str. ')) venuePart(); tail('Dostupno na: ')
+      push([authors, year ? `(${year})` : `(${words.noYear})`].filter(Boolean).join(' ') + ' ')
+      titleParts(); if (!journalPart(', ', '', isArticleNumber(pages) ? ', ' : `, ${words.pages}`)) venuePart(); tail(words.available)
       break
     }
     case 'apa': {
-      push(`${authors ? `${authors} ` : ''}(${year || 's. a.'}). `)
+      push(`${authors ? `${authors} ` : ''}(${year || words.noYearApa}). `)
       if (thesis) { push(title.replace(/\.$/, ''), true); push(` [${venue}].`); tail(); break }
       titleParts()
-      if (chapter) chapterPart('U')
+      if (chapter) chapterPart(words.inApa)
       else if (venue && article && (volume || pages)) {
         push(' '); push(venue.replace(/\.$/, ''), true)
         if (volume) { push(', '); push(volume, true) }
@@ -240,17 +268,17 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
     case 'ieee': {
       push(authors ? `${authors}, ` : '')
       titleParts(true); push(',')
-      if (thesis) { push(` ${lowerFirst(venue)},`) } else if (venue) { push(chapter ? ' u ' : ' '); if (venueItalic) push(venue.replace(/\.$/, ''), true); else push(venue.replace(/\.$/, '')); push(',') }
-      if (article || chapter) push([volume && ` sv. ${volume},`, volume && issue && ` br. ${issue},`, pages && ` ${isArticleNumber(pages) ? 'br. članka' : 'str.'} ${pages},`].filter(Boolean).join(''))
-      push(year ? ` ${year}.` : '.'); tail('[Online]. Dostupno: ')
+      if (thesis) { push(` ${lowerFirst(venue)},`) } else if (venue) { push(chapter ? words.inIeee : ' '); if (venueItalic) push(venue.replace(/\.$/, ''), true); else push(venue.replace(/\.$/, '')); push(',') }
+      if (article || chapter) push([volume && ` ${words.volume} ${volume},`, volume && issue && ` ${words.issue} ${issue},`, pages && ` ${isArticleNumber(pages) ? words.articleNo : words.pages.trim()} ${pages},`].filter(Boolean).join(''))
+      push(year ? ` ${year}.` : '.'); tail(words.availableOnline)
       break
     }
     case 'vancouver': {
       push(authors ? `${endStop(authors)} ` : '')
-      titleParts(); if (venue) push(` ${chapter ? 'U: ' : ''}${endStop(venue)}`)
+      titleParts(); if (venue) push(` ${chapter ? `${words.in} ` : ''}${endStop(venue)}`)
       if (article && year && (volume || pages)) push(` ${year};${volume}${volume && issue ? `(${issue})` : ''}${pages ? `:${pages}` : ''}.`)
       else push(year ? ` ${year}${chapter && pages ? `:${pages}` : ''}.` : '')
-      tail('Dostupno na: ')
+      tail(words.available)
       break
     }
   }

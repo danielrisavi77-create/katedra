@@ -53,6 +53,7 @@ type Panel = { type: InsertType; attrs: Record<string, unknown> | null } | { typ
 export function ManuscriptEditor({
   section,
   acceptedFlash,
+  proofreading = true,
   onChange,
   onSelectionChange,
   applyRequest,
@@ -69,6 +70,8 @@ export function ManuscriptEditor({
 }: {
   section: ManuscriptSectionV1
   acceptedFlash?: boolean
+  /** Hrvatska lektura; isključena za dijelove rada na engleskom. */
+  proofreading?: boolean
   onChange: (content: TiptapNode) => void
   onSelectionChange: (selection: EditorSelection | null) => void
   applyRequest?: EditorApplyRequest | null
@@ -257,7 +260,7 @@ export function ManuscriptEditor({
         <button type="button" className={editor.isActive('link') ? 'is-active' : ''} onClick={setLink}>↗ Link</button>
         {INSERTS.filter((item) => item.type === 'footnote').map((item) => <button key={item.type} type="button" className={editor.isActive(item.type) ? 'is-active' : ''} title={item.title} onClick={() => open(item.type)}>{`${item.icon} ${item.name}`}</button>)}
         <i />
-        <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>
+        {proofreading && <button type="button" className={lint ? 'is-active' : ''} aria-expanded={Boolean(lint)} aria-controls="pis-lint-panel" title="Hrvatski pravopis i tipografija u ovoj sekciji" onClick={toggleLint}>✓ Lektura</button>}
         {citations && <CitationLensButton lens={lens} />}
       </div>
       {selectedItem && (
@@ -285,7 +288,7 @@ export function ManuscriptEditor({
       {panel?.type === 'dataChart' && <TableDialog chart initial={attrs && chartData({ type: 'dataChart', attrs })} style={displayStyle} rule={displayRule} onSave={(data) => save(chartNode({ ...data, kind: data.kind ?? 'stupci' }))} onClose={close} />}
       {panel?.type === 'dataDiagram' && <DiagramDialog initial={attrs && diagramData({ type: 'dataDiagram', attrs })} style={displayStyle} rule={displayRule} onSuggest={onSuggestDiagram && ((kind) => onSuggestDiagram(kind, selectedText()))} onSave={(data) => save(diagramNode(data))} onClose={close} />}
       {panel?.type === 'figureImage' && <FigureDialog initial={attrs && figureData({ type: 'figureImage', attrs })} onSave={(data) => save(figureNode(data))} onClose={close} />}
-      {lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
+      {proofreading && lint && <LintPanel report={lint} onApply={applyLintFixes} onClose={() => setLint(null)} />}
       <EditorContent editor={editor} />
       {citations && <CitationLensPanel lens={lens} sectionId={section.id} {...citations} />}
       <footer className="pis-paper-footer">
