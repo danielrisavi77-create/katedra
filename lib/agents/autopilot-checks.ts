@@ -35,7 +35,7 @@ import { checkArgument } from '../quality/argument'
 import { checkHypotheses, checkNumbers, checkStatistics, paperTextFromMarkdown } from '../quality/numbers'
 import { needsNoSources } from '../quality/source-roles'
 import { checkStyle, type CitationStyle } from '../quality/style'
-import { withoutFootnoteBodies } from '../quality/style/text'
+import { sentences, withoutFootnoteBodies } from '../quality/style/text'
 import { lengthWarning, proseWords, type LengthTrace } from './length-budget'
 import { numberTokens, verifyRewrite, type RewriteReport } from '../quality/verify-rewrite'
 
@@ -434,6 +434,12 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
         message: item.message, advice: item.advice, excerpt: clip(item.excerpt), part: partOf(item.excerpt, input.parts) })
     }
   })
+  croatian('duljina rečenice', () => {
+    for (const sentence of longSentences(markdown).slice(0, 3)) {
+      findings.push({ id: 'recenica-preduga', source: 'stil', level: 'HARD', category: 'mehanicko', message: `Rečenica ima više od ${LONG_SENTENCE_WORDS} riječi.`,
+        advice: 'Prelomi je na mjestu prelaska s jedne tvrdnje na drugu; brojke i citate ne mijenjaj.', excerpt: clip(sentence), part: partOf(sentence, input.parts) })
+    }
+  })
   croatian('brojke (check_statistika, check_hipoteze, check_tablice, provjeri_tvrdnje)', () => {
     const report = checkNumbers(markdown)
     notApplicable.push(...report.notApplicable.filter((item) => !/^(?:check_hipoteze|check_statistika):/.test(item)))
@@ -591,6 +597,17 @@ export function summarizeChecks(input: {
     ...(input.revision ? { revision: input.revision } : {}),
     ...(input.length?.length ? { length: input.length } : {}),
   }
+}
+
+/** Uputa piscu dopušta 45 riječi; popravak (dodatni poziv) plaća se tek za rečenicu koja je očito preduga. */
+const LONG_SENTENCE_WORDS = 50
+
+/** Preduge rečenice proze; naslovi, tablice, popisi i tekst fusnota se ne mjere. */
+function longSentences(markdown: string): string[] {
+  return withoutFootnoteBodies(markdown).split('\n')
+    .filter((line) => !/^\s*(?:#|\||[-*] |\d+\. |>)/.test(line))
+    .flatMap((line) => sentences(line))
+    .filter((sentence) => sentence.split(/\s+/).length > LONG_SENTENCE_WORDS)
 }
 
 // ------------------------------------------------------------------ jedan ciljani mehanički popravak
