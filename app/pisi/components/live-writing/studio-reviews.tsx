@@ -50,7 +50,7 @@ export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
 
 const AUDIT_SEVERITY: Record<string, string> = { kriticno: 'Kritično', vazno: 'Važno', sitno: 'Sitno' }
 
-export function AuditCard({ session, lektaHref }: { session: LiveSession; lektaHref?: string }) {
+export function AuditCard({ session, lektaHref, onRestore }: { session: LiveSession; lektaHref?: string; onRestore?: (taskId: string, text: string) => void }) {
   const audit = session.audit
   if (!audit) return null
   const groups = (['kriticno', 'vazno', 'sitno'] as const).map((severity) => ({ severity, items: audit.findings.filter((item) => item.severity === severity) })).filter((group) => group.items.length)
@@ -62,6 +62,16 @@ export function AuditCard({ session, lektaHref }: { session: LiveSession; lektaH
       {audit.status === 'failed' && <p className="lws-note is-error">{audit.message || 'Pregled nije uspio.'}</p>}
       {audit.status === 'done' && audit.summary && <p className="lws-plan-line">{audit.summary}</p>}
       {audit.status === 'done' && audit.findings.length === 0 && <p className="lws-note">Nema nalaza. To nije potvrda da je rad dobar, samo da pregled nije našao problem.</p>}
+      {(audit.fixes ?? []).map((fix) => {
+        const chapter = session.chapters[fix.taskId]
+        if (!chapter || chapter.text !== fix.after) return null
+        return (
+          <div key={fix.taskId} className="lws-note">
+            <p>Katedra je nakon pregleda popravila nacrt: {chapter.title}. Pročitaj ga prije odluke.</p>
+            {onRestore && chapter.decision === 'pending' && <button type="button" className="lws-btn" onClick={() => onRestore(fix.taskId, fix.before)}>Vrati tekst prije popravka</button>}
+          </div>
+        )
+      })}
       {groups.map((group) => (
         <div key={group.severity} className="lws-audit-group" data-severity={group.severity}>
           <h4>{AUDIT_SEVERITY[group.severity]} ({group.items.length})</h4>

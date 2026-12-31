@@ -579,6 +579,8 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'final_review': {
+      // Prolaz pregleda dugog rada: tekst je već podijeljen (lib/manuscript/final-review), pa se ne reže.
+      if (ctx.reviewScope) return fitToCap((): TaskMessage[] => buildAuditMessages({ manuscript, plan: ctx.plan, body: [], profile, overlay, pass: { scope: ctx.reviewScope!, text: ctx.chapterText } }), [], cap)
       const body = assembleBody(manuscript, ctx.proposed, { includeSummary: true })
       return fitToCap((limits) => buildAuditMessages({ manuscript, plan: ctx.plan, body, profile, overlay, bodyChars: limits.bodyChars }), ['bodyChars'], cap)
     }

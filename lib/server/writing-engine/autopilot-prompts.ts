@@ -754,7 +754,7 @@ export function buildStatementInstruction({ need, evidence, draftedChapters, tot
 const AUDIT_SCHEMA = `{"summary":"jedna do dvije rečenice ukupne ocjene sadržaja","findings":[{"severity":"kriticno|vazno|sitno","place":"poglavlje i odlomak","quote":"doslovan citat problematičnog mjesta, najviše 200 znakova","note":"što je problem i konkretna preporuka","fix":"mehanicki|treba_autora"}]}`
 
 /** Poruke za "Završni pregled": doktrina review sažeta u jedan poziv (capability contextual_ai). */
-export function buildAuditMessages({ manuscript, plan, body, profile, overlay, bodyChars = FULL_LIMITS.bodyChars }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; bodyChars?: number }): Array<{ role: 'user'; content: string }> {
+export function buildAuditMessages({ manuscript, plan, body, profile, overlay, bodyChars = FULL_LIMITS.bodyChars, pass }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; bodyChars?: number; pass?: { scope: 'dio' | 'medjusobni'; text: string } }): Array<{ role: 'user'; content: string }> {
   const lines = [
     'ZAVRŠNI PREGLED (sadržajna recenzija, kao mentor koji poznaje temu). Ne provjeravaš format dokumenta: margine, fontove, stilove, polja, sadržaj, numeraciju ni bibliografsku mehaniku provjerava isključivo Lekta. Ne izdaješ ocjenu usklađenosti ni tehnički rezultat.',
     '',
@@ -777,8 +777,17 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay, b
     'Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje: "mehanicki") ili treba autora (nedostaje izvor, sadržajna odluka: "treba_autora"). Kriterij za koji nemaš materijal je nepoznat, nikad ispunjen.',
     '',
     DATA_RULE,
-    'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
-    fenceData('poglavlja rada', fitBody(body, bodyChars) || (body.length ? '[poglavlja izostavljena zbog ograničenja konteksta]' : '[nema teksta]')),
+    ...(pass ? [
+      `POGLAVLJA RADA: ${manuscript.sections.map((section) => section.title).join('; ')}`,
+      pass.scope === 'dio'
+        ? 'Ovo je jedan DIO rada; ostatak se čita posebno. Ne prijavljuj da nešto nedostaje ako može biti u drugom dijelu. U isti JSON dodaj polje "claims": [{"chapter":"naslov poglavlja","points":["kratka tvrdnja, nalaz s brojkom ili zaključak"]}], najviše 6 kratkih točaka po poglavlju.'
+        : 'MEĐUPOGLAVNI PREGLED: dolje su sažete tvrdnje po poglavljima, ne cijeli tekst. Provjeri samo odnose među poglavljima (teza i odgovor na pitanje, proturječja, neslaganje brojki, ponavljanja, zaključak koji tvrdi više od poglavlja). Ne sudi o jeziku ni o onome što sažetak ne pokazuje.',
+      'RAD:',
+      fenceData('poglavlja rada', pass.text),
+    ] : [
+      'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
+      fenceData('poglavlja rada', fitBody(body, bodyChars) || (body.length ? '[poglavlja izostavljena zbog ograničenja konteksta]' : '[nema teksta]')),
+    ]),
     '',
     `Vrati ISKLJUČIVO JSON blok između ${AUDIT_JSON_OPEN} i ${AUDIT_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
     AUDIT_JSON_OPEN,
