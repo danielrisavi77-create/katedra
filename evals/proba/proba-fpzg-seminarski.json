@@ -1,0 +1,34 @@
+{
+  "id": "proba-fpzg-seminarski",
+  "faculty": "FPZG",
+  "profileId": "fpzg-opci-akademski-rad",
+  "programme": "Politologija",
+  "workType": "s",
+  "discipline": "drustvene",
+  "title": "Participativno budžetiranje u hrvatskim gradovima",
+  "year": 2026,
+  "topic": "Uvjeti u kojima participativno budžetiranje povećava uključenost građana u lokalno odlučivanje",
+  "researchQuestion": "Pod kojim uvjetima participativno budžetiranje povećava uključenost građana u odlučivanje hrvatskih gradova?",
+  "language": "hr",
+  "wordCount": {
+    "min": 2500,
+    "max": 4000
+  },
+  "repository": {
+    "name": "nema izvornika",
+    "url": "https://proba.invalid/proba-fpzg-seminarski"
+  },
+  "exclusion": {
+    "titles": [
+      "Participativno budžetiranje u hrvatskim gradovima"
+    ],
+    "authors": [
+      "Nema, Izvornika"
+    ],
+    "identifiers": [],
+    "repositoryUrls": [
+      "https://proba.invalid/proba-fpzg-seminarski"
+    ]
+  },
+  "notes": "Izmisljen zadatak za probu pisanja; nema obranjenog rada iza njega."
+}
