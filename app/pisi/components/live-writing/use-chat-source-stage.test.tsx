@@ -164,7 +164,8 @@ describe('autopilot source stage', () => {
   }, 15000)
 
   it('a source the student removes in the review window stays out of the work and its passages never reach the model', async () => {
-    const sent = route()
+    // Analiza imenuje samo I3, a nakon uklanjanja ostaju dva izvora: dio nema građe iako je plan bio odobren s izvorom.
+    const sent = route({ plan: PLAN.replace('"sources":["I1"]', '"sources":["I3"]') })
     const { result, added } = hook({ sourceGraceMs: 60_000 })
     act(() => result.current.start())
     await waitFor(() => expect(foundSources.get('p1').phase).toBe('review'), { timeout: 8000 })
