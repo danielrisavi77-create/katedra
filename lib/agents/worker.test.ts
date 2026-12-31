@@ -6,6 +6,7 @@ import { ProviderCapabilityError } from './provider-router'
 import { AgentBillingReconciliationError } from './billed-provider-execution'
 import { AcademicPolicyBlockedError } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
+import { TruncatedAnswerError } from './step-errors'
 
 describe('agent worker lease contract', () => {
   it('claims, verifies and completes a step exactly once', async () => {
@@ -34,6 +35,22 @@ describe('agent worker lease contract', () => {
     expect(result).toMatchObject({ status: 'verified', stepId: 'step-1' })
     expect(storeResult).toHaveBeenCalledTimes(1)
     expect(rpc).toHaveBeenLastCalledWith('complete_agent_step', expect.objectContaining({ p_verification: expect.objectContaining({ resultPayloadId: 'manifest-result-1' }) }))
+  })
+
+  it('blocks a step with a cut answer once and keeps its paid usage visible, without the cut text', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: [{ step_id: 'step-1', agent: 'writing', verifier: 'writing_verifier', step_order: 0, attempt: 1, status: 'running' }], error: null })
+      .mockResolvedValueOnce({ data: { status: 'blocked' }, error: null })
+    const storeResult = vi.fn().mockResolvedValue({ manifestId: 'manifest-1' })
+    const cut = { output: 'Pola tek', citations: [], provider: 'anthropic', usage: { inputTokens: 10, outputTokens: 4096 }, billingState: 'settled' as const }
+    const result = await processClaimedAgentStep({ db: { rpc }, workerId: 'worker-1', runId: 'run-1', storeResult }, {
+      execute: vi.fn().mockRejectedValue(new TruncatedAnswerError(cut)), verify: vi.fn(),
+    })
+    expect(result).toMatchObject({ status: 'blocked' })
+    expect(rpc).toHaveBeenCalledTimes(2)
+    expect(rpc).toHaveBeenLastCalledWith('complete_agent_step', expect.objectContaining({ p_status: 'blocked' }))
+    expect(storeResult.mock.calls[0][0].result).toMatchObject({ output: '', provider: 'anthropic', usage: cut.usage, billingState: 'settled' })
+    expect(JSON.stringify([storeResult.mock.calls, rpc.mock.calls])).not.toContain('Pola tek')
   })
 
   it('does not complete a missing claim', async () => {

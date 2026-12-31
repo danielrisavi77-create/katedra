@@ -274,6 +274,8 @@ describe('odrezan odgovor', () => {
       ['claude-opus-5-6', anthropicEvents('end_turn'), false],
       ['gpt-6.2-sol', 'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":5,"output_tokens":300}}}\n\n', true],
       ['gemini-4-carbon', 'data: {"candidates":[{"content":{"parts":[{"text":"Pola"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":300}}\n\n', true],
+      ['gemini-4-carbon', 'data: {"candidates":[{"content":{"parts":[{"text":"Pola"}]},"finishReason":"SAFETY"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":300}}\n\n', true],
+      ['gemini-4-carbon', 'data: {"candidates":[{"content":{"parts":[{"text":"Cijeli."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":300}}\n\n', false],
     ]
     for (const [id, body, truncated] of cases) {
       const { stream } = await open(id, body)

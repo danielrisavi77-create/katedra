@@ -344,7 +344,9 @@ const gemini: Adapter = {
     }
     const candidates = Array.isArray(event.candidates) ? event.candidates : []
     if (typeof obj(candidates[0]).finishReason === 'string') state.completed = true
-    if (obj(candidates[0]).finishReason === 'MAX_TOKENS') state.truncated = true
+    // Sve osim STOP (MAX_TOKENS, SAFETY, RECITATION...) prekida tekst prije kraja, kao `response.incomplete` kod OpenAI-ja.
+    const finish = obj(candidates[0]).finishReason
+    if (typeof finish === 'string' && finish !== 'STOP') state.truncated = true
     const parts = Array.isArray(obj(obj(candidates[0]).content).parts) ? obj(obj(candidates[0]).content).parts as unknown[] : []
     const text = parts
       .map(obj)
