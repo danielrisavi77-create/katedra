@@ -17,3 +17,6 @@ a72b698448cc9e8f624e73f4e96027713330d602:.env.example:generic-api-key:7
 7cbcc40693edc4a2f2861fd5ff303114ae01fcac:public/katedra-pack.json:generic-api-key:10517
 7cbcc40693edc4a2f2861fd5ff303114ae01fcac:public/katedra-pack.json:generic-api-key:10548
 7cbcc40693edc4a2f2861fd5ff303114ae01fcac:public/katedra-pack.json:generic-api-key:10552
+
+# Simulirana oznaka probira u probnom alatu ("ks1.simulirano"), bez potpisa i nikad vjerodajnica.
+c959dd2b3af0933b085eb4a38b35e4d7e52bb5f3:lib/quality/obranjeni/pipeline.ts:generic-api-key:182
