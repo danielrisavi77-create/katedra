@@ -35,17 +35,17 @@ export const FPZG_OVERLAY: FacultyOverlay = {
   wordRange: { s: { min: 2500, max: 4000 }, z: { min: 5000, max: 6000 }, d: { min: 10000, max: 15000 }, p: { min: 8000, max: 12000 } },
   minSources: { s: 7, d: 15, p: 15 },
   structureNotes: [
-    'Sažetak i Summary idu na kraj rada, iza priloga, ne na početak; engleski Summary s ključnim riječima je u praksi obavezan.',
+    'Mjesto sažetka i Summaryja određuje redoslijed dijelova; engleski Summary s ključnim riječima je u praksi obavezan.',
     'Opseg tijela rada broji se od Uvoda do Literature; predtekst, literatura, prilozi i tablice se ne broje (broj riječi navodi specifikacija rada).',
-    'Literatura: među izvorima barem 3 knjige (najmanji broj izvora navodi specifikacija rada); mrežni izvor s datumom pristupa; puno ime autora u popisu.',
+    'Literatura: najmanji broj izvora i knjiga navodi specifikacija rada; mrežni izvor s datumom pristupa; puno ime autora u popisu.',
   ],
   dataNotes: {
     withData: ['Prilog s anketnim upitnikom rekonstruira se iz izvoza odgovora doslovno, ne po sjećanju; praznina u numeraciji pitanja se prijavljuje u napomeni.'],
     withoutData: ['Prilog s anketnim upitnikom (ako rad provodi anketu) je nacrt upitnika koji student tek izrađuje ili prilaže; odgovora još nema, pa se ništa ne rekonstruira, ne izmišlja ni ne bilježi kao rezultat.'],
   },
   sectionProtocol: {
-    sazetak: 'Piše se zadnji, iz gotovog rada; jedan do dva odlomka i ključne riječi; ide na kraj rada iza priloga; nijedna tvrdnja ne smije biti opovrgnuta u tijelu.',
-    summary: 'Prijevod gotovog hrvatskog sažetka s ključnim riječima (Keywords); isti sadržaj, ide posljednji.',
+    sazetak: 'Piše se zadnji, iz gotovog rada; jedan odlomak bez citatnica, ključne riječi odmah uz njega; nijedna tvrdnja ne smije biti opovrgnuta u tijelu.',
+    summary: 'Prijevod gotovog hrvatskog sažetka s ključnim riječima (Keywords); isti sadržaj.',
   },
   mentorExpectations: [
     'Odstupanje od uobičajenog redoslijeda dijelova obrazloži.',

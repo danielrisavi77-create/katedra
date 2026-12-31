@@ -177,7 +177,16 @@ export function formatSpecForSection(spec: PaperSpec, section: { title: string; 
     `Citiranje: ${spec.citation.key}${dialect ? ` (${dialect})` : ''}. Rad kao cjelina traži najmanje ${spec.minSources.total} izvora${spec.minSources.books ? `, od toga ${spec.minSources.books} knjige` : ''}; ne izmišljaj izvore da bi se ispunio broj.`,
     ...methodLine,
     ...writingLine(spec, match.role),
+    ...profileNoteLines(spec, match.role),
   ]
+}
+
+const ABSTRACT_NOTE = /sažet|ključne riječi/iu
+/** Napomene iz Lekte za ovaj dio: sažetak dobiva svoje, ostali dijelovi sve druge. */
+export function profileNoteLines(spec: PaperSpec, role: string): string[] {
+  const abstract = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
+  const notes = (spec.profileNotes ?? []).filter((note) => ABSTRACT_NOTE.test(note) === abstract)
+  return notes.length ? [`NAPOMENE PROFILA IZ LEKTE (imaju prednost pred kućnim stilom i pravilima struke): ${notes.join(' | ')}`] : []
 }
 
 /** Pravila pisanja iz profila koja vrijede za ovaj dio: sažetak i Summary svoja, ostali dijelovi pravila teksta. */

@@ -484,6 +484,21 @@ export function minBooksFromProfile(profile?: DoctrineProfileHint | null): numbe
   return null
 }
 
+/** Oblik sažetka iz napomena profila ("u jednom odlomku", "ključne riječi ... uz njega"); null kad profil šuti. */
+export function abstractFromProfile(profile?: DoctrineProfileHint | null): { singleParagraph: boolean; keywords: boolean } | null {
+  const notes = (profile?.manualChecks ?? []).filter((text) => /^sažetak\b/iu.test(text.trim()))
+  const singleParagraph = notes.some((text) => /\bu jednom odlomku/iu.test(text))
+  const keywords = notes.some((text) => /ključne riječi/iu.test(text))
+  return singleParagraph || keywords ? { singleParagraph, keywords } : null
+}
+
+/** Napomene o listovima, prijelomu i predaji: njih provjerava Lekta, odnosno student, ne tekst koji se piše. */
+const LAYOUT_NOTE = /naslovn|\bkoric|margin|\bArial\b|rimske brojeve|se stranice numeriraju|velikim podebljanim|životopis|postupak prijave|\bPDF\b/iu
+/** Napomene profila koje se tiču teksta. Nepoznata napomena prolazi: bolje da je model vidi nego da se prešuti. */
+export function textNotes(profile?: DoctrineProfileHint | null): string[] {
+  return (profile?.manualChecks ?? []).filter((text) => !LAYOUT_NOTE.test(text))
+}
+
 function mixCounts(total: number, mix: SourceMix, minBooks: number | null): { primary: number; peerReviewed: number; books: number; other: number } {
   const keys = ['primary', 'peerReviewed', 'books', 'other'] as const
   const raw = keys.map((key) => (mix[key] / 100) * total)
@@ -594,6 +609,8 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const overlayMin = input.overlayMinSources && input.overlayMinSources > 0 ? input.overlayMinSources : undefined
   const minTotal = profileMin ?? overlayMin ?? DEFAULT_MIN_SOURCES[input.workType][input.discipline]
   const books = minBooksFromProfile(prof)
+  const abstract = abstractFromProfile(prof)
+  const profileNotes = textNotes(prof)
   const languageStudy = input.discipline === 'humanistika' && isLanguageStudy([input.profile?.label, input.studyText].filter(Boolean).join(' '))
   const branch = branchOf(input)
   const mix = branch === 'psihologija' ? SOURCE_MIX_PSYCHOLOGY : languageStudy ? SOURCE_MIX_LANGUAGE : SOURCE_MIX[input.discipline]
@@ -625,6 +642,8 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     totalWords: { min: total.min, max: total.max, target: total.target, basis: total.basis, ...(total.conflict ? { conflict: total.conflict } : {}) },
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
+    ...(abstract ? { abstract } : {}),
+    ...(profileNotes.length ? { profileNotes } : {}),
     sourceMix: { ...mix },
     ...(languageStudy ? { sourceMixNote: 'lingvistika: korpus je primarna građa i ne ulazi u popis literature; primarni izvori u popisu su rječnici, normativni priručnici i objavljeni korpusi, ne službeni dokumenti' } : {}),
     writing: rawInput.profile?.writing ?? null,
