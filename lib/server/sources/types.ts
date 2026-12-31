@@ -8,18 +8,20 @@ export type SourceType = 'article' | 'preprint' | 'book' | 'chapter' | 'conferen
 
 export type ProviderId =
   | 'openalex' | 'crossref' | 'semanticscholar' | 'pubmed' | 'europepmc' | 'core' | 'doaj'
-  | 'hrcak' | 'eurlex' | 'narodne-novine' | 'data-link'
+  | 'hrcak' | 'dabar' | 'library' | 'eurlex' | 'narodne-novine' | 'data-link'
   /** Web pretraga modelom (alat web_search providera); nije registar i nema konektor (lib/server/sources/web-resolve.ts). */
   | 'web'
   /** Pogodak web pretrage potvrden meta oznakama same stranice rada (citation_*, DC.*), ne registrom (web-resolve.ts). */
   | 'web-landing'
 
 /** Registri s konektorom (sve osim web pretrage modelom). */
-export type RegistryProviderId = Exclude<ProviderId, 'web' | 'web-landing'>
+export type RegistryProviderId = Exclude<ProviderId, 'web' | 'web-landing' | 'dabar' | 'library'>
 
 export interface SourceAuthor { family: string; given: string }
 
 export interface SourceCandidate {
+  /** Potpis javnih metapodataka i sažetka iz pretrage. */
+  sourceProof?: string
   /** Stabilan id: `doi:<doi>` kad DOI postoji, inace `<provider>:<izvorni id>`. */
   id: string
   title: string
@@ -116,6 +118,7 @@ const ABSTRACT_CHARS = 3_000
 export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourceV1 {
   return {
     id: c.id,
+    ...(c.sourceProof ? { sourceProof: c.sourceProof } : {}),
     title: c.title,
     authors: normalizeAuthorList(c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')) || undefined,
     year: c.year === null ? undefined : String(c.year),

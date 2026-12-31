@@ -1,3 +1,4 @@
+import { hasCompleteSupport } from './claim-coverage'
 import type { ClaimEvidence, ClaimSupport, ClaimSupportVerification, CitationEvidence } from './contracts'
 import { hasIndependentCitationVerification } from './citation-provenance'
 
@@ -46,7 +47,8 @@ export function buildEvidenceGraph(
 
   const citationsById = new Map(citations.map((citation) => [citation.id, citation]))
   const graphClaims = claims.map((claim) => buildClaimNode(claim, citationsById, options))
-  const status = graphClaims.some((claim) => claim.status === 'blocked')
+  const ambiguous = citationsById.size !== citations.length || new Set(claims.map(c => c.id)).size !== claims.length
+  const status = ambiguous || claims.length !== input.claims?.length || graphClaims.some((claim) => claim.status === 'blocked')
     ? 'blocked'
     : graphClaims.some((claim) => claim.status === 'needs_passage')
       ? 'needs_passage'
@@ -63,9 +65,9 @@ function buildClaimNode(
   const citationIds = uniqueStrings(claim.citationIds)
   const supports = normalizeSupports(claim.support)
   const mappedCitations = citationIds.map((id) => citationsById.get(id)).filter(isCitation)
-  const hasVerifiedIdentity = mappedCitations.some((citation) => isVerifiedIdentity(citation, options))
+  const hasVerifiedIdentity = mappedCitations.length === citationIds.length && mappedCitations.every((citation) => isVerifiedIdentity(citation, options))
 
-  if (!citationIds.length || !hasVerifiedIdentity) {
+  if (!claim.id.trim() || !claim.text.trim() || !citationIds.length || !hasVerifiedIdentity) {
     return { claimId: claim.id, status: 'blocked', citationIds, support: supports }
   }
 
@@ -82,11 +84,8 @@ function buildClaimNode(
     return { claimId: claim.id, status: 'blocked', citationIds, support: supports }
   }
 
-  if (options.requireIndependentPassageVerification && !supports.some((support) => (
-    support.verification?.status === 'verified'
-      && support.verification.claimSupported === 'supported'
-      && (support.verification.method === 'independent_gateway' || support.verification.method === 'deterministic_excerpt')
-  ))) {
+  if (supports.length !== claim.support?.length ||
+      (options.requireIndependentPassageVerification && !hasCompleteSupport(citationIds, supports))) {
     return { claimId: claim.id, status: 'needs_passage', citationIds, support: supports }
   }
 
@@ -108,8 +107,8 @@ function normalizeSupports(value: ClaimSupport[] | undefined): ClaimSupport[] {
     if (!support || typeof support !== 'object') return []
     const citationId = typeof support.citationId === 'string' ? support.citationId.trim() : ''
     const quote = typeof support.quote === 'string' ? support.quote.trim() : ''
-    const locator = typeof support.locator === 'string' ? support.locator.trim().slice(0, MAX_LOCATOR_CHARS) : ''
-    if (!citationId || !quote || quote.length > MAX_QUOTE_CHARS) return []
+    const locator = typeof support.locator === 'string' ? support.locator.trim() : ''
+    if (!citationId || !quote || quote.length > MAX_QUOTE_CHARS || locator.length > MAX_LOCATOR_CHARS) return []
     const verification = normalizeSupportVerification(support.verification)
     return [{ citationId, quote, ...(locator ? { locator } : {}), ...(verification ? { verification } : {}) }]
   })

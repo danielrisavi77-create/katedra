@@ -1,0 +1,39 @@
+{
+  "id": "dabar-medri-141",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:184:327364",
+    "urn": "urn:nbn:hr:184:327364"
+  },
+  "faculty": "MEDRI",
+  "profileId": "medri-medicina-diplomski",
+  "programme": "Rijeka - Medicina (integrirani), diplomski rad",
+  "workType": "d",
+  "discipline": "medicina",
+  "title": "USPOREDBA VENSKOG I PROTETSKOG PRESATKA PRI FEMOROPOPLITEALNOM PREMOŠTENJU (PAD)",
+  "year": 2015,
+  "topic": "Izbor materijala za premosnicu donjeg ekstremiteta",
+  "researchQuestion": "Koje se razlike u ishodima mogu očekivati između venskog i protetskog presatka?",
+  "language": "hr",
+  "wordCount": {
+    "min": 9000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "USPOREDBA VENSKOG I PROTETSKOG PRESATKA PRI FEMOROPOPLITEALNOM PREMOŠTENJU (PAD)"
+    ],
+    "authors": [
+      "Ratković, Tea"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:184:327364",
+      "medri:141"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:184:327364",
+      "https://dabar.srce.hr/islandora/object/medri:141"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:medri_141. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

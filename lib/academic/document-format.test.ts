@@ -100,6 +100,10 @@ describe('resolveDocumentFormat', () => {
     expect(unknown).toEqual(['custom'])
   })
 
+  it('student vidi ograničenje i kada profil s vlastitim stilom ima potvrđeni status', () => {
+    expect(formatNotes({ profileFound: true, status: 'verified', citation: 'custom' }).join(' ')).toContain('Provjera fakultetskog citatnog stila nije dostupna')
+  })
+
   it('izvještaj ne sadrži ocjenu ni tvrdnju o ispravnosti', () => {
     const text = formatReport(resolveDocumentFormat({ profileFound: true, font: 'Arial' })).map((line) => `${line.label} ${line.value}`).join(' ')
     expect(text).not.toMatch(/ispravn|usklađen|bodov|score|\/100|%/i)

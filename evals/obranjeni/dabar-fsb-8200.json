@@ -1,0 +1,40 @@
+{
+  "id": "dabar-fsb-8200",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:235:276939",
+    "urn": "urn:nbn:hr:235:276939"
+  },
+  "faculty": "FSB",
+  "profileId": "fsb-diplomski",
+  "programme": "Fakultet strojarstva i brodogradnje, diplomski rad",
+  "workType": "d",
+  "discipline": "tehnika",
+  "title": "Utjecaj toplinske obrade na mehanička svojstva aluminijeve legure",
+  "year": 2022,
+  "topic": "Veza svojstava aluminija i režima zagrijavanja",
+  "researchQuestion": "Kako režim toplinske obrade utječe na mehaničko ponašanje legure?",
+  "language": "hr",
+  "wordCount": {
+    "min": 15000,
+    "max": 24000
+  },
+  "exclusion": {
+    "titles": [
+      "Utjecaj toplinske obrade na mehanička svojstva aluminijeve legure",
+      "Influence of heat treatment on Aluminium alloys mechanical properties"
+    ],
+    "authors": [
+      "Živoder, Matija"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:235:276939",
+      "fsb:8200"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:235:276939",
+      "https://dabar.srce.hr/islandora/object/fsb:8200"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:fsb_8200. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

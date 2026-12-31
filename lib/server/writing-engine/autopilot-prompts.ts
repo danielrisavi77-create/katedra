@@ -1,3 +1,4 @@
+import { isFpzgPolitics, politicalSciencePlan } from '../../academic/political-science'
 // Upute modelu za korake autopilota: plan, nacrt poglavlja, sažetak, izjava, završni pregled.
 // Preseljeno iz lib/manuscript/autopilot.ts: doktrina pisanja živi samo na serveru.
 // Parseri odgovora (PLAN:JSON, PREGLED:JSON) ostaju u lib/manuscript/autopilot.ts.
@@ -217,6 +218,8 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     `STRUKA: ${pack.label}`,
     ...(input.spec ? [] : [`KANONSKA STRUKTURA STRUKE: ${canonical}`]),
     ...planProfileLines(profile),
+    ...(isFpzgPolitics(manuscript.meta, input.overlay?.unitId, profile?.label)
+      ? [politicalSciencePlan(manuscript.title, hasData)] : []),
     ...overlayPlanLines(input.overlay, manuscript.workType, { skipStructure: !!input.spec, hasData }),
     ...(manuscript.meta?.institution || manuscript.meta?.program ? [`USTANOVA I STUDIJ: ${[manuscript.meta.institution, manuscript.meta.program].filter(Boolean).join(', ')}`] : []),
     ...(mentor ? [`MENTOR: ${mentor}`] : []),

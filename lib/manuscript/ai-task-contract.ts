@@ -76,6 +76,8 @@ export interface SectionSnapshot {
 }
 
 export interface SourceSnapshot {
+  /** Potpis javnih metapodataka i sažetka iz pretrage. */
+  sourceProof?: string
   id: string
   title: string
   authors?: string
@@ -160,6 +162,7 @@ export interface SourceScreenSnapshot {
 }
 
 export interface EvidenceSnapshot {
+  passageProof?: string
   sourceId: string
   pageLabel: string | null
   /** `article`: službeni tekst propisa (server, lib/server/legal-texts); pageLabel je broj članka. Klijent ga ne šalje. */

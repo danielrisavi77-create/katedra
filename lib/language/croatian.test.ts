@@ -207,6 +207,7 @@ describe('pravopis', () => {
     expect(has('Obzirom na rezultate.', 'obzirom-na')).toBe(true)
     expect(has('S obzirom na rezultate.', 'obzirom-na')).toBe(false)
     expect(has('Treba da se napravi.', 'da-prezent')).toBe(true)
+    expect(has('Koliko brašna treba da bi se dobila propisana količina kruha?', 'da-prezent')).toBe(false)
     expect(has('Radio je sa kolegama.', 'sa-umjesto-s')).toBe(true)
     expect(has('Radio je sa sestrom i sa mnom.', 'sa-umjesto-s')).toBe(false)
     expect(has('Radio je s sestrom.', 's-umjesto-sa')).toBe(true)

@@ -1,3 +1,6 @@
+import { recoverScans } from './scan-ocr'
+import { proveRecord } from './material-proof'
+import { localPaper, desktopText } from './shared-library'
 // Dohvat PUNOG TEKSTA samo kad je zakonito otvoren (OA): Unpaywall, OpenAlex (sve otvorene lokacije), Europe PMC, CORE.
 // Bez zaobilazenja placenih zidova, bez sjenovitih knjiznica. Izvan API domena postuje se robots.txt.
 import { ingestText, recordFromPdfPages, recordFromWebPage, type PdfPagesInput } from '../../evidence/ingest'
@@ -44,7 +47,7 @@ export type FullTextFailure = 'needs_student' | 'not_open_access' | 'too_large' 
 
 export interface OpenLocation {
   url: string
-  via: 'candidate' | 'unpaywall' | 'openalex' | 'europepmc' | 'core' | 'web'
+  via: 'candidate' | 'unpaywall' | 'openalex' | 'europepmc' | 'core' | 'web' | 'library'
   license: string | null
   oaStatus: string | null
   version: string | null
@@ -415,8 +418,18 @@ function pageRefusal(page: PageText, candidate: FullTextCandidate): FullTextFail
  * ne zaustavljaju dohvat, nego se proba sljedeca kopija. Kopija koja nije izdavacka verzija (radna verzija, preprint,
  * prihvaceni rukopis) vrijedi kao tekst za tvrdnje, ali bez oznaka stranica (pagination: dropped).
  */
-export async function ingestOpenFullText(candidate: FullTextCandidate, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
+async function readOpenFullText(candidate: FullTextCandidate, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
   const sourceId = `src_${stableHash(candidate.doi ?? candidate.openalexId ?? candidate.oaPdfUrl ?? candidate.webPdfUrl ?? candidate.title).slice(0, 10)}`
+  const cached = (candidate.doi && localPaper(candidate.doi, options.env)) || desktopText(candidate.doi, candidate.oaPdfUrl, options.env)
+  if (cached && (!candidate.title.trim() || titleAgreement(candidate.title, cached.title) >= 0.9)) {
+    try {
+      const record = ingestText(sourceId, 'library.txt', cached.title + '\n\n' + cached.body, options.now)
+      if (isUsableFullText(record) && belongsToWork(record, { title:cached.title, families:[], doi:cached.doi })) {
+        return {ok:true,record:withoutPagination(record),pagination:'dropped',retrievedAt:new Date(cached.updated*1000).toISOString(),
+          location:{url:cached.url,via:'library',license:cached.license,oaStatus:null,version:null}}
+      }
+    } catch { /* prevelik ili nečitljiv zapis, nastavi uobičajenim putem */ }
+  }
   let accepted: { record: EvidenceSourceRecord; pagination: Pagination } | null = null
   let hard: { message: string } | null = null
   // Identitet djela za provjeru PDF-a: naslov i autori kandidata, a bez naslova (ruta prima samo DOI) iz registra.
@@ -443,7 +456,10 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
         extracted = await withExtractionSlot(async () => {
           // Čekanje reda ne smije produljiti rok rute: ekstrakcija koja nije počela do roka više ne počinje.
           if (options.deadline !== undefined && (options.clock ?? Date.now)() > options.deadline) return null
-          return (options.extractPdf ?? extractPdfInWorker)(bytes)
+          const parsed = await (options.extractPdf ?? extractPdfInWorker)(bytes)
+          if (!("pages" in parsed)) return parsed
+          const budget = options.deadline === undefined ? 155000 : options.deadline - (options.clock ?? Date.now)()
+          return recoverScans(parsed, bytes, budget)
         })
         if (!extracted) return 'deadline'
       } catch {
@@ -498,4 +514,9 @@ export async function ingestOpenFullText(candidate: FullTextCandidate, options: 
   const done = accepted as { record: EvidenceSourceRecord; pagination: Pagination } | null
   if (!done) return { ok: false, code: 'ingest_failed', attempts: [] }
   return { ok: true, record: { ...done.record, fileName: got.fileName }, location: got.location, retrievedAt: got.retrievedAt, pagination: done.pagination }
+}
+
+export async function ingestOpenFullText(candidate: FullTextCandidate, options: FullTextOptions = {}): Promise<IngestFullTextResult> {
+  const result = await readOpenFullText(candidate, options)
+  return result.ok ? { ...result, record: proveRecord(result.record, candidate) } : result
 }

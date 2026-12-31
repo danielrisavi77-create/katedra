@@ -12,6 +12,7 @@
  * dosadašnje pravilo: samo službena tijela i Hrčak (web-pdf-policy.ts).
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { proveSource } from './material-proof'
 import { cleanDoi } from './normalize'
 import { SOURCE_LINK_TOKEN, WEB_HIT_LIMITS, webUrl, webUrlKey, type WebHit, type WebSearchAnswer } from '../../manuscript/source-web'
 import type { SourceCandidate } from './types'
@@ -81,10 +82,14 @@ export function withReadLink<T extends SourceCandidate>(candidate: T, proven: Re
   const { webPageUrl, ...rest } = candidate
   const out = rest as T
   const pageKey = webPageUrl ? webUrlKey(webPageUrl) : null
-  if (!key || !webPageUrl || !pageKey || !proven.has(pageKey)) return out
+  if (!key) return out
+  // A web hit supplied by a client is not registry evidence.
+  if (!webPageUrl || !pageKey || !proven.has(pageKey)) {
+    return candidate.provider.some((p) => p !== 'web' && p !== 'web-landing') ? proveSource(out) : out
+  }
   const url = isHrcakFile(candidate.webPdfUrl ?? null) ? candidate.webPdfUrl as string : readableUrl(webPageUrl)
   if (!url || !isLinkAllowed(url)) return out
   const openalex = !candidate.doi ? /^openalex:(W[1-9]\d{0,14})$/.exec(candidate.id)?.[1] ?? null : null
   const subject: LinkSubject = { url, title: candidate.title, type: candidate.type, doi: cleanDoi(candidate.doi), openalex }
-  return { ...out, readLink: { url, token: signLink(key, 'read', binding, subject, now), ...(openalex ? { openalex } : {}) } }
+  return proveSource({ ...out, readLink: { url, token: signLink(key, 'read', binding, subject, now), ...(openalex ? { openalex } : {}) } })
 }

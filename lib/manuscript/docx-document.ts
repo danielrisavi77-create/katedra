@@ -497,7 +497,8 @@ export function buildManuscriptDocument(
       introAt = body.length
       body.push(sectionHeading(section.title, section.numbered, false))
     } else {
-      body.push(sectionHeading(section.title, section.numbered))
+      const keywords = /^(kljucne rijeci|keywords)\b/.test(normalizeSectionTitle(section.title))
+      body.push(sectionHeading(section.title, section.numbered, keywords ? false : undefined))
     }
     const ctx: BodyContext = { notes, format, numbered: section.numbered, bibliography, line, style: manuscript.meta.displayStyle }
     for (const block of section.blocks) {
@@ -601,6 +602,10 @@ export function buildManuscriptDocument(
       ],
     },
     sections: [
+      ...(format.titlePage.value.outerCover ? [{
+        properties: { page },
+        children: titlePageChildren(model, { ...titlePage, mentor: '' }, manuscript.workType, format),
+      }] : []),
       // Naslovnica: vlastiti odjeljak bez podnožja, pa nema broja stranice.
       { properties: { page }, children: titlePageChildren(model, titlePage, manuscript.workType, format) },
       ...bodySections(body, introAt, scheme, page),

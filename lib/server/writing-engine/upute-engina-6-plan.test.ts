@@ -121,3 +121,15 @@ describe('upute potpoglavlja', () => {
     expect(MIN_TABLE_PART_WORDS).toBe(MIN_SUBCHAPTER_WORDS_TABLE)
   })
 })
+
+it('čuva populaciju i vrstu građe samo u planu politologije FPZG-a', () => {
+  const plan = (title: string, profileId = 'fpzg-politologija-diplomski') => {
+    const manuscript = { ...createManuscript({ projectId: 'p', title, workType: 'd' }), meta: { profileId } }
+    return buildPlanMessages({ manuscript, discipline: 'drustvene' })[0].content
+  }
+  expect(plan('Volontiranje studenata')).toContain('iskustvo ispitanika')
+  expect(plan('Hladni rat na filmu')).toContain('film, scenarij ili tuđi opis')
+  expect(plan('Nova desnica')).toContain('inačice pojma')
+  expect(plan('Nova desnica')).toContain('nalaz iz prethodnog slučaja')
+  expect(plan('Nova desnica', 'fpzg-novinarstvo-diplomski')).not.toContain('inačice pojma')
+})

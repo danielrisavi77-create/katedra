@@ -94,11 +94,13 @@ canonical staging release gate or activate production flags.
 ## Lekta boundary and claims bridge (RP11)
 
 `GATE_EXCLUDED_STEPS` in `lib/agents/gate-verifier.ts` is the same list as
-`ISKLJUCENI_KORACI` in katedra-pkg `service/app.py` (f01e234). The service never
+`ISKLJUCENI_KORACI` in katedra-pkg `service/export_gate_contract.py`. The service never
 runs these steps (`gate.py --iskljuci`): document form (`pravila`, `odlomci`,
-`fusnote`, `literatura`, `prikazi`, `metapodaci`) belongs to Lekta, and
+`fusnote`, `literatura`, `prikazi`, `metapodaci`, `reference`, `predaja_docx`) belongs to Lekta, and
 `revizije`, `motor`, `motor_audit` and `izmjene` have no input in the service.
-A change goes into the service first, then into this list.
+Regenerate `service/gate-contract.json` in katedra-pkg and copy the identical file
+to `lib/agents/gate-contract.json`. Release the service first. The client blocks
+unversioned success responses and incomplete phase reports without retrying the paid step.
 
 - An excluded step reported as `iskljuceno` / `gate_step_excluded` is not a
   Katedra finding: it is not shown as an issue (previously it surfaced as

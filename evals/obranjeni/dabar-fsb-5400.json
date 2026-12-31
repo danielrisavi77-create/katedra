@@ -1,0 +1,40 @@
+{
+  "id": "dabar-fsb-5400",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:235:451189",
+    "urn": "urn:nbn:hr:235:451189"
+  },
+  "faculty": "FSB",
+  "profileId": "fsb-diplomski",
+  "programme": "Fakultet strojarstva i brodogradnje, diplomski rad",
+  "workType": "d",
+  "discipline": "tehnika",
+  "title": "Utjecaj parametara precipitacijskog očvrsnuća na abrazijsku otpornost aluminijeve legure",
+  "year": 2019,
+  "topic": "Toplinska obrada aluminija i trošenje površine",
+  "researchQuestion": "Kako izbor parametara očvršćivanja utječe na otpornost legure na abraziju?",
+  "language": "hr",
+  "wordCount": {
+    "min": 15000,
+    "max": 24000
+  },
+  "exclusion": {
+    "titles": [
+      "Utjecaj parametara precipitacijskog očvrsnuća na abrazijsku otpornost aluminijeve legure",
+      "The effect of precipitation-hardening conditions on abrasion resistance of aluminium alloy"
+    ],
+    "authors": [
+      "Jelenski, Antonio Dominik"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:235:451189",
+      "fsb:5400"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:235:451189",
+      "https://dabar.srce.hr/islandora/object/fsb:5400"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:fsb_5400. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

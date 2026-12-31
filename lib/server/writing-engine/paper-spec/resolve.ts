@@ -280,6 +280,9 @@ function overlayRanks(labels: readonly string[] | null | undefined): Map<string,
 function orderByOverlay(parts: Part[], ranks: Map<string, number>): Part[] {
   const frontRoles: PaperSectionRole[] = ['izjava', 'sadrzaj', 'kljucne_rijeci', 'pomocni']
   const rank = (part: Part): number => {
+    if (part.role === 'kljucne_rijeci' && ranks.has('sazetak') && parts.some(p => p.role === 'sazetak')) {
+      return (ranks.get('sazetak') ?? 0) + 0.5
+    }
     if (frontRoles.includes(part.role)) return -1
     return ranks.get(part.role === 'sazetak_strani' ? 'sazetak' : part.role) ?? ranks.get('body') ?? 0
   }

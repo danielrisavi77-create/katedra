@@ -1,0 +1,139 @@
+[
+  {
+    "host": "www.ohchr.org",
+    "author": "ujedinjeni narodi",
+    "pattern": " (adopted \\d{1,2} [a-z]+ (\\d{4}) by general assembly resolution) ",
+    "title": "{heading}",
+    "year": "$2",
+    "heading": "^(.{12,200}) ohchr$",
+    "requires": [
+      "welcome to the united nations",
+      "{heading} $1"
+    ]
+  },
+  {
+    "host": "www.unoosa.org",
+    "author": "ujedinjeni narodi",
+    "pattern": " annex (treaty on .{25,250}?) the states parties to this treaty ",
+    "title": "$1",
+    "year": "1967",
+    "requires": [
+      "united nations office for outer space affairs",
+      "one thousand nine hundred and sixty seven",
+      "resolution adopted by the general assembly"
+    ]
+  },
+  {
+    "host": "www.1000dokumente.de",
+    "author": "njemacki reich",
+    "pattern": " (die verfassung des deutschen reichs vom \\d{1,2} [a-z]+ (\\d{4})) das deutsche volk ",
+    "title": "$1",
+    "year": "$2",
+    "requires": [
+      "artikel 1"
+    ]
+  },
+  {
+    "host": "www.legislation.gov.uk",
+    "author": "parliament of the united kingdom",
+    "pattern": " (.{3,90}? act (\\d{4})) you are here uk public general acts \\2 c (\\d+) (?:part [ivx]+ )?(?:chapter [ivx]+ )?section (\\d+) ",
+    "title": "{heading} c $3 izvorno doneseni tekst clanak $4",
+    "year": "$2",
+    "heading": "^(.{3,90} act \\d{4})$",
+    "requires": [
+      "{heading} you are here",
+      "this is the original version as it was originally enacted"
+    ],
+    "path": "/ukpga/$2/$3/section/$4/enacted"
+  },
+  {
+    "host": "www.conseil-constitutionnel.fr",
+    "author": "assemblee nationale",
+    "pattern": " page (declaration of .{10,130}? of \\d{1,2} [a-z]+ (\\d{4})) share ",
+    "title": "$1",
+    "year": "$2",
+    "requires": [
+      "the representatives of the french people formed into a national assembly"
+    ]
+  },
+  {
+    "host": "www.echr.coe.int",
+    "author": "vijece europe",
+    "pattern": " convention for the protection of human rights and fundamental freedoms rome \\d+ [ivx]+ (\\d{4}) ",
+    "title": "europska konvencija za zastitu ljudskih prava i temeljnih sloboda konsolidirani tekst s protokolima",
+    "year": "$1",
+    "requires": [
+      "european court of human rights council of europe",
+      "european convention on human rights as amended by protocols"
+    ]
+  },
+  {
+    "host": "avalon.law.yale.edu",
+    "author": "arapska liga",
+    "pattern": " (pact of the league of arab states) [a-z]+ \\d{1,2} (\\d{4}) (?:\\d+ )?art 1 ",
+    "title": "$1",
+    "year": "$2",
+    "requires": [
+      "art 2 art 3 art 4"
+    ]
+  },
+  {
+    "host": "www.constituteproject.org",
+    "author": "egipat",
+    "pattern": " egypt (\\d{4}) rev (\\d{4}) (?:historical )?(?:translated by|preamble) ",
+    "title": "egypt s constitution of $1 with amendments through $2 constitute project",
+    "year": "$2",
+    "path": "/constitution/Egypt_$2",
+    "requires": [
+      "preamble",
+      "article 1"
+    ]
+  },
+  {
+    "host": "www.constituteproject.org",
+    "author": "egipat",
+    "pattern": " egypt (\\d{4}) (?:historical )?(?:translated by|preamble) ",
+    "title": "egypt s constitution of $1 constitute project",
+    "year": "$1",
+    "path": "/constitution/Egypt_$1",
+    "requires": [
+      "preamble",
+      "article 1"
+    ]
+  },
+  {
+    "host": "www.constituteproject.org",
+    "author": "sirija",
+    "pattern": " syrian arab republic (\\d{4}) rev (\\d{4}) (?:historical )?(?:translated by|preamble) ",
+    "title": "syrian arab republic s constitution of $1 with amendments through $2 constitute project",
+    "year": "$2",
+    "path": "/constitution/Syria_$2",
+    "requires": [
+      "preamble",
+      "article 1"
+    ]
+  },
+  {
+    "host": "www.constituteproject.org",
+    "author": "sirija",
+    "pattern": " syrian arab republic (\\d{4}) (?:historical )?(?:translated by|preamble) ",
+    "title": "syrian arab republic s constitution of $1 constitute project",
+    "year": "$1",
+    "path": "/constitution/Syria_$1",
+    "requires": [
+      "preamble",
+      "article 1"
+    ]
+  },
+  {
+    "host": "constitutionnet.org",
+    "author": "sirija",
+    "pattern": " constitutional declaration (\\d{1,2} [a-z]+ (\\d{4})) automated translation ",
+    "title": "constitutional declaration of the syrian arab republic $1 constitutionnet automatizirani prijevod",
+    "year": "$2",
+    "requires": [
+      "constitutional declaration of the syrian arab republic table of",
+      "president of the syrian arab republic"
+    ]
+  }
+]

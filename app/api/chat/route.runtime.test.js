@@ -953,7 +953,13 @@ describe('POST /api/chat academic AI-policy gate (owner decision 2026-12-11)', (
       mocks.resolveCapability.mockImplementation(resolveCapability)
       setupPolicyCase()
 
-      const response = await POST(request(taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, {}, { profileId: 'fpzg-politologija-diplomski' })))
+      const body = taskBody({ kind: 'chapter_draft', sectionId: 'analiza' }, {}, { profileId: 'fpzg-politologija-diplomski' })
+      const blocked = await POST(request(body))
+      expect(blocked.status).toBe(400)
+      expect(await blocked.json()).toMatchObject({ reason: 'source_material_required' })
+      expect(globalThis.fetch).not.toHaveBeenCalled()
+      body.context.materials = [{ name: 'Moje bilješke', text: 'U razgovorima se ističe nedostatak pristupačnog prijevoza.' }]
+      const response = await POST(request(body))
       await response.text()
 
       expect(response.status).toBe(200)

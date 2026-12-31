@@ -6,13 +6,16 @@ import { DATA_MARKER, type ResearchDesign } from './no-data'
 /** Shema bez rečenice koja na nju upućuje čita se kao ukras (test engina 2026-12-22: dvije od četiri sheme nisu spomenute). */
 const FIGURE_RULE = 'Slike i sheme imaju natpis i izvor; svaka je spomenuta u tekstu brojem prije nego što se pojavi ("Shema 2 prikazuje ..."), a rečenica iza nje kaže što se iz nje čita.'
 
+const TECHNICAL_COMPARISON = 'Za usporedbu navedi referentno stanje, što se mijenja, što ostaje stalno i kojim se kriterijem provjerava odstupanje. Razdvoji simulaciju, tuđe mjerenje i vlastiti rezultat. Za materijale usporedi sastav, početno stanje i režim obrade prije prijenosa nalaza. Kod modela navedi jedinice, pretpostavke i granice parametara. Razlikuj podatke za kalibraciju od neovisne provjere. Ne izmišljaj prag prihvatljivosti.'
+
 export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
   drustvene: [
-    'Teza koja se dade osporiti provlači se kroz sva poglavlja i zatvara u zaključku.',
-    'Za završni i diplomski rad najmanje dvije različite perspektive na temu; svaki pojam teorijskog dijela kasnije se koristi u analizi.',
+    'Usporedi datirane tekstove. Za politiku veži ovlast uz dokaz učinka.',
+    'Osporivu tezu prati do zaključka. Završni i diplomski traže dva gledišta. Svaki teorijski pojam kasnije se koristi u analizi.',
   ],
   ekonomija: [
     'Vlastita tablica ili izračun je obvezna kad su podaci priloženi, s izvorom "Izvor: autorov izračun prema ..."; bez priloženih podataka piše se postupak izračuna i označeno mjesto za rezultat, bez izmišljenih brojki.',
+    'Za svaku varijablu poveži definiciju, izvor i način izračuna. Uskladi tok ili stanje, jedinicu, nazivnik, učestalost i razdoblje. Kod volatilnosti navedi duljinu prozora. Razlikuj udio od učinkovitosti i povezanost od uzroka.',
     'Brojka iz prikaza ne prepisuje se u prozu bez veze na prikaz; razdoblje i osnova moraju biti usporedivi.',
   ],
   pravo: [
@@ -25,7 +28,7 @@ export const DISCIPLINE_RULES: Record<DisciplineId, readonly string[]> = {
     'Etičko povjerenstvo i privola ispitanika navode se u metodama; statistika s testom, razinom značajnosti i veličinom uzorka.',
   ],
   tehnika: [
-    FIGURE_RULE,
+    FIGURE_RULE, TECHNICAL_COMPARISON,
     'Evaluacija se temelji na mjerenjima: postav, metrika, rezultat i usporedba s postojećim rješenjem.',
   ],
   humanistika: [
@@ -72,17 +75,19 @@ const REVIEW_RULES: readonly string[] = [
 ]
 /** Zdravstveni pregled: razina dokaza uz intervenciju i ljestvica u tablici, onako kako ih traži praksa utemeljena na dokazima. */
 const CLINICAL_REVIEW_RULES: readonly string[] = [
+  'Provjeri izvještavaju li različiti članci o istoj skupini bolesnika. Naknadno praćenje iste skupine ne računaj kao neovisni uzorak. Uz stopu navedi nazivnik i vremenski horizont.',
+  'Usporedi intervencije za istu populaciju, ishod i trajanje praćenja. Razlikuj zamjenski od kliničkog ishoda, korist od štete i godinu smjernice od godine studije. Povijesnu preporuku ne predstavljaj kao današnju.',
   'Uz svaku intervenciju stoji razina dokaza: ocjena iz samog izvora (npr. GRADE, "niska sigurnost dokaza"), a kad je izvor nema, vrsta istraživanja iz koje nalaz dolazi (sustavni pregled, randomizirano, opažajno, stručno mišljenje); razinu ne pogađaj.',
   'Ljestvica procjene, klasifikacija ili stupnjevanje koje građa opisuje donosi se i tablicom (čestice ili stupnjevi, bodovi, granica rizika) s izvorom; vrijednost koje u građi nema ostaje izostavljena i navedena u RUČNO PROVJERI.',
 ]
 /** Pregledni tehnički rad: nema ni mjerenja ni vlastitog rješenja, pa ni proračuna koji bi ga dokazivao. */
 const TECHNICAL_REVIEW_RULES: readonly string[] = [
-  FIGURE_RULE,
+  FIGURE_RULE, TECHNICAL_COMPARISON,
   'Pregledni rad uspoređuje rješenja i vrijednosti iz izvora po istim kriterijima, s jedinicama i uvjetima u kojima su dobivene; vlastitog mjerenja, uređaja, implementacije i proračuna nema.',
 ]
 /** Tehnički rad bez mjerenja studenta: računski primjer ili javni skup podataka. */
 const TECHNICAL_NO_DATA_RULES: readonly string[] = [
-  FIGURE_RULE,
+  FIGURE_RULE, TECHNICAL_COMPARISON,
   'Bez vlastitih mjerenja rad nosi proračun ili analiza javnog skupa podataka: ulazni podaci, formule, jedinice, rezultat i usporedba s vrijednostima iz izvora.',
 ]
 

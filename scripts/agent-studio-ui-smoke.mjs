@@ -4,7 +4,7 @@ const baseUrl = String(process.env.KATEDRA_INTEGRATION_URL || 'http://localhost:
 const projectId = 'agent-studio-ui-smoke-project'
 
 const { chromium } = await import('playwright')
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await context.newPage()
 const pageErrors = []

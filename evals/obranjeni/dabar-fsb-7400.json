@@ -1,0 +1,40 @@
+{
+  "id": "dabar-fsb-7400",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:235:708194",
+    "urn": "urn:nbn:hr:235:708194"
+  },
+  "faculty": "FSB",
+  "profileId": "fsb-diplomski",
+  "programme": "Fakultet strojarstva i brodogradnje, diplomski rad",
+  "workType": "d",
+  "discipline": "tehnika",
+  "title": "Uređaj za ispitivanje nosača kabelskih polica",
+  "year": 2021,
+  "topic": "Mehaničko ispitivanje elemenata kabelskih instalacija",
+  "researchQuestion": "Kako oblikovati napravu koja ponovljivo mjeri nosivost oslonaca kabelskih polica?",
+  "language": "hr",
+  "wordCount": {
+    "min": 15000,
+    "max": 24000
+  },
+  "exclusion": {
+    "titles": [
+      "Uređaj za ispitivanje nosača kabelskih polica",
+      "Cable tray load testing device"
+    ],
+    "authors": [
+      "Antolić, Zdravko"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:235:708194",
+      "fsb:7400"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:235:708194",
+      "https://dabar.srce.hr/islandora/object/fsb:7400"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:fsb_7400. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

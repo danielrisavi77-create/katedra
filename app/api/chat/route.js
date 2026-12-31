@@ -40,6 +40,7 @@ import { ACADEMIC_POLICY_GUARD, KATEDRA_SYSTEM_BOUNDARY, MAX_SYSTEM_PROMPT_CHARS
 import { admitSources, encodeVerdictFrame, overrideStatement, refusalMessage, screeningKey, signScreenAnswer } from '@/lib/server/sources/verdict-token'
 import { topicNormal } from '@/lib/manuscript/source-verdict'
 import { signWebAnswer } from '@/lib/server/sources/source-link'
+import { enqueueWeb } from '@/lib/server/sources/shared-library'
 import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
 import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '@/lib/server/writing-engine'
 
@@ -131,7 +132,7 @@ async function handlePOST(req, requestContext = {}) {
     return json(503, { error: 'AI pristup trenutno nije konfiguriran za siguran rad.' })
   }
 
-  const projectResult = await resolveOwnedProjectResult(db, { userId, projectId })
+  const projectResult = await resolveOwnedProjectResult(db, { userId, projectId, ...(taskRequest ? { withUnit: true } : {}) })
   if ('error' in projectResult) {
     logAiEvent({ eventName: 'chat_project_lookup_failed', requestId, userId, projectId, errorCode: safeErrorCode(projectResult.error), outcome: 'failed' }, 'error')
     return json(503, { error: 'Projekt trenutačno nije moguće provjeriti.' })
@@ -203,12 +204,12 @@ async function handlePOST(req, requestContext = {}) {
     }
     const { profile, overlay } = resolved
     try {
-      engineContext = { ...taskRequest, profile, overlay }
+      engineContext = { ...taskRequest, profile, overlay, projectUnitId: project.unitId || null }
       messages = buildTaskMessages(taskRequest.task, engineContext)
       if (taskRequest.photo) messages = withMentorPhoto(messages, taskRequest.photo)
     } catch (taskError) {
       // Vlastite hrvatske poruke stroja (npr. nema poglavlja za sažetak), nikad tekst iznimke treće strane.
-      if (taskError instanceof WritingTaskInputError) return json(400, { error: taskError.message })
+      if (taskError instanceof WritingTaskInputError) return json(400, { error: taskError.message, ...(taskError.reason ? { reason: taskError.reason } : {}) })
       throw taskError
     }
     const built = validateChatRequest({ messages })
@@ -755,7 +756,11 @@ async function handlePOST(req, requestContext = {}) {
           }
         }
         if (ping) clearInterval(ping)
-        if (webCollector) controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })))))
+        if (webCollector) {
+          const answer = signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })
+          enqueueWeb(answer.hits)
+          controller.enqueue(encoder.encode(encodeTextDeltaFrame(JSON.stringify(answer))))
+        }
         if (screenTask) {
           // Potpisane presude tek nakon uspjesne naplate: pad naplate znaci da nema presude (fail closed, izvor ne ulazi).
           await consume()

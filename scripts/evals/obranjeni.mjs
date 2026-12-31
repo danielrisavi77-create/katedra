@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Katedra naspram obranjenih radova. Slucajevi (evals/obranjeni/*.json) nose SAMO metapodatke; izvornik dolazi
 // pri pokretanju iz lokalne mape izvan gita (--originals ili KATEDRA_OBRANJENI_DIR: <id>.pdf|txt|md|json).
-//   node scripts/evals/obranjeni.mjs [--cases=evals/obranjeni] [--originals=<mapa>] [--manuscripts=<mapa>] [--out=evals/obranjeni-out]
+//   node scripts/evals/obranjeni.mjs [--cases=evals/obranjeni] [--originals=<mapa>] [--manuscripts=<mapa>] [--abstracts=<JSON po id-u s poljima urn i abstract>] [--out=evals/obranjeni-out]
 //        [--label=ime] [--only=id1,id2] [--client=<modul>] [--max-usd=N] [--dry] [--force] [--packet] [--seed=tekst]
 //        [--pack=public/katedra-pack.json] [--statuses=verified,partial] [--priority=verified]
 //        [--provider=datoteke [--available=anthropic] [--izvori=<mapa>] [--puni-tekst=N|0]]
@@ -25,6 +25,7 @@
 // Izlaz: 0 u redu (i preskoceno), 1 pala tvrda provjera ili sličnost iznad praga, 2 neispravna uporaba.
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
+import { compareBody, prepareOriginalPdf } from './obranjeni-pdf.mjs'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -44,9 +45,22 @@ async function loadLib() {
 }
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'))
+// --crossref=<json> is a separate trusted registry snapshot keyed by lowercase API URL.
+// Leave imported booleans untrusted even when the snapshot is absent.
+const records = opt('crossref') ? readJson(resolve(ROOT, opt('crossref'))) : {}
+const acts = opt('narodne-novine') ? readJson(resolve(ROOT, opt('narodne-novine'))) : {}
+// --documents=<json> is a trusted local extraction keyed by manuscript URL or DOI URL.
+// Never read evidence from a manuscript or fetch links supplied by its author.
+const documents = opt('documents') ? readJson(resolve(ROOT, opt('documents'))) : {}
+async function auditManuscript(lib, entry, manuscript) {
+  entry.sourceAudit = await lib.auditSources(manuscript.sources, records, acts, documents)
+  return { ...manuscript, sources: manuscript.sources.map((s, i) => ({ ...s, verified: entry.sourceAudit[i].verified })) }
+}
 const toManuscript = (text, title) => ({ title, sections: [{ title: 'Rad', text }], sources: [] })
 
-function loadOriginal(dir, id) {
+const abstracts = opt('abstracts') ? readJson(resolve(ROOT, opt('abstracts'))) : null
+function loadOriginal(dir, c) {
+  const id = c.id
   if (!dir) return null
   const json = join(dir, `${id}.json`)
   if (existsSync(json)) return readJson(json)
@@ -54,7 +68,11 @@ function loadOriginal(dir, id) {
   const pdf = join(dir, `${id}.pdf`)
   if (existsSync(pdf)) {
     const r = spawnSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-    if (r.status === 0 && r.stdout.trim()) return toManuscript(r.stdout, id)
+    if (r.status === 0 && r.stdout.trim()) {
+      const prepared = prepareOriginalPdf(r.stdout, c)
+      if (prepared.error) return prepared
+      return { ...toManuscript(prepared.text, id), pdfRange: prepared.pdfRange }
+    }
     return { error: 'PDF se ne moze pretvoriti (treba pdftotext) ili nema teksta; dostavi <id>.txt.' }
   }
   return null
@@ -131,7 +149,8 @@ async function main() {
 
   for (const c of cases) {
     const caseFile = join(outDir, 'slucajevi', `${c.id}.json`)
-    const cached = existsSync(caseFile) && !flag('force') ? readJson(caseFile) : null
+    const offlineImport = manuscriptsDir && !live && !fileMode
+    const cached = !offlineImport && existsSync(caseFile) && !flag('force') ? readJson(caseFile) : null
     if (cached?.entry?.status === 'izmjereno') { entries.push(cached.entry); push(outcomes, c.profileId, cached.outcome); continue }
     if (stopped) { entries.push({ id: c.id, profileId: c.profileId, status: 'zaustavljeno', reason: 'proračun iscrpljen; pokreni ponovno za nastavak' }); continue }
 
@@ -165,18 +184,19 @@ async function main() {
     if (!katedra) { entry.reason = live ? 'nema Katedrina rada' : `preskočeno: ${client ? liveBlock : 'nema ključa'}`; entries.push(entry); continue }
 
     // 2. Tvrde provjere i procjena curenja
-    const hard = lib.runHardChecks(katedra, c, spec, exclusion)
+    const hard = lib.runHardChecks(await auditManuscript(lib, entry, katedra), c, spec, exclusion)
     entry.hard = hardEntry(hard)
+    if (abstracts) entry.abstractComparison = lib.compareAbstract(katedra.sections, c.repository.urn, abstracts[c.id])
     if (hard.counts.leakedSources) exclusionFailures.push(c.id)
 
     // 3. Izvornik, slicnost, sudac
-    const original = loadOriginal(originalsDir, c.id)
+    const original = loadOriginal(originalsDir, c)
     if (!original || original.error) {
       entry.reason = original?.error ?? 'nema izvornika (dostavi <id>.pdf ili .txt u --originals)'
       entries.push(entry); continue
     }
     const sim = lib.compareToOriginal(katedra.sections.map((s) => s.text).join('\n'), original.sections.map((s) => s.text).join('\n'))
-    entry.similarity = { coverage: sim.coverage, longestRun: sim.longestRun, flagged: sim.flagged, reasons: sim.reasons }
+    entry.similarity = { body: compareBody(lib, katedra, original), pdfRange: original.pdfRange, coverage: sim.coverage, longestRun: sim.longestRun, flagged: sim.flagged, reasons: sim.reasons }
     let pairwise = null
     if (live) {
       if (!guard.canStart(est === null ? null : Math.max(0, (est ?? 0) - usd))) { stopped = true; entry.status = 'zaustavljeno'; entry.reason = 'proračun iscrpljen prije suđenja'; entries.push(entry); continue }
@@ -191,13 +211,13 @@ async function main() {
     entry.cost = { usd: live ? usd : null, seconds: (Date.now() - started) / 1000 }
     const outcome = { caseId: c.id, measured: entry.status === 'izmjereno', hardOk: hard.ok, similarityFlagged: sim.flagged, pairwiseOk: Boolean(pairwise?.ok), tally: pairwise?.tally ?? { win: 0, tie: 0, loss: 0 }, lostCriteria: entry.pairwise?.lostCriteria ?? [], tiedCriteria: entry.pairwise?.tiedCriteria ?? [] }
     push(outcomes, c.profileId, outcome)
-    writeFileSync(caseFile, JSON.stringify({ entry, outcome }, null, 1))
+    if (!offlineImport || !existsSync(caseFile)) writeFileSync(caseFile, JSON.stringify({ entry, outcome }, null, 1))
     entries.push(entry)
   }
 
   // Matrica nad profilima paketa (verificirani prvi)
   const matrix = lib.matrixReport(lib.matrixProfiles(pack.profiles, statuses), outcomes, { priority })
-  const report = { version: 1, label, mode: fileMode ? 'datoteke (bez API ključeva)' : live ? 'živo' : 'bez poziva modela', judgeSameProvider: entries.some((e) => e.judgeIndependence === 'same-provider'), generatedAt: new Date().toISOString(), budget: { maxUsd, spentUsd: guard.spent, estimateUsd: models ? cases.reduce((s, c) => s + (estimateOf(c).usd ?? 0), 0) : null }, cases: entries, matrix }
+  const report = { version: 1, label, mode: fileMode ? 'datoteke (bez API ključeva)' : live ? 'živo' : manuscriptsDir ? 'uvezeni rukopisi bez poziva modela' : 'bez poziva modela', judgeSameProvider: entries.some((e) => e.judgeIndependence === 'same-provider'), generatedAt: new Date().toISOString(), budget: { maxUsd, spentUsd: guard.spent, estimateUsd: models ? cases.reduce((s, c) => s + (estimateOf(c).usd ?? 0), 0) : null }, cases: entries, matrix }
   mkdirSync(outDir, { recursive: true })
   writeFileSync(join(outDir, `${label}.json`), JSON.stringify(report, null, 1))
   writeFileSync(join(outDir, `${label}.md`), lib.renderMarkdown(report))
@@ -206,8 +226,9 @@ async function main() {
     const items = []
     for (const c of cases) {
       const k = join(outDir, 'rukopisi', `${c.id}.json`)
-      const kat = existsSync(k) ? readJson(k) : manuscriptsDir && existsSync(join(manuscriptsDir, `${c.id}.json`)) ? readJson(join(manuscriptsDir, `${c.id}.json`)) : null
-      const orig = loadOriginal(originalsDir, c.id)
+      const imported = manuscriptsDir && join(manuscriptsDir, `${c.id}.json`)
+      const kat = imported && existsSync(imported) ? readJson(imported) : existsSync(k) && (!manuscriptsDir || live || fileMode) ? readJson(k) : null
+      const orig = loadOriginal(originalsDir, c)
       if (kat && orig && !orig.error) items.push({ caseId: c.id, katedra: mdOf(kat), original: mdOf(orig) })
     }
     if (items.length) {
@@ -223,8 +244,8 @@ async function main() {
     } else console.error('Slijepi paket: nema parova (treba Katedrin rad i izvornik).')
   }
 
-  const measured = entries.filter((e) => e.status === 'izmjereno').length
-  console.error(`Slučajeva: ${entries.length}, izmjereno: ${measured}, preskočeno: ${entries.filter((e) => e.status === 'preskoceno').length}, zaustavljeno: ${entries.filter((e) => e.status === 'zaustavljeno').length}. Izvješće: ${join(outDir, `${label}.md`)}`)
+  console.error(lib.comparisonSummary(entries))
+  console.error(`Slučajeva: ${entries.length}, bez suđenja (preskočeno): ${entries.filter((e) => e.status === 'preskoceno').length}, zaustavljeno: ${entries.filter((e) => e.status === 'zaustavljeno').length}. Izvješće: ${join(outDir, `${label}.md`)}`)
   const bad = entries.filter((e) => (e.hard && !e.hard.ok) || e.similarity?.flagged)
   if (bad.length) { console.error(`Pali: ${bad.map((e) => e.id).join(', ')}`); process.exitCode = 1 }
 }
@@ -322,12 +343,13 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
   }
 
   // Plan i odlomci iz pisanja: pokrivenost po poglavlju mjeri se istom građom koju su poglavlja dobila.
-  const hard = lib.runHardChecks(katedra, c, spec, exclusion, extras)
+  const hard = lib.runHardChecks(await auditManuscript(lib, entry, katedra), c, spec, exclusion, extras)
   entry.hard = hardEntry(hard)
-  const original = loadOriginal(originalsDir, c.id)
+  if (abstracts) entry.abstractComparison = lib.compareAbstract(katedra.sections, c.repository.urn, abstracts[c.id])
+  const original = loadOriginal(originalsDir, c)
   if (!original || original.error) return { entry: { ...entry, status: 'preskoceno', reason: original?.error ?? 'nema izvornika (dostavi <id>.pdf ili .txt u --originals)' } }
   const sim = lib.compareToOriginal(katedra.sections.map((s) => s.text).join('\n'), original.sections.map((s) => s.text).join('\n'))
-  entry.similarity = { coverage: sim.coverage, longestRun: sim.longestRun, flagged: sim.flagged, reasons: sim.reasons }
+  entry.similarity = { body: compareBody(lib, katedra, original), pdfRange: original.pdfRange, coverage: sim.coverage, longestRun: sim.longestRun, flagged: sim.flagged, reasons: sim.reasons }
 
   // Sudac: dva prolaza (zamijenjeni položaji), uloga final_review po routeru
   const criteria = lib.JUDGE_CRITERIA
