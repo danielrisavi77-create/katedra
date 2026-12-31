@@ -4,7 +4,8 @@ import { getModelSpec } from '../ai/model-registry'
 import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
-import { buildWriterTask, REPORT_MARK, type WriterBrief } from './prompts'
+import { applyFix, submitPart } from './paper-tools'
+import { buildCheckTask, buildWriterTask, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
 
 const model = getModelSpec('claude-opus-5-6')!
@@ -24,70 +25,91 @@ function harness(results: TurnResult[], extra: Partial<WriterDeps> = {}) {
   const deps: WriterDeps = { model, apiKey: 'k', read, maxCostUsd: 10, turn: async (request) => { requests.push(request); return results.shift()! }, ...extra }
   return { deps, requests, read }
 }
+const hand = (id: string, naslov: string, tekst: string): Block => ({ type: 'tool_use', id, name: 'predaj_dio', input: { naslov, tekst } })
+const fix = (id: string, prije: string, poslije: string): Block => ({ type: 'tool_use', id, name: 'ispravi', input: { prije, poslije, zasto: 'izvor' } })
 const length = brief.spec.totalWords.target
 
 describe('petlja pisca', () => {
-  it('piše, čita izvore, provjerava u novom razgovoru i vraća ispravljen rad s izvještajem', async () => {
+  it('čita izvore, predaje rad po dijelovima i u novom razgovoru provodi samo ispravke', async () => {
     const thinking: Block = { type: 'thinking', thinking: '', signature: 'potpis' }
-    const report = JSON.stringify({ promjene: [{ prije: 'a', poslije: 'b', zasto: 'c' }], neprovjereno: [] })
+    const calls = [thinking, call('1', { url: 'https://a.hr' }), call('2', { url: 'https://b.hr', stranice: '3-4', visak: 1 })]
     const { deps, requests, read } = harness([
-      said([thinking, call('1', { url: 'https://a.hr' }), call('2', { url: 'https://b.hr', stranice: '3-4', visak: 1 })], 'tool_use'),
-      said([text('Evo rada.\n'), text(paper(length))]),
-      said([text(`${paper(length, 'ispravak')}\n\n${REPORT_MARK}\n${report}`)]),
+      said(calls, 'tool_use'),
+      said([hand('3', '1. Uvod', `${paper(length)} Zakon je iz 2018.`), hand('4', 'Literatura', '# Literatura\n\nAnić, Ana (2019) Naslov.')], 'tool_use'),
+      said([text('gotovo')]),
+      said([fix('5', 'Zakon je iz 2018.', 'Zakon je iz 2019.'), fix('6', 'nema toga', 'x')], 'tool_use'),
+      said([text('{"neprovjereno":[{"mjesto":"m","razlog":"r"}]}')]),
     ])
     const done = await advanceWriter(startWriter(brief), brief, deps)
-    expect(done).toMatchObject({ phase: 'done', turns: 3, checkFailed: null, messages: [], report: { promjene: [{ prije: 'a', poslije: 'b', zasto: 'c' }] } })
-    expect(done.draft).toMatch(/^# Uvod/)
-    expect(done.paper).toContain('ispravak')
-    expect(done.paper).not.toContain(REPORT_MARK)
+    expect(done).toMatchObject({ phase: 'done', turns: 5, checkFailed: null, messages: [], report: { promjene: [{ prije: 'Zakon je iz 2018.', poslije: 'Zakon je iz 2019.', zasto: 'izvor' }], neprovjereno: [{ mjesto: 'm', razlog: 'r' }] } })
+    expect(done.paper).toBe(done.draft!.replace('2018.', '2019.'))
+    expect(done.paper).toMatch(/^# Uvod[^]*# Literatura/)
     expect(read.mock.calls.map(([request]) => request)).toEqual([{ url: 'https://a.hr' }, { url: 'https://b.hr', stranice: '3-4' }])
     expect(requests[1].messages.slice(1)).toEqual([
-      { role: 'assistant', content: [thinking, call('1', { url: 'https://a.hr' }), call('2', { url: 'https://b.hr', stranice: '3-4', visak: 1 })] },
+      { role: 'assistant', content: calls },
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: '1', content: 'sadržaj https://a.hr' }, { type: 'tool_result', tool_use_id: '2', content: 'sadržaj https://b.hr' }] },
     ])
-    expect(requests[2].messages).toHaveLength(1)
-    expect(done.costUsd).toBeCloseTo(3 * (1000 * 4 + 100 * 20) / 1e6)
+    expect(requests[3].messages).toHaveLength(1)
+    expect((requests[4].messages.at(-1)!.content as Block[]).map((block) => Boolean(block.is_error))).toEqual([false, true])
+    expect(done.costUsd).toBeCloseTo(5 * (1000 * 4 + 100 * 20) / 1e6)
   })
 
   it('nastavlja iz spremljenog stanja, a pauzu providera nastavlja bez nove poruke', async () => {
-    const first = harness([said([text('tražim')], 'pause_turn')], { deadline: 5, clock: vi.fn().mockReturnValueOnce(0).mockReturnValue(9) })
+    const first = harness([said([hand('1', 'Uvod', paper(length))], 'tool_use'), said([text('tražim')], 'pause_turn')], { deadline: 5, clock: vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(1).mockReturnValue(9) })
     const saved: WriterState[] = []
     await advanceWriter(startWriter(brief), brief, first.deps, async (state) => { saved.push(state) })
-    const restored = JSON.parse(JSON.stringify(saved[0])) as WriterState
-    expect(restored).toMatchObject({ phase: 'write', turns: 1 })
-    const second = harness([said([text(paper(length))])])
-    expect((await stepWriter(restored, brief, second.deps)).phase).toBe('check')
-    expect(second.requests[0].messages.map((message) => message.role)).toEqual(['user', 'assistant'])
+    expect(saved).toHaveLength(2)
+    const second = harness([said([text('gotovo')])])
+    expect((await stepWriter(JSON.parse(JSON.stringify(saved[1])) as WriterState, brief, second.deps)).phase).toBe('check')
+    expect(second.requests[0].messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
   })
 
   it('neispravan poziv i pad alata vraća modelu kao grešku', async () => {
-    const { deps, requests } = harness([said([call('1', { INVALID_JSON: '{' }), call('2', { url: 'https://a.hr' })], 'tool_use'), said([text(paper(length))])], { read: async () => { throw new Error('pad') } })
+    const { deps, requests } = harness([said([call('1', { INVALID_JSON: '{' }), call('2', { url: 'https://a.hr' })], 'tool_use'), said([text('gotovo')])], { read: async () => { throw new Error('pad') } })
     await stepWriter(await stepWriter(startWriter(brief), brief, deps), brief, deps)
     expect((requests[1].messages[2].content as Block[]).map((block) => block.is_error)).toEqual([true, true])
   })
 
   it('prekid mreže ponavlja s istom poviješću, a trajni kvar i odbijanje zaustavljaju rad', async () => {
     const lost: TurnResult = { ok: false, code: 'network', retry: true, usage: null }
-    const { deps, requests } = harness([lost, said([text(paper(length))])])
+    const { deps, requests } = harness([lost, said([hand('1', 'Uvod', paper(length))], 'tool_use')])
     const after = await stepWriter(await stepWriter(startWriter(brief), brief, deps), brief, deps)
-    expect(after.phase).toBe('check')
+    expect(after).toMatchObject({ phase: 'write', retries: 0, parts: [{ naslov: 'Uvod' }] })
     expect(requests[1].messages).toEqual(requests[0].messages)
     expect(await advanceWriter(startWriter(brief), brief, harness(Array(9).fill(lost)).deps)).toMatchObject({ phase: 'failed', failure: 'model', turns: 5 })
     expect(await advanceWriter(startWriter(brief), brief, harness([{ ok: false, code: 'refused', retry: false, usage }]).deps)).toMatchObject({ phase: 'failed', failure: 'refused' })
   })
 
   it('ne predaje odrezan ni prekratak rad i staje na granici troška', async () => {
-    expect((await advanceWriter(startWriter(brief), brief, harness([said([text(paper(length))], 'max_tokens')]).deps)).failure).toBe('truncated')
-    expect((await advanceWriter(startWriter(brief), brief, harness([said([text(paper(50))])]).deps)).failure).toBe('too_short')
+    expect((await advanceWriter(startWriter(brief), brief, harness([said([hand('1', 'Uvod', 'odre')], 'max_tokens')]).deps)).failure).toBe('truncated')
+    const short = harness([said([text('gotovo')]), said([text('gotovo')])])
+    expect(await advanceWriter(startWriter(brief), brief, short.deps)).toMatchObject({ failure: 'too_short', turns: 2 })
+    expect(short.requests[1].messages.at(-1)!.content).toContain(`najmanji opseg je ${brief.spec.totalWords.min}`)
     const limited = harness([said([call('1', { url: 'https://a.hr' })], 'tool_use')], { maxCostUsd: 0.001 })
     expect(await advanceWriter(startWriter(brief), brief, limited.deps)).toMatchObject({ phase: 'failed', failure: 'cost_limit', turns: 1 })
   })
 
-  it('kad provjera ispusti velik dio rada, predaje nacrt i to označava', async () => {
-    const { deps } = harness([said([text(paper(length))]), said([text(paper(Math.round(length / 2)))])])
-    const done = await advanceWriter(startWriter(brief), brief, deps)
-    expect(done).toMatchObject({ phase: 'done', checkFailed: 'too_short', report: null })
-    expect(done.paper).toBe(done.draft)
+  it('prekinuta provjera predaje rad s dosadašnjim ispravcima, a provjera koja briše rad se odbacuje', async () => {
+    const written = [said([hand('1', 'Uvod', `${paper(length)} kraj`)], 'tool_use'), said([text('gotovo')])]
+    const cut = await advanceWriter(startWriter(brief), brief, harness([...written, said([fix('2', ' kraj', ' konac')], 'tool_use'), { ok: false, code: 'http', retry: false, usage: null }]).deps)
+    expect(cut).toMatchObject({ phase: 'done', checkFailed: 'model', report: { promjene: [{ poslije: ' konac' }] } })
+    expect(cut.paper).toMatch(/konac$/)
+    const erased = await advanceWriter(startWriter(brief), brief, harness([...written, said([fix('2', `${paper(length)} kraj`, 'x')], 'tool_use'), said([text('{"neprovjereno":[]}')])]).deps)
+    expect(erased).toMatchObject({ phase: 'done', checkFailed: 'too_short', report: null })
+    expect(erased.paper).toBe(erased.draft)
+  })
+})
+
+describe('predaja i ispravci', () => {
+  it('ponovna predaja zamjenjuje dio na istom mjestu', () => {
+    const first = submitPart([{ naslov: 'Uvod', tekst: 'a' }, { naslov: 'Kraj', tekst: 'b' }], { naslov: 'uvod ', tekst: 'novo' })
+    expect(first.ok && first.value.map((part) => part.tekst)).toEqual(['novo', 'b'])
+    expect(submitPart([], { INVALID_JSON: '{' }).ok).toBe(false)
+  })
+  it('ispravak traži jedno doslovno mjesto i ne tumači posebne znakove zamjene', () => {
+    expect(applyFix('a a', { prije: 'a', poslije: 'b', zasto: '' }).ok).toBe(false)
+    const done = applyFix('cijena x.', { prije: 'x', poslije: '$& $1', zasto: '' })
+    expect(done.ok && done.value.paper).toBe('cijena $& $1.')
   })
 })
 
@@ -138,6 +160,11 @@ describe('upute piscu', () => {
     const task = buildWriterTask(briefFor('d', FACULTY_OVERLAYS[0], { citation: 'apa', writing: { accessDate: true } }))
     expect(task).toContain('mrežni izvor s datumom pristupa')
     expect(task.indexOf('Pravila fakulteta')).toBeLessThan(task.indexOf('Običaji fakulteta'))
+  })
+
+  it('upute imenuju alate kojima se rad predaje i ispravlja', () => {
+    expect(buildWriterTask(brief)).toContain('predaj_dio')
+    expect(buildCheckTask(brief, 'tekst rada')).toMatch(/alatom ispravi[^]*tekst rada/)
   })
 
   it('zadatak studenta je ograđen kao podatak', () => {
