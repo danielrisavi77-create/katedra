@@ -35,6 +35,8 @@ export interface ModelStreamRequest {
   effort?: 'low' | 'medium' | 'high'
   /** Anthropic: oznaci stabilni system prefiks za prompt caching (ignorira se ispod minimalne duljine). */
   cacheSystemPrompt?: boolean
+  /** Anthropic: predmemorija i za razgovor koji raste (automatska oznaka na zadnjem bloku), za petlje s alatima. */
+  cacheConversation?: boolean
   /**
    * Serverski alati providera (samo Anthropic, npr. web_search u lib/server/sources/web-search.ts). Drugi provider s
    * alatima se ne zove: otvaranje vraca `unsupported` prije ijednog mreznog poziva.
@@ -203,7 +205,7 @@ type Obj = Record<string, unknown>
 const obj = (value: unknown): Obj => (value && typeof value === 'object' && !Array.isArray(value) ? value as Obj : {})
 
 const anthropic: Adapter = {
-  request({ model, apiKey, system, messages, maxOutputTokens, cacheSystemPrompt, tools, effort }) {
+  request({ model, apiKey, system, messages, maxOutputTokens, cacheSystemPrompt, cacheConversation, tools, effort }) {
     return {
       url: ANTHROPIC_URL,
       init: {
@@ -217,6 +219,7 @@ const anthropic: Adapter = {
             ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }]
             : system,
           messages,
+          ...(cacheConversation && model.capabilities.explicitPromptCaching ? { cache_control: { type: 'ephemeral' } } : {}),
           ...(effort ? { output_config: { effort } } : {}),
           ...(tools?.length ? { tools } : {}),
         }),

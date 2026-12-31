@@ -8,11 +8,11 @@ import { buildWritingDoctrine, COLON_THRESHOLDS, REPEAT_THRESHOLDS, WRITING_DOCT
 const doctrine = buildWritingDoctrine(FPZG_OVERLAY)
 
 describe('2. dvotočka: jedan prag i navedeni izuzeci', () => {
-  it('prag je naveden samo jednom (doktrina), sloj FPZG-a upućuje na doktrinu', () => {
+  it('prag je naveden samo jednom (doktrina), a sloj FPZG-a ne upućuje na dokument koji novi pisac ne vidi', () => {
     const mentions = doctrine.match(/na 100 rečenica/g) ?? []
     expect(mentions).toHaveLength(1)
     expect(FPZG_OVERLAY.houseStyle?.join(' ')).not.toMatch(/na 100 rečenica/)
-    expect(FPZG_OVERLAY.houseStyle?.join(' ')).toContain('doktrini pisanja')
+    expect(FPZG_OVERLAY.houseStyle?.join(' ')).not.toMatch(/doktrin/)
     expect(COLON_THRESHOLDS.per100Sentences).toBe(4)
   })
   it('izuzeci: citatni lokator, oznaka podatka i formula pitanja', () => {
