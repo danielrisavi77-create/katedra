@@ -37,6 +37,9 @@ const clip = (value: string) => (value.length <= ANSWER_NOTE_CHARS ? value : `${
 /** Naslov točno kako ga traži uputa (velika slova, sam u retku): iza njega više nema teksta rada. */
 const EXACT_HEADING = /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:NAKON TEKSTA\s*)?\(?RUČNO PROVJERI\)?\s*:?\s*(?:\*\*|__)?\s*:?\s*$/
 const PLAIN_NOTE_MAX = 400
+/** Napomena koja se sama predstavlja ("U tekstu nema oznaka izvora. Prije predaje provjeri ...") smije biti dulja od PLAIN_NOTE_MAX. */
+const SELF_DECLARED_NOTE = /^U tekstu (?:nema|su|ostaju|stoje)\b[^.]*\boznak|\bprije predaje (?:provjeri|potvrdi|usporedi)/iu
+const noteLimit = (item: string): number => (SELF_DECLARED_NOTE.test(item) ? NOTE_PROSE_MAX : PLAIN_NOTE_MAX)
 
 /**
  * Napomene bez crtice i oznake ("Brojeve točaka provjeriti na HUDOC-u.") iza točnog naslova: kratki retci do kraja
@@ -49,7 +52,7 @@ function plainNotes(lines: readonly string[]): string[] | null {
   if (start < 0 || block.some((line) => !line.trim())) return null
   const items = block.map((line) => line.replace(BULLET, '').trim())
   const total = items.reduce((sum, item) => sum + item.length, 0)
-  return items.length && total <= NOTE_PROSE_MAX && items.every((item) => item.length <= PLAIN_NOTE_MAX && !/^#{1,6}\s/.test(item) && !/^\d+(?:\.\d+)+\.?\s/.test(item)) ? items : null
+  return items.length && total <= NOTE_PROSE_MAX && items.every((item) => item.length <= noteLimit(item) && !/^#{1,6}\s/.test(item) && !/^\d+(?:\.\d+)+\.?\s/.test(item)) ? items : null
 }
 
 /** Naslov skupine stavki unutar popisa ("Ostalo za provjeru:"). */

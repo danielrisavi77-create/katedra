@@ -338,6 +338,7 @@ export const SOURCE_RULES = [
   `- [I1], [I2] ... su stalni id-ovi izvora (redom popisa rada), [I1.1] interni id odlomka iz punog teksta izvora; ni id ni redni broj odlomka nije lokator i ne ide u citat (nikad "odl. N"). ${KEY_RULE}`,
   `- Porijeklo: "${PROVENANCE_LABEL.registry}" znači da su autori, godina i naslov iz bibliografskog registra, ne da je itko izvor pročitao; "${PROVENANCE_LABEL.web}" znači da je poveznica stvarna, a autore i godinu treba provjeriti; "${PROVENANCE_LABEL.student}" znači da ga je student dodao; "${FULL_TEXT_LABEL}" znači da su odlomci izvučeni iz punog teksta.`,
   '- O sadržaju izvora tvrdi samo ono što piše u njegovu izvatku sažetka ili odlomcima ispod. Ne zaključuj o sadržaju iz naslova.',
+  '- Riječi "izvadak", "odlomak" i "dostupna građa" opisuju ovu uputu, ne rad: u prozi, tablicama i prikazima ne piši što izvadak ne navodi. Podatak koji u izvatku nedostaje izostavi (u tablici drugi izvor ili drugi stupac), a što treba pronaći u cijelom izvoru upiši u RUČNO PROVJERI.',
   `- Izvor s oznakom "ne pripisuj tvrdnje" (samo metapodaci, neprikazan sažetak ili neprikazani odlomci) smiješ spomenuti samo kao postojeću literaturu, bez tvrdnje o tome što u njemu piše; tvrdnja kojoj treba takav izvor nosi ${MARKERS.needsSource}.`,
   PAGE_RULE,
   `- Odlomak izvora koji ${NOT_IN_LIST} smiješ koristiti, ali tvrdnja iz njega nosi ${MARKERS.needsSource} dok ga student ne doda na popis.`,

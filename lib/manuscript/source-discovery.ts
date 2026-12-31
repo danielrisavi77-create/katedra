@@ -5,6 +5,7 @@
  * registara, a sažetak i odlomci punog teksta su podaci (ograđuje ih server u uputi).
  */
 
+import { trimDoi } from '../academic/doi'
 import { detectDiscipline } from '../academic/disciplines'
 import { recordForSource } from '../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../evidence/types'
@@ -203,7 +204,7 @@ export const proposedConceptCache = {
 
 function doiOf(value: string | undefined | null): string | null {
   const match = /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(value ?? '')
-  return match ? match[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null
+  return match ? trimDoi(match[1]).toLowerCase() : null
 }
 
 const titleKey = (title: string) => title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
