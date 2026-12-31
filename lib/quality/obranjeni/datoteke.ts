@@ -32,16 +32,6 @@ export function extractRouteConstants(routeSource: string): RouteConstants {
   return { system: KATEDRA_SYSTEM_BOUNDARY, maxOutputTokens: Number(max[1]) }
 }
 
-/**
- * Najviše promjena plana u jednom pokretanju kakvo dopušta studio (MAX_PLAN_REVISIONS u use-chat-live-writing.ts).
- * Iščitava se iz izvora da benchmark ne ode u drugu granicu; promijenjen oblik pada glasno.
- */
-export function extractPlanRevisionLimit(studioSource: string): number {
-  const match = studioSource.match(/const MAX_PLAN_REVISIONS = (\d+)/)
-  if (!match) throw new Error('Ne mogu iščitati MAX_PLAN_REVISIONS iz use-chat-live-writing.ts (promijenjen oblik?).')
-  return Number(match[1])
-}
-
 export interface RouterPick { role: ModelRole; model: string; provider: ModelProvider; independence: ReviewIndependence | null }
 
 /** Model koji bi router odabrao uz dostupne davatelje (zadano samo Anthropic). */

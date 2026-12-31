@@ -11,11 +11,11 @@
 import { manuscriptCitationStyle } from '../../academic/citation-style'
 import { numbersFrom, renderCitationKeys } from '../../manuscript/citation-keys'
 import { citedReferenceList, referenceEntryText, referenceNotes, referenceNumber } from '../../manuscript/reference-list'
-import { writeCheckedRounds, type ChapterRoundsResult, type ChapterStream } from '../../../app/pisi/components/live-writing/checked-chapter'
-import { priorChapterText, PREVIOUS_PART_TAIL, type AutopilotChecksV1 } from '../../agents/autopilot-checks'
+import { writeCheckedRounds, type ChapterRoundsResult, type ChapterStream } from '../../writing/checked-chapter'
+import { abstractFirstPage, chapterCheckContext, chapterCitationFindings, MAX_PLAN_REVISIONS, planFromAnswer, planSignals, previousChapterFor, repairRules } from '../../writing/rules'
+import { type AutopilotChecksV1 } from '../../agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../academic/answer-notes'
 import { approvePlan, evaluatePlanGate, isPlanApproved } from '../../academic/plan-gate'
-import { planConsistency, unreachableMinimum } from '../../academic/plan-consistency'
 import { sectionRole } from '../../academic/section-roles'
 import { citationEvidence, citationParts } from '../../evidence/citation-evidence'
 import { planEvidence, sectionEvidence } from '../../evidence/snapshot'
@@ -23,14 +23,11 @@ import type { EvidenceSourceRecord } from '../../evidence/types'
 import { aiTaskRequest } from '../../manuscript/ai-task-client'
 import { WRITING_TASK_LIMITS, type EvidenceSnapshot, type WritingTask, type WritingTaskContext } from '../../manuscript/ai-task-contract'
 import {
-  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, disciplineFor, fallbackPlan, parsePlan, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
+  applyPlanToManuscript, assembleBody, chapterSectionsToWrite, planApplicability, planChapterFor, summarySectionsToWrite, type AutopilotPlan,
 } from '../../manuscript/autopilot'
 import { mergeCitationCheckOutputs } from '../../manuscript/citation-chunks'
 import { reviewCitationCheck } from '../../manuscript/citation-review'
-import { priorFootnotes } from '../../manuscript/footnotes'
-import { mergeFindings, parseCitationCheckResponse, scanChapterCitations, type CitationFinding } from '../../manuscript/citation-check'
-import { ownNumbers } from '../../empirical/data/check'
-import { protectionFor } from '../../manuscript/source-repair/policy'
+import { parseCitationCheckResponse, type CitationFinding } from '../../manuscript/citation-check'
 import { citationCheckOutput } from '../../manuscript/source-repair/record'
 import { repairSources } from '../../manuscript/source-repair/run'
 import type { RepairAction, RepairBudget, RepairStop } from '../../manuscript/source-repair/types'
@@ -137,8 +134,8 @@ export interface PaperEvidence {
 }
 
 export interface PaperOptions {
-  /** Najviše promjena plana u jednom pokretanju (MAX_PLAN_REVISIONS iz studija, extractPlanRevisionLimit). */
-  maxPlanRevisions: number
+  /** Najviše promjena plana u jednom pokretanju ; zadano kao u studiju (MAX_PLAN_REVISIONS). */
+  maxPlanRevisions?: number
   /** Samo mjerenje: pusti i popravke koji mijenjaju tvrdnju, koje aplikacija drži isključenima (REPAIR_TEXT_CHANGES). */
   repairTextChanges?: boolean
 }
@@ -172,10 +169,11 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
  * Pisanje Katedrina rada korak po korak istim redom kao studio i autopilot. Staje na prvom koraku bez odgovora
  * (stanje `ceka`); koraci čiji ulaz ne ovisi jedan o drugome (dijelovi provjere citata) zapisuju se u istom prolazu.
  */
-export async function runKatedraPaper(provider: FileProvider, testCase: PaperCase, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }, options: PaperOptions = { maxPlanRevisions: 5 }): Promise<PipelineResult> {
+export async function runKatedraPaper(provider: FileProvider, testCase: PaperCase, sources: PipelineSource[], evidence: PaperEvidence = { records: [] }, options: PaperOptions = {}): Promise<PipelineResult> {
+  const maxPlanRevisions = options.maxPlanRevisions ?? MAX_PLAN_REVISIONS
   const result: PipelineResult = {
     status: 'ceka', pending: [], steps: [], citationChecks: {}, evidencePassages: {}, passages: [], chapterPassages: {}, chapters: [], approvedPlan: null,
-    plan: { rounds: [], revisions: 0, maxRevisions: options.maxPlanRevisions, approval: null, structure: null },
+    plan: { rounds: [], revisions: 0, maxRevisions: maxPlanRevisions, approval: null, structure: null },
   }
   // Probir izvora je dio otkrivanja; ovdje nema potpisa servera, pa svaki primljeni izvor nosi simuliranu presudu "da"
   // (bez nje ga aiTaskRequest, kao i studio, ne bi poslao).
@@ -231,40 +229,35 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
   const step = (name: string, task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>) => call(name, request(task, context))
 
   // 1. Plan i PLAN GATE. Plan koji ne prolazi ne može se odobriti; student traži promjenu (najviše kao u studiju).
-  const parse = (text: string): AutopilotPlan => {
-    const parsed = parsePlan(text, { workType: testCase.workType, profile, requestedLength: meta.requestedLength })
-    const built = parsed.ok ? parsed.plan : fallbackPlan(base, profile)
-    // Kao studio: plan pamti vrstu istraživanja za koju je građen (zaglavlje rute, researchKindFor).
-    const research = researchKindFor(engineFor({ kind: 'plan' }, {}).ctx)
-    return research ? { ...built, research } : built
-  }
+  // Vrsta istraživanja i minimum izvora stižu studiju u zaglavljima rute; ovdje iz istog stroja.
+  const planCtx = engineFor({ kind: 'plan' }, {}).ctx
+  const parse = (text: string): AutopilotPlan => planFromAnswer(text, { manuscript: base, profile, research: researchKindFor(planCtx), minSources: minSourcesFor(planCtx) })
   const planPassages = planEvidence({ records: evidence.records, sourceIds: sources.map((s) => s.id), workTitle: testCase.title, queries: evidence.queries })
   const planContext = planPassages.length ? { evidence: planPassages } : {}
   /** Izvori s pročitanim punim tekstom idu uz svaki korak: oznaka građe ne ovisi o tome čiji su odlomci stali. */
   const fullTextIds = evidence.records.filter((record) => record.passages.length > 0).map((record) => record.sourceId)
   const readContext = fullTextIds.length ? { fullTextIds } : {}
-  const consistency = { meta, sources: msources, fullTextIds: new Set(planPassages.map((item) => item.sourceId)), minCited: minSourcesFor(engineFor({ kind: 'plan' }, {}).ctx) }
-  const signalsOf = (plan: AutopilotPlan) => planConsistency(plan, consistency)
+  const signalsOf = (plan: AutopilotPlan) => planSignals(plan, { meta, sources: msources, evidence: planPassages, profile })
   /** Uz krug se bilježi i minimum koji raspored ne može dosegnuti; on ne traži promjenu plana. */
-  const recorded = (plan: AutopilotPlan, found: string[]) => [...found, ...[unreachableMinimum(plan, consistency)].filter((item): item is string => item !== null)]
+  const recorded = (found: ReturnType<typeof planSignals>) => [...found.consistency, ...found.unreachable]
   const planAnswer = step('plan', { kind: 'plan' }, { plan: null, ...planContext })
   if (!planAnswer) return result
   let drafted = parse(planAnswer.text)
   let gate = evaluatePlanGate(drafted, testCase.workType)
   let signals = signalsOf(drafted)
-  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(drafted, signals) })
+  result.plan.rounds.push({ step: 'plan', origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(signals) })
   // Nalazi dosljednosti traže najviše jednu promjenu; što ostane je zabilježeno uz krug, ali ne blokira odobrenje (gate odlučuje).
   let consistencyAsked = false
-  while ((!gate.passed || (signals.length > 0 && !consistencyAsked)) && result.plan.revisions < options.maxPlanRevisions) {
+  while ((!gate.passed || (signals.consistency.length > 0 && !consistencyAsked)) && result.plan.revisions < maxPlanRevisions) {
     const name = result.plan.revisions === 0 ? 'plan-popravak' : `plan-popravak-${result.plan.revisions + 1}`
-    const answer = step(name, { kind: 'plan_revision', instruction: planFixInstruction([...gate.reasons, ...signals]) }, { plan: drafted, ...planContext })
+    const answer = step(name, { kind: 'plan_revision', instruction: planFixInstruction([...gate.reasons, ...signals.consistency]) }, { plan: drafted, ...planContext })
     if (!answer) return result
-    if (signals.length) consistencyAsked = true
+    if (signals.consistency.length) consistencyAsked = true
     result.plan.revisions += 1
     drafted = parse(answer.text)
     gate = evaluatePlanGate(drafted, testCase.workType)
     signals = signalsOf(drafted)
-    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(drafted, signals) })
+    result.plan.rounds.push({ step: name, origin: drafted.origin, passed: gate.passed, reasons: gate.reasons, signals: recorded(signals) })
   }
   // Isti stil za provjere i popis kao u uputi piscu.
   const paperChoice = manuscriptCitationStyle(meta, profile, engine.overlay)
@@ -324,9 +317,8 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     let failed = ''
     try {
       outcome = await writeCheckedRounds({
-        section, plan, previousChapter: previous, evidence: passages, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta.studentData, citationStyle: paperStyle,
-        priorFootnotes: priorFootnotes(manuscript.sections, section.id, proposed), priorText: priorChapterText(manuscript.sections, section.id, proposed), proposed,
-        discipline: disciplineFor(manuscript, profile), stream, show: () => {}, isFatal: () => result.pending.length > 0,
+        section, plan, previousChapter: previous, evidence: passages, fullTextIds, citationStyle: paperStyle, proposed,
+        ...chapterCheckContext({ manuscript, sectionId: section.id, drafts: proposed, profile }), stream, show: () => {}, isFatal: () => result.pending.length > 0,
       }, {
         onRound: (value) => { round = value },
         onDone: (done) => { report.checks = done.checks; if (done.notes.length) report.notes = done.notes },
@@ -351,7 +343,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     }
     let text = outcome.text
     texts.set(section.id, text)
-    previous = { title: section.title, text: text.slice(-PREVIOUS_PART_TAIL) }
+    previous = previousChapterFor(section.title, text)
     if (outcome.blocked) {
       report.citationCheck = 'preskočena: blokirajući nalaz'
       stop(outcome.blocked)
@@ -393,9 +385,8 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     // nema, tok staje, a pri nastavku isti odgovori daju iste sljedeće zahtjeve.
     const parsedCheck = parseCitationCheckResponse(result.citationChecks[section.title], text)
     if (!parsedCheck.ok) { report.sourceRepair = { before: 0, byCode: 0, byModel: 0, open: 0, calls: 0, repairs: [], note: 'nije pokrenut: odgovor provjere citata nije čitljiv' }; continue }
-    const checkEvidence = citationEvidence(text, passages, passages.length ? allPassages : [], msources)
-    const own = ownNumbers(manuscript)
-    const findings = mergeFindings(scanChapterCitations(text, msources, checkEvidence, own).findings, parsedCheck.findings)
+    const checkEvidence = citationEvidence(text, passages, passages.length ? allPassages : [], msources, evidence.records)
+    const findings = chapterCitationFindings({ manuscript, text, sources: msources, evidence: checkEvidence, model: parsedCheck.findings })
     if (!findings.length) { report.sourceRepair = { before: 0, byCode: 0, byModel: 0, open: 0, calls: 0, repairs: [] }; continue }
     let missing = false
     let failure = ''
@@ -409,9 +400,8 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
       return answer.text
     }
     const repaired = await repairSources({
-      text, findings, material: { sources: msources, records: evidence.records, abstractFirstPage: manuscript.meta.unitId === 'fpzg' }, evidence: checkEvidence,
-      style: { key: paperChoice.key, pages: paperChoice.pages, footnotes: paperChoice.footnotes, numeric: paperChoice.numeric },
-      protection: protectionFor(manuscript), ...own, ...(options.repairTextChanges ? { textChanges: true } : {}), elsewhere: [...texts].filter(([id]) => id !== section.id).map(([, value]) => value).join('\n\n'), budget: repairBudget, signal: new AbortController().signal,
+      text, findings, material: { sources: msources, records: evidence.records, abstractFirstPage: abstractFirstPage(manuscript) }, evidence: checkEvidence,
+      ...repairRules(manuscript, paperChoice), ...(options.repairTextChanges ? { textChanges: true } : {}), elsewhere: [...texts].filter(([id]) => id !== section.id).map(([, value]) => value).join('\n\n'), budget: repairBudget, signal: new AbortController().signal,
       ports: {
         propose: (repairItems, chosen) => askRepair({ kind: 'source_repair', sectionId: section.id }, { repairItems, ...(chosen.length ? { evidence: chosen } : {}) }),
         check: (chapterText, chosen) => askRepair({ kind: 'citation_check', sectionId: section.id }, { chapterText, ...readContext, ...(chosen.length ? { evidence: chosen } : {}) }),
@@ -429,7 +419,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
     if (log.repairs.length) {
       text = repaired.text
       texts.set(section.id, text)
-      previous = { title: section.title, text: text.slice(-PREVIOUS_PART_TAIL) }
+      previous = previousChapterFor(section.title, text)
     }
     report.openCitations = repaired.findings
     if (log.calls) result.citationChecks[section.title] = citationCheckOutput(repaired.findings)

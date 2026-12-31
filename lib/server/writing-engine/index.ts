@@ -277,15 +277,19 @@ export function specForManuscript(input: { manuscript: ManuscriptV1; profile?: D
 /**
  * Zajednički graditelj specifikacije s profilom i slojem fakulteta (profil, minSources/wordRange/structure sloja,
  * metaCitation). Koriste ga engine (specForManuscript) i ruta /api/sources/discover, da minimum izvora, mješavina i
- * kriteriji probira ne divergiraju među njima.
+ * kriteriji probira ne divergiraju među njima. Isti graditelj koriste usporedba s obranjenim radovima (caseSpec) i
+ * scripts/evals/run.mjs: novo polje sloja fakulteta dodaje se samo ovdje.
  */
-export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string; studyText?: string | null; outline?: ReadonlyArray<{ title: string; words?: number }> | null; requestedWords?: PaperSpecInput['requestedWords'] }): PaperSpec {
+export function specFromProfile(input: { profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; discipline: DisciplineId; workType: ManuscriptV1['workType']; topic: string; research?: 'empirijski' | 'teorijski' | null; hasData?: boolean; citationStyle?: string; studyText?: string | null; outline?: ReadonlyArray<{ title: string; words?: number }> | null; requestedWords?: PaperSpecInput['requestedWords'] } & Pick<PaperSpecInput, 'title' | 'researchQuestion' | 'concepts'>): PaperSpec {
   const { profile, overlay } = input
   return resolvePaperSpec({
     profile,
     discipline: input.discipline,
     workType: input.workType,
     topic: input.topic,
+    title: input.title ?? null,
+    researchQuestion: input.researchQuestion ?? null,
+    concepts: input.concepts ?? null,
     research: input.research ?? null,
     hasData: input.hasData ?? false,
     studyText: input.studyText ?? null,

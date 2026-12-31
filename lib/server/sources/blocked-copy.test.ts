@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { thinMaterialNote } from '../../../app/pisi/components/live-writing/source-stage'
+import { thinMaterialNote } from '../../writing/source-stage'
 import { fullTextTargets, unreadReason } from '../../manuscript/source-discovery'
 import { fetchOpenFullText } from './fulltext'
 import { hasOpenCopy, onlyBlockedCopy } from './open-access'

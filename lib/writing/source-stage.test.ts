@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
-import type { EvidenceSourceRecord } from '../../../../lib/evidence/types'
-import { createManuscript } from '../../../../lib/manuscript/model'
-import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
-import { candidateToManuscriptSource, foundSources, proposedConceptCache, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
+import { createMemoryEvidenceStore } from '../evidence/store'
+import type { EvidenceSourceRecord } from '../evidence/types'
+import { createManuscript } from '../manuscript/model'
+import type { SourceScreenSnapshot } from '../manuscript/ai-task-contract'
+import { candidateToManuscriptSource, foundSources, proposedConceptCache, type SourceCandidate } from '../manuscript/source-discovery'
 import { runSourceStage, SCREEN_FAILED, serverRunEvidence } from './source-stage'
-import { createSection } from '../../../../lib/manuscript/model'
-import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
-import { screeningState, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
-import { screenedSource, signedScreen } from '../../../../lib/server/sources/__fixtures__/signed-screen'
+import { createSection } from '../manuscript/model'
+import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../manuscript/server-autopilot'
+import { screeningState, type SourceScreeningUpdate } from '../manuscript/source-verdict'
+import { screenedSource, signedScreen } from '../server/sources/__fixtures__/signed-screen'
 
 const c = (n: number): SourceCandidate => ({
   id: `doi:10.1000/t${n}`, title: `Izvor ${n}`, authors: [{ family: 'Horvat', given: 'Ana' }], year: 2020, venue: 'V', type: 'article', doi: `10.1000/t${n}`, url: null,

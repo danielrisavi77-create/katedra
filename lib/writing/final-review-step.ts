@@ -1,12 +1,12 @@
 // Završni pregled u pregledniku: cijeli rad (u dijelovima ako treba) i najviše jedan krug ciljanih popravaka kroz
 // isti put kao mehanički popravak nacrta (zadatak improve s fixFindings, prihvat samo uz verify-rewrite). Svaki poziv ide
 // kroz /api/chat; upute gradi server.
-import { acceptFix } from '../../../../lib/agents/autopilot-checks'
-import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
-import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
-import { parseAuditResponse, type AuditFinding, type AutopilotPlan, type BodyText } from '../../../../lib/manuscript/autopilot'
-import { auditFixTargets, mergeReviewFindings, parseReviewClaims, renderReviewPart, reviewDigest, splitReviewParts, type ReviewClaims, type ReviewDraft } from '../../../../lib/manuscript/final-review'
-import { isChapterTask, type LiveSession } from '../../../../lib/manuscript/live-writing'
+import { acceptFix } from '../agents/autopilot-checks'
+import { splitAnswerNotes } from '../academic/answer-notes'
+import type { WritingTask, WritingTaskContext } from '../manuscript/ai-task-contract'
+import { parseAuditResponse, type AuditFinding, type AutopilotPlan, type BodyText } from '../manuscript/autopilot'
+import { auditFixTargets, mergeReviewFindings, parseReviewClaims, renderReviewPart, reviewDigest, splitReviewParts, type ReviewClaims, type ReviewDraft } from '../manuscript/final-review'
+import { isChapterTask, type LiveSession } from '../manuscript/live-writing'
 
 type Stream = (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>) => Promise<string>
 

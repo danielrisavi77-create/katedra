@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
-import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
-import { createManuscript } from '../../../../lib/manuscript/model'
-import { foundSources, proposedConceptCache, quotaShortfalls, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
-import { signedScreen } from '../../../../lib/server/sources/__fixtures__/signed-screen'
+import { createMemoryEvidenceStore } from '../evidence/store'
+import type { SourceScreenSnapshot } from '../manuscript/ai-task-contract'
+import { createManuscript } from '../manuscript/model'
+import { foundSources, proposedConceptCache, quotaShortfalls, type SourceCandidate } from '../manuscript/source-discovery'
+import { signedScreen } from '../server/sources/__fixtures__/signed-screen'
 import { runSourceStage } from './source-stage'
 
 const c = (n: number, type: SourceCandidate['type'] = 'article'): SourceCandidate => ({

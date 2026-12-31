@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
-import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
-import { summarizeChecks } from '../../../../lib/agents/autopilot-checks'
+import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
+import type { AutopilotPlan } from '../manuscript/autopilot'
+import type { ManuscriptSourceV1 } from '../manuscript/types'
+import { summarizeChecks } from '../agents/autopilot-checks'
 import { writeCheckedChapter, writeCheckedRounds, type ChapterStream } from './checked-chapter'
 
 const SECTION = { id: 'sec-a', title: '2. Analiza', kind: 'chapter' as const }
