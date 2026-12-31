@@ -142,23 +142,25 @@ async function writeChunk(run: WholePaperRun, previous: WriterState | null): Pro
 async function billedChunk(run: WholePaperRun, n: number, previous: WriterState | null, last: string | null) {
   let fresh = false
   const waited = (startedAt: number) => run.now() - startedAt >= WHOLE_PAPER_CUSTODY_WAIT_MS
-  const execute = (replacement: number) => executeBilledOperation<Chunk>(run.db, {
+  // Izvornik je izgubljen samo ako ga je ovaj poziv odbio oporaviti: sat koji istekne usred oporavka ne smije stvoriti zamjenu uz naplaćen izvornik.
+  let refused = false
+  const execute = (replacement: number) => { refused = false; return executeBilledOperation<Chunk>(run.db, {
     operation: 'provider', execution: run.execution, provider: run.writer.model.provider, model: run.writer.model.id, agent: 'writing',
     runId: run.runId, attempt: run.attempt, userId: run.userId, projectId: run.projectId,
     requestId: run.requestId(`${n}${replacement ? `:r${replacement}` : ''}`),
     // Ulaz je namjerno samo oznaka: sadržaj razgovora ovisi o odgovorima modela, a otisak mora biti isti pri oporavku.
     payload: { kind: 'whole_paper', version: 1, chunk: n, replacement }, maxOutputTokens: CHUNK_OUTPUT_TOKENS,
     authorizeStart: () => run.authorize(last),
-    recoverRecorded: (startedAt) => !waited(startedAt),
+    recoverRecorded: (startedAt) => { refused = waited(startedAt); return !refused },
     execute: () => { fresh = true; return writeChunk(run, previous) },
-  })
+  }) }
   /**
    * Korak drži jedan radnik, a poziv se prekida prije isteka leasea. Kad baza zato kaže da je izvođenje počelo i nema odgovora,
    * odgovor više ne može stići. Odgovor koji je zabilježen, a pohrana mu nije potvrđena, dobiva vrijeme da se potvrdi; nakon
    * toga se više ne oporavlja (`recoverRecorded`), pa svaki kasniji lease dolazi do iste zamjene i izvornik se ne naplaćuje.
    */
   const isLost = (error: AgentBillingReconciliationError): boolean =>
-    error.executionStatus === 'unresolved' || (error.executionStatus === 'response_recorded' && error.startedAt !== undefined && waited(error.startedAt))
+    error.executionStatus === 'unresolved' || (error.executionStatus === 'response_recorded' && refused)
   for (let replacement = 0; replacement <= REPLACEMENTS; replacement += 1) {
     try {
       // Izgubljena potvrda: drugi poziv istog ključa vraća izvorni odgovor bez novog poziva modela.

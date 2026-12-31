@@ -134,6 +134,33 @@ describe('odsječci cijelog rada', () => {
     expect(fixture.debitCount()).toBe(fixture.executions.size - 1)
   })
 
+  it('rok koji istekne usred oporavka ne stvara zamjenu uz naplaćen izvornik', async () => {
+    const { fixture, lease, deferred, wait } = setup([said([hand('1', 'Uvod', 'Izvornik.')], 'tool_use'), said([hand('2', 'Mediji', words)], 'tool_use'), finished(), checked()], { turnMs: 200_000 })
+    fixture.faults.add('upload:after')
+    await expect(lease()).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
+    fixture.confirmUploads()
+    wait(WHOLE_PAPER_CUSTODY_WAIT_MS - 201_000)
+    // Prvi oporavak pada prije objave, drugi naplati izvornik, ali potvrda se izgubi tek nakon isteka roka.
+    const rpc = fixture.rpc.getMockImplementation()!
+    let commits = 0
+    let settles = 0
+    fixture.rpc.mockImplementation(async (name, params) => {
+      if (/commit|publish|record/.test(name) && (commits += 1) === 1) return { data: null, error: { message: 'prekid' } } as never
+      const answer = await rpc(name, params)
+      if (name !== 'settle_agent_provider_execution' || (settles += 1) > 1) return answer
+      wait(WHOLE_PAPER_CUSTODY_WAIT_MS)
+      return { data: null, error: { message: 'prekid' } } as never
+    })
+    await expect(lease()).rejects.toBeInstanceOf(Error)
+    expect([...fixture.executions.keys()].filter((key) => key.includes(':r1'))).toEqual([])
+    for (let n = 0; n < 3; n += 1) {
+      const done = await lease().catch((error: unknown) => { expect(error).toBe(deferred); return null })
+      if (done) expect(done.paper).toMatchObject({ status: 'checked', texts: [{ text: expect.stringContaining('Izvornik.') }, {}] })
+    }
+    expect(settles).toBeGreaterThan(0)
+    expect(fixture.debitCount()).toBe(fixture.executions.size)
+  })
+
   it('samo stanje Passa zaustavlja pisanje; prolazan kvar naplate čeka i nakon roka', async () => {
     const { fixture, lease, deferred, wait } = setup([said([hand('1', 'Uvod', 'Uvodni odlomak.')], 'tool_use'), said([hand('2', 'Mediji', words)], 'tool_use')], { turnMs: 200_000 })
     await expect(lease()).rejects.toBe(deferred)
