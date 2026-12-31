@@ -1,0 +1,40 @@
+{
+  "id": "dabar-fpzg-1930",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:114:575847",
+    "urn": "urn:nbn:hr:114:575847"
+  },
+  "faculty": "FPZG",
+  "profileId": "fpzg-politologija-diplomski",
+  "programme": "FPZG · diplomska Politologija · diplomski rad",
+  "workType": "d",
+  "discipline": "drustvene",
+  "title": "Pravo i moć u političkoj teoriji Franza Neumanna",
+  "year": 2023,
+  "topic": "Odnos pravnog poretka i političke moći kod Neumanna",
+  "researchQuestion": "Kako Neumann povezuje vladavinu prava i ograničavanje političke moći?",
+  "language": "hr",
+  "wordCount": {
+    "min": 10000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "Pravo i moć u političkoj teoriji Franza Neumanna",
+      "Law and Power in Franz Neumann's Political Theory"
+    ],
+    "authors": [
+      "Šimić, Filip"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:114:575847",
+      "fpzg:1930"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:114:575847",
+      "https://dabar.srce.hr/islandora/object/fpzg:1930"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:fpzg_1930. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

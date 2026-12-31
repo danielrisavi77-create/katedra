@@ -60,3 +60,16 @@ describe('evidence graph', () => {
     expect(graph.claims[0]).toMatchObject({ claimId: 'claim-1', status: 'blocked' })
   })
 })
+
+it('requires identity and independent support for each cited source', () => {
+  const citations = ['A','B'].map(id => ({ id, verified: true, url: 'https://example.test/' + id }))
+  const passage = { citationId: 'B', quote: 'Citirani odlomak.', locator: 'str. 2',
+    verification: { method: 'independent_gateway' as const, status: 'verified' as const, claimSupported: 'supported' as const, checkedAt: '2026-01-01' } }
+  const claim = { id: 'c', text: 'Primjer.', citationIds: ['A','B'], support: [passage] }
+  const check = () => buildEvidenceGraph({ claims: [claim], citations }, { requireIndependentPassageVerification: true }).status
+  expect(check()).toBe('needs_passage')
+  claim.support.push({ ...passage, citationId: 'A' })
+  expect(check()).toBe('ready_for_review')
+  citations[1].verified = false
+  expect(check()).toBe('blocked')
+})

@@ -300,7 +300,7 @@ describe('sloj fakulteta u specifikaciji', () => {
   it('redoslijed sloja preuređuje dijelove i označava podrijetlo strukture', () => {
     const spec = resolvePaperSpec({ profile, discipline: 'drustvene', workType: 'z', overlayStructure: structure })
     // Bez teme i podataka FPZG završni je teorijski (research-kind.ts), pa nema Metodologije struke.
-    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Ključne riječi', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Summary'])
+    expect(spec.sections.map((s) => s.title)).toEqual(['Izjava o autorstvu', 'Sadržaj', 'Uvod', 'Teorijski okvir', 'Analiza', 'Zaključak', 'Literatura', 'Sažetak', 'Ključne riječi', 'Summary'])
     expect(spec.provenance.structure).toBe('fakultet:sloj')
     expect(countedSum(spec)).toBe(spec.totalWords.target)
   })

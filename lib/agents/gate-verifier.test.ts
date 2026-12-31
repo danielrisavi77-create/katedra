@@ -1,3 +1,4 @@
+import contract from './gate-contract.json'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { AgentResultV1, VerificationResultV1 } from './contracts'
@@ -56,7 +57,7 @@ describe('gate-verifier', () => {
   it('mergeVerification: stroži status pobjeđuje, base failed se ne poziva dalje', () => {
     expect(mergeVerification({ status: 'needs_revision', issues: [], evidence: [] }, { status: 'verified', issues: [] }).status).toBe('needs_revision')
     expect(mergeVerification(ok, { status: 'blocked', issues: [] }).status).toBe('blocked')
-    expect(gateSummaryForStorage({ status: 'verified', issues: [] })).toMatchObject({ prolaz: true })
+    expect(gateSummaryForStorage({ status: 'verified', issues: [] })).toMatchObject({ prolaz: false })
   })
 
   it('config iz env', () => {
@@ -87,14 +88,14 @@ describe('gate failure invariants', () => {
       runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }),
     })
     const merged = await verify(result, { step })
-    expect(merged.status).toBe('needs_revision')
+    expect(merged.status).toBe('blocked')
     expect(JSON.stringify(merged)).not.toContain('Cannot read')
   })
 })
 
 
 it('sends chapter scope and a legacy plan mapped to manuscript section IDs', async () => {
-  const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ result: { status: 'verified', issues: [] } })))
+  const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 'done', result: passingReport() })))
   const legacyManuscript = { ...manuscript, workType: 's' as const, sections: [{ id: 'chapter-1', kind: 'chapter', title: 'Uvod', order: 0, content: '', targetWords: 600 }] } as unknown as ManuscriptV1
   await callGateVerifier({ url: 'https://gate.example', token: 'fixture', fetchImpl }, {
     runId: 'r', step: { ...step, sectionId: 'chapter-1' }, result, manuscript: legacyManuscript,
@@ -129,7 +130,7 @@ it('sends approval only when stored owner, run and plan revision match the curre
     output: '<!-- PLAN:JSON -->{"thesis":"Thesis","chapters":[{"sectionId":"s1","content":"Program","sources":["src1"]}]}<!-- /PLAN:JSON -->' }]
   const review = buildPlanReview(current, artifacts)
   const planApproval = { schemaVersion: 1, projectId: 'project-1', runId: 'r', approvedBy: 'user-1', planRevision: review.planRevision, approvedAt: '2026-09-01T00:00:00Z' }
-  const fetchImpl = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ result: { status: 'verified', issues: [] } })))
+  const fetchImpl = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ status: 'done', result: passingReport() })))
   const input = { runId: 'r', userId: 'user-1', step, result, manuscript: current, artifacts, planApproval }
   await callGateVerifier({ url: 'https://gate.example', token: 'fixture', fetchImpl }, input)
   expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toMatchObject({ planReady: true, planApproved: true, planRevision: review.planRevision, planApproval })
@@ -142,14 +143,44 @@ it('sends approval only when stored owner, run and plan revision match the curre
 function serviceReturning(response: GateVerifierResponse) {
   return vi.fn().mockImplementation(async () => new Response(JSON.stringify({ status: 'done', result: response })))
 }
-const excludedPravila: GateVerifierResponse = {
-  status: 'verified',
-  issues: [{ code: 'gate_step_excluded', step: 'pravila', message: 'forma: Lekta', blocking: false }],
-  gate: { faza: 'pisanje', prolaz: true, koraci: [
-    { korak: 'pravila', naziv: 'pravila fakulteta', stanje: 'iskljuceno', blokira: false },
-    { korak: 'argument', naziv: 'teza', stanje: 'ok', blokira: true },
-  ] },
+function passingReport(): GateVerifierResponse {
+  const koraci = Object.entries(contract.phases.pisanje).map(([korak, blokira]) => ({
+    korak, naziv: korak, blokira, stanje: GATE_EXCLUDED_STEPS[korak] ? 'iskljuceno' : 'ok',
+  }))
+  return {
+    status: 'verified', gateExitCode: 0,
+    issues: [{ code: 'gate_step_excluded', step: 'revizije', message: 'forma: Lekta', blocking: false }],
+    gate: { schemaVersion: 1, faza: 'pisanje', prolaz: true, koraci,
+      sazetak: { ok: koraci.filter((k) => k.stanje === 'ok').length, nalaz: 0, pukao: 0, preskoceno: 0, blokira: [], nepokrenuto: [] } },
+  }
 }
+
+it('odbija nepotpune i proturječne potvrde bez novog plaćenog pokušaja', async () => {
+  const good = passingReport()
+  const gate = good.gate!
+  const invalid: GateVerifierResponse[] = [
+    { status: 'verified', issues: [] },
+    { ...good, gateExitCode: 1 },
+    { ...good, gate: { ...gate,
+      koraci: gate.koraci.map(k => k.blokira && k.stanje === 'ok' ? { ...k, stanje: 'neprimjenjivo' } : k),
+      sazetak: { ...gate.sazetak, ok: gate.koraci.filter(k => !k.blokira && k.stanje === 'ok').length },
+    } },
+    { ...good, gate: { ...gate, schemaVersion: 2 } },
+    { ...good, gate: { ...gate, faza: 'predaja' } },
+    { ...good, gate: { ...gate, koraci: [] } },
+    { ...good, gate: { ...gate, koraci: gate.koraci.slice(1) } },
+    { ...good, gate: { ...gate, koraci: gate.koraci.map((k) => k.korak === 'evidence' ? { ...k, stanje: 'planirano' } : k) } },
+    { ...good, gate: { ...gate, sazetak: { ...gate.sazetak, blokira: ['evidence'] } } },
+    { ...good, issues: [{ code: 'gate_finding', message: 'test', blocking: true }] },
+  ]
+  for (const bad of invalid) {
+    const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl: serviceReturning(bad) },
+      runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }) })
+    expect((await verify(result, { step })).status).toBe('blocked')
+  }
+})
+
+const excludedPravila = passingReport()
 
 describe('gate: granica Lekte (ISKLJUCENI_KORACI)', () => {
   it('koraci forme su isključeni, a ostali koraci sadržaja nisu', () => {
@@ -199,7 +230,7 @@ describe('gate: granica Lekte (ISKLJUCENI_KORACI)', () => {
 
 describe('gate: profil fakulteta je deterministički ulaz gatea', () => {
   it('pad čitanja profila ne šalje gate bez profila i ne traži reviziju: isti pokušaj čeka, servis se ne zove', async () => {
-    const fetchImpl = serviceReturning({ status: 'verified', issues: [] })
+    const fetchImpl = serviceReturning(passingReport())
     const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl },
       runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }),
       loadProfileHint: async () => { throw new Error('EIO private path') } })
@@ -215,7 +246,7 @@ describe('gate: profil fakulteta je deterministički ulaz gatea', () => {
     const rpc = vi.fn(async (name: string) => name === 'claim_agent_step'
       ? { data: { step_id: 'step-1', agent: 'writing', verifier: 'writing_verifier', status: 'running', step_order: 4, attempt: 1 }, error: null }
       : { data: { status: 'retrying' }, error: null })
-    const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl: serviceReturning({ status: 'verified', issues: [] }) },
+    const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl: serviceReturning(passingReport()) },
       runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }),
       loadProfileHint: async () => { throw new Error('EIO') } })
     const out = await processClaimedAgentStep({ db: { rpc }, workerId: 'w', runId: 'r' }, {
@@ -225,7 +256,7 @@ describe('gate: profil fakulteta je deterministički ulaz gatea', () => {
   })
 
   it('negativna kontrola: učitan profil ide servisu', async () => {
-    const fetchImpl = serviceReturning({ status: 'verified', issues: [] })
+    const fetchImpl = serviceReturning(passingReport())
     const verify = createGateBackedVerifier({ config: { url: 'https://gate.example', token: 'tok', fetchImpl },
       runId: 'r', baseVerify: () => ok, loadContext: async () => ({ manuscript, artifacts: [] }),
       loadProfileHint: async () => ({ citation: 'fpzg' }) })
@@ -235,7 +266,7 @@ describe('gate: profil fakulteta je deterministički ulaz gatea', () => {
 })
 
 describe('gate: claims_bridge (sučelje za RP7)', () => {
-  const verified = { status: 'verified' as const, method: 'independent_gateway' as const, checkedAt: '2026-12-01T00:00:00Z' }
+  const verified = { status: 'verified' as const, claimSupported: 'supported' as const, method: 'independent_gateway' as const, checkedAt: '2026-12-01T00:00:00Z' }
   const claims = [
     { id: 'c1', text: 'Tvrdnja s potvrđenim odlomkom.', citationIds: ['s1'], support: [{ citationId: 's1', quote: 'potvrđeni odlomak', locator: 'str. 4', verification: verified }] },
     { id: 'c2', text: 'Tvrdnja s odlomkom koji je napisao model.', citationIds: ['s2'], support: [{ citationId: 's2', quote: 'izmišljen odlomak' }] },
@@ -244,7 +275,7 @@ describe('gate: claims_bridge (sučelje za RP7)', () => {
 
   it('servisu ide samo odlomak koji je passage verifikacija potvrdila; ostale tvrdnje idu bez supporta', () => {
     expect(gateClaims(claims)).toEqual([
-      { id: 'c1', text: claims[0].text, citationIds: ['s1'], support: [{ citationId: 's1', quote: 'potvrđeni odlomak', locator: 'str. 4' }] },
+      { id: 'c1', text: claims[0].text, citationIds: ['s1'], support: [{ citationId: 's1', quote: 'potvrđeni odlomak', locator: 'str. 4', verification: verified }] },
       { id: 'c2', text: claims[1].text, citationIds: ['s2'], support: [] },
       { id: 'c3', text: claims[2].text, citationIds: ['s3'], support: [] },
     ])
@@ -252,7 +283,7 @@ describe('gate: claims_bridge (sučelje za RP7)', () => {
   })
 
   it('tijelo zahtjeva nosi prevedene tvrdnje; tvrdnje iz RP7 zamjenjuju one iz rezultata', async () => {
-    const fetchImpl = serviceReturning({ status: 'verified', issues: [] })
+    const fetchImpl = serviceReturning(passingReport())
     await callGateVerifier({ url: 'https://gate.example', token: 'tok', fetchImpl }, { runId: 'r', step, result: { ...result, claims }, manuscript, artifacts: [] })
     const sent = JSON.parse(fetchImpl.mock.calls[0][1].body).agentResult.claims
     expect(sent.map((c: { support: unknown[] }) => c.support.length)).toEqual([1, 0, 0])
@@ -265,4 +296,13 @@ describe('gate: claims_bridge (sučelje za RP7)', () => {
     expect(JSON.stringify({ ...result, claims })).toContain('izmišljen odlomak')
     expect(JSON.stringify({ ...result, claims: gateClaims(claims) })).not.toContain('izmišljen odlomak')
   })
+})
+
+it('ne prenosi nepotpunu ili samo formalno potvrđenu potporu preko mosta', () => {
+  const support = { citationId: 's1', quote: 'Izvorni odlomak', locator: 'str. 2',
+    verification: { status: 'verified' as const, method: 'independent_gateway' as const, checkedAt: '2026-01-01' } }
+  const claim = { id: 'q', text: 'Zaključak.', citationIds: ['s1'], support: [support] }
+  expect(gateClaims([claim])[0].support).toEqual([])
+  expect(gateClaims([{ ...claim, citationIds: ['s1','s2'], support: [{ ...support,
+    verification: { ...support.verification, claimSupported: 'supported' } }] }])[0].support).toEqual([])
 })

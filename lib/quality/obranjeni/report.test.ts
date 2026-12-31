@@ -72,3 +72,17 @@ describe('oznaka u tekstu i stanje poglavlja', () => {
     expect(entry('sitno').hard).toEqual([])
   })
 })
+
+it('prikazuje raspon PDF-a bez izmišljanja rezultata za nepoznate granice', () => {
+  const similarity = { coverage: 0, longestRun: 0, flagged: false, pdfRange: { first: 7, last: 64, total: 65 } }
+  const md = renderMarkdown({ ...base, cases: [{ ...entry(undefined), similarity }] })
+  expect(md).toContain('| c1 | 7–64 od 65 | - | - | - | - |')
+})
+
+it('odvaja usporedbu teksta od suda i čuva tablicu kod više naslova', () => {
+  const c: CaseEntry = { ...entry({ ok: false, failed: ['A | B'], counts: {} }), status: 'preskoceno', similarity: { coverage: 0, longestRun: 0, flagged: false, body: { draftWords: 90, originalWords: 100, coverage: 0, longestRun: 0 } } }
+  const md = renderMarkdown({ ...base, cases: [c, entry(undefined)] })
+  expect(md).toContain('Uspoređeno s izvornikom 1/2. Prepoznate granice obaju glavnih tekstova 1/2. Valjan sud u paru 0/2.')
+  expect(md).toContain('uspoređeno (bez suda)')
+  expect(md).toContain('A \\| B')
+})

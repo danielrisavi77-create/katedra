@@ -14,7 +14,7 @@ export function hasIndependentCitationVerification(citation: CitationEvidence): 
   if (typeof verification.checkedAt !== 'string' || !verification.checkedAt.trim()) return false
   if (!Number.isFinite(Date.parse(verification.checkedAt))) return false
   if (verification.retracted === true) return false
-  if (!isHttpUrl(verification.evidenceUrl)) return false
+  if (!matchesRegistry(verification.evidenceUrl, citation.doi)) return false
   if (verification.method !== 'crossref') return false
   return typeof citation.doi === 'string'
     && DOI_PATTERN.test(citation.doi.trim())
@@ -23,11 +23,12 @@ export function hasIndependentCitationVerification(citation: CitationEvidence): 
     && verification.yearMatch === true
 }
 
-function isHttpUrl(value: unknown): value is string {
+function matchesRegistry(value: unknown, doi?: string): boolean {
   if (typeof value !== 'string') return false
   try {
     const url = new URL(value.trim())
-    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname)
+    return url.origin === 'https://api.crossref.org' && !url.username && !url.password
+      && !url.search && !url.hash && decodeURIComponent(url.pathname).toLowerCase() === '/works/' + doi?.trim().toLowerCase()
   } catch {
     return false
   }

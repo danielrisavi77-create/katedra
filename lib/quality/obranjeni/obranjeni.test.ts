@@ -8,7 +8,7 @@ import { coverageFromCounts, matrixReport, pairPassed, type PackProfile, type Pa
 import { parseOaiPage, selectCases } from './oai'
 import { buildBlindPacket } from './packet'
 import { aggregatePairwise, runPairwise, validatePairwiseOutput, type PairwiseRequest } from './pairwise'
-import { compareToOriginal } from './similarity'
+import { compareAbstract, compareToOriginal } from './similarity'
 import type { QualityManuscript, RubricDimension } from '../rubric'
 
 const casesDir = path.join(__dirname, '../../../evals/obranjeni')
@@ -167,4 +167,18 @@ describe('matrica, proracun i odabir', () => {
     expect(sel.skipped).toMatchObject({ notOpenAccess: 1, deleted: 1 })
     expect(sel.unmapped).toBe(2)
   })
+})
+
+it('ne spaja dva odvojena podudaranja u duži zajednički niz', () => {
+  expect(compareToOriginal('a b c d e f', 'a b c d e x b c d e f', { coverageThreshold: 2, runThreshold: 6 }))
+    .toMatchObject({ longestRun: 5, coverage: 1, flagged: false })
+})
+
+it('uspoređuje samo hrvatski sažetak uz podudaranje URN-a', () => {
+  const sections = [{ title: 'Uvod', text: 'a b c d e f' }, { title: 'Sažetak', text: 'a b c\nKljučne riječi — d e f' }]
+  const record = { urn: 'urn:1', abstract: 'a b c d e f' }
+  expect(compareAbstract(sections, 'urn:1', record)).toEqual({ draftWords: 3, referenceWords: 6, coverage: 0, longestRun: 3 })
+  expect(compareAbstract(sections, 'urn:2', record)).toBeUndefined()
+  expect(compareAbstract(sections.slice(0, 1), 'urn:1', record)).toBeUndefined()
+  expect(compareAbstract(sections, 'urn:1', { ...record, abstract: '' })).toBeUndefined()
 })

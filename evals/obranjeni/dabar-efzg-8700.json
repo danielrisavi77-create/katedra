@@ -1,0 +1,40 @@
+{
+  "id": "dabar-efzg-8700",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:148:015633",
+    "urn": "urn:nbn:hr:148:015633"
+  },
+  "faculty": "EFZG",
+  "profileId": "efzg-diplomski",
+  "programme": "Ekonomski fakultet, diplomski rad",
+  "workType": "d",
+  "discipline": "ekonomija",
+  "title": "Europska zelena tranzicija 21.stoljeća",
+  "year": 2022,
+  "topic": "Promjena gospodarskih prioriteta u procesu dekarbonizacije EU-a",
+  "researchQuestion": "Kojim instrumentima EU usmjerava ulaganja prema klimatskim ciljevima?",
+  "language": "hr",
+  "wordCount": {
+    "min": 12000,
+    "max": 18000
+  },
+  "exclusion": {
+    "titles": [
+      "Europska zelena tranzicija 21.stoljeća",
+      "21st Century European Green Transition"
+    ],
+    "authors": [
+      "Puškadija, Sanda"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:148:015633",
+      "efzg:8700"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:148:015633",
+      "https://dabar.srce.hr/islandora/object/efzg:8700"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:efzg_8700. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

@@ -1,0 +1,139 @@
+{
+  "source": {
+    "title": "Civic participation in cities",
+    "authors": "Horvat, Ana",
+    "year": "2020a",
+    "urlOrDoi": "https://doi.org/10.1100/city"
+  },
+  "doc": {
+    "url": "https://repository.example/paper.pdf",
+    "kind": "PDF",
+    "text": "Civic participation in cities\nAna Horvat\nPublished: 2020\nhttps://doi.org/10.1100/city\nAbstract\nThis article studies participation in large cities.",
+    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "checkedAt": "2026-01-02T03:04:05Z",
+    "metadata": {},
+    "title": "",
+    "textSha256": "99ecebf245d06bd95bad5c7809b2a664143789bd16af94153484af49ead4c27d"
+  },
+  "cases": [
+    {
+      "label": "exact DOI on the first page with publication date",
+      "expected": "verified",
+      "source": {},
+      "doc": {}
+    },
+    {
+      "label": "same URL without DOI",
+      "expected": "verified",
+      "source": {
+        "urlOrDoi": "https://repository.example/paper.pdf"
+      },
+      "doc": {
+        "text": "Civic participation in cities\nAna Horvat\nPublished: 2020\n\nAbstract\nThis article studies participation in large cities.",
+        "textSha256": "b4b0e3ced9666b851ac8a91aa5d593115e3293e89c64b5be164a144f248a6e70"
+      }
+    },
+    {
+      "label": "subject dates are not dates of publication",
+      "expected": "needs_review",
+      "source": {},
+      "doc": {
+        "text": "Civic participation in cities\nAna Horvat\nResearch period 2019–2020\nhttps://doi.org/10.1100/city\nAbstract\nThis article studies participation in large cities.",
+        "metadata": {
+          "creationdate": "2020"
+        },
+        "textSha256": "aa9cac1ca4b336e34c346249ee9b14dc2d077286d8909377299b4a0d214e78bc"
+      }
+    },
+    {
+      "label": "year differs from print year",
+      "expected": "needs_review",
+      "source": {},
+      "doc": {
+        "metadata": {
+          "citation_publication_date": "2021-01-01"
+        }
+      }
+    },
+    {
+      "label": "missing second author",
+      "expected": "needs_review",
+      "source": {
+        "authors": "Horvat, Ana i Novak, Ivo"
+      },
+      "doc": {}
+    },
+    {
+      "label": "different title",
+      "expected": "needs_review",
+      "source": {
+        "title": "New civic participation in cities"
+      },
+      "doc": {}
+    },
+    {
+      "label": "DOI cannot be a prefix",
+      "expected": "blocked",
+      "source": {},
+      "doc": {
+        "text": "Civic participation in cities\nAna Horvat\nPublished: 2020\nhttps://doi.org/10.1100/city2\nAbstract\nThis article studies participation in large cities.",
+        "textSha256": "589cb9b7fcff3f5981e01d067d02710a7ec9b55a8b7f201924484bda69f24510"
+      }
+    },
+    {
+      "label": "unrelated alternate URL without DOI",
+      "expected": "blocked",
+      "source": {
+        "urlOrDoi": "https://other.example/file"
+      },
+      "doc": {}
+    },
+    {
+      "label": "DOI only in bibliography",
+      "expected": "needs_review",
+      "source": {},
+      "doc": {
+        "text": "Civic participation in cities\nAna Horvat\nPublished: 2020\n\nAbstract\nThis article studies participation in large cities.\nReferences\nhttps://doi.org/10.1100/city",
+        "textSha256": "681148725d86667607355df15711f865c64486850f1863f9773143a988845f02"
+      }
+    },
+    {
+      "label": "hash mismatch",
+      "expected": "blocked",
+      "source": {},
+      "doc": {
+        "textSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "label": "bad date",
+      "expected": "blocked",
+      "source": {},
+      "doc": {
+        "checkedAt": "invalid"
+      }
+    },
+    {
+      "label": "invalid snapshot digest",
+      "expected": "blocked",
+      "source": {},
+      "doc": {
+        "sha256": "abc"
+      }
+    },
+    {
+      "label": "publication metadata with unrelated file creation date",
+      "expected": "verified",
+      "source": {},
+      "doc": {
+        "metadata": {
+          "citation_title": "Civic participation in cities",
+          "citation_author": "Ana Horvat",
+          "citation_publication_date": "2020-09-10",
+          "creationdate": "2024",
+          "citation_doi": "10.1100/city"
+        }
+      }
+    }
+  ]
+}

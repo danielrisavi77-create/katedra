@@ -11,7 +11,7 @@ export type PageLocatorPolicy = 'svaki' | 'navod'
  * (apastyle.apa.org, Paraphrases); IEEE i Vancouver u tekstu nose samo broj izvora; za Harvard upute EFOS-a, UFRI-ja, UNIN-a
  * i RGNF-a stranicu traže uz doslovni navod. "apa-hr" i "efzg" nisu ovdje: EFZG je traži i uz navedenu činjenicu.
  */
-export const QUOTE_ONLY_STYLES: ReadonlySet<string> = new Set(['apa', 'apa7', 'harvard', 'ieee', 'vancouver'])
+export const QUOTE_ONLY_STYLES: ReadonlySet<string> = new Set(['apa', 'apa6', 'apa7', 'harvard', 'ieee', 'vancouver'])
 
 /** Profili čije upute stranicu traže i uz parafrazu, pa stil ne odlučuje (navod iz službenih uputa u Lektinu profilu). */
 export const PAGE_FOR_EVERY_CITATION: Readonly<Record<string, string>> = {

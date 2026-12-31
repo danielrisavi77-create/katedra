@@ -33,7 +33,9 @@ export function sourceSnapshots(sources: readonly ManuscriptSourceV1[]): SourceS
   return sources.map((source) => {
     // Dulji sažetak gubi uvod i postupak, a ne nalaz i zaključak s kraja.
     const room = Math.min(WRITING_TASK_LIMITS.sourceAbstractChars, abstractRoom)
-    const abstract = (room > 0 && source.abstract?.trim() ? abstractExcerpt(source.abstract.trim(), room, 1) : '') || undefined
+    const clipped = (room > 0 && source.abstract?.trim() ? abstractExcerpt(source.abstract.trim(), room, 1) : '') || undefined
+    // A cut digest would no longer describe what the server issued.
+    const abstract = source.sourceProof && clipped !== source.abstract?.trim() ? undefined : clipped
     abstractRoom -= abstract?.length ?? 0
     const urlOrDoi = field(source.urlOrDoi)
     const venue = field(source.venue)
@@ -50,6 +52,7 @@ export function sourceSnapshots(sources: readonly ManuscriptSourceV1[]): SourceS
       ...(source.firstPage?.trim() ? { firstPage: source.firstPage.trim().slice(0, WRITING_TASK_LIMITS.sourceFirstPageChars) } : {}),
       ...(source.origin === 'registry' || source.origin === 'student' ? { origin: source.origin } : {}),
       verified: source.verified,
+      ...(source.sourceProof ? { sourceProof: source.sourceProof } : {}),
       ...(source.screening?.token ? { screening: {
         token: source.screening.token,
         ...(source.screening.override?.justification ? { override: source.screening.override.justification.slice(0, WRITING_TASK_LIMITS.overrideChars) } : {}),

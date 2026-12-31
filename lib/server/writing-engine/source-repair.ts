@@ -53,6 +53,7 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
     'Provjeravaš potporu tvrdnji u akademskom radu na hrvatskom jeziku. Oprezan si: odlomak o istoj temi nije potpora.',
     DATA_RULE,
     SOURCE_REPAIR_TASK_LINE,
+    ...(input.sources.some(s => s.sourceProof && s.abstract) ? ['Sažetak podupire samo opći prikaz. Za pojedinost, brojku ili doslovni navod traži odlomak punog teksta.'] : []),
     '',
     'Za svaku rečenicu odaberi točno jednu radnju, ovim redom prednosti:',
     '- "podupire": jedan ponuđeni odlomak izravno kaže ono što kaže cijela rečenica, uključujući svaku brojku, smjer i opseg. Navedi ga u "odlomak". Rečenicu ne mijenjaš.',

@@ -1,0 +1,232 @@
+[
+  {
+    "claim": "Iznos je EUR 12.000.",
+    "excerpt": "A total of 12 EUR.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Proračun iznosi EUR 10 milijuna.",
+    "excerpt": "The budget is 10 million USD.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Iznos je 6 % BDP-a.",
+    "excerpt": "A total of 6% of GDP.",
+    "reasons": []
+  },
+  {
+    "claim": "Glasalo je 6 % stanovništva.",
+    "excerpt": "A total of 6% of respondents.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Udio je porastao za 12 %.",
+    "excerpt": "Udio je porastao na 12 %.",
+    "reasons": [
+      "baseline_context_not_found"
+    ]
+  },
+  {
+    "claim": "Udio je porastao za 12 %.",
+    "excerpt": "Udio nije porastao za 12 %.",
+    "reasons": [
+      "comparison_direction_mismatch"
+    ]
+  },
+  {
+    "claim": "Pao je s 35 na 31.",
+    "excerpt": "Pao je s 34 na 31.",
+    "reasons": [
+      "baseline_context_not_found"
+    ]
+  },
+  {
+    "claim": "U razdoblju od 2018. do 2022.",
+    "excerpt": "Razdoblje",
+    "reasons": []
+  },
+  {
+    "claim": "Broj je barem 300 stanovnika.",
+    "excerpt": "At least 300 residents.",
+    "reasons": []
+  },
+  {
+    "claim": "Više od 60 % glasova.",
+    "excerpt": "At least 60 percent of votes.",
+    "reasons": [
+      "comparison_direction_mismatch"
+    ]
+  },
+  {
+    "claim": "Ugroženo je 2 milijuna djece.",
+    "excerpt": "2 million residents.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Površina 500 km².",
+    "excerpt": "500 km.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Udio iznosi 4,50 %.",
+    "excerpt": "A share of 4.5 percent.",
+    "reasons": []
+  },
+  {
+    "claim": "Udio iznosi 4,5 %.",
+    "excerpt": "Udio iznosi 4,5 postotnih bodova.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Porast iznosi 4,5 postotnih bodova.",
+    "excerpt": "Increase of 4.5 percentage points.",
+    "reasons": []
+  },
+  {
+    "claim": "Udio je pao za 4 %.",
+    "excerpt": "The share rose by 4 percent.",
+    "reasons": [
+      "comparison_direction_mismatch"
+    ]
+  },
+  {
+    "claim": "Udio iznosi više od 4 %.",
+    "excerpt": "The share is less than 4 percent.",
+    "reasons": [
+      "comparison_direction_mismatch"
+    ]
+  },
+  {
+    "claim": "Udio je 5 % veći.",
+    "excerpt": "Podatak 5 posto.",
+    "reasons": [
+      "comparison_direction_mismatch"
+    ]
+  },
+  {
+    "claim": "Udio je 5 % više nego 2019.",
+    "excerpt": "5 percent less than 2019.",
+    "reasons": [
+      "comparison_direction_mismatch"
+    ]
+  },
+  {
+    "claim": "U 2021. udio je bio 17 posto.",
+    "excerpt": "In 2020 it was 17%. In 2021 it was 10%.",
+    "reasons": [
+      "year_context_not_found"
+    ]
+  },
+  {
+    "claim": "Tijekom 2021. udio je bio 17 posto.",
+    "excerpt": "It was 17% in 2021.",
+    "reasons": []
+  },
+  {
+    "claim": "U 2021. udio je porastao za 17 posto.",
+    "excerpt": "In 2020 it rose by 17%. In 2021 it fell by 17%.",
+    "reasons": [
+      "year_context_not_found"
+    ]
+  },
+  {
+    "claim": "Pao je s 35 % na 31 %.",
+    "excerpt": "Pao je s 34 % na 31 %. U 1993. dosegnuo je 35 %.",
+    "reasons": [
+      "baseline_context_not_found"
+    ]
+  },
+  {
+    "claim": "S 15 na 18 posto.",
+    "excerpt": "From 15% to 18 percent.",
+    "reasons": []
+  },
+  {
+    "claim": "S 15 % na 18 posto.",
+    "excerpt": "From 18% to 15 percent.",
+    "reasons": [
+      "comparison_direction_mismatch",
+      "baseline_context_not_found"
+    ]
+  },
+  {
+    "claim": "Rast od 3 % u odnosu na 2019.",
+    "excerpt": "Growth of 3 percent compared with 2018.",
+    "reasons": [
+      "baseline_context_not_found"
+    ]
+  },
+  {
+    "claim": "U 2022. rast od 3 % u odnosu na 2019.",
+    "excerpt": "In 2022 growth of 3 percent compared with 2019.",
+    "reasons": []
+  },
+  {
+    "claim": "Iznos je 10 milijuna eura.",
+    "excerpt": "The amount was €10 million.",
+    "reasons": []
+  },
+  {
+    "claim": "Iznos je 10 milijuna eura.",
+    "excerpt": "10 milijardi eura.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Iznos je 10 milijuna eura.",
+    "excerpt": "10 milijuna kuna.",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "−8 kg",
+    "excerpt": "8 g",
+    "reasons": [
+      "unit_context_not_found"
+    ]
+  },
+  {
+    "claim": "Oko 1 800 ispitanika.",
+    "excerpt": "1800 respondents.",
+    "reasons": []
+  },
+  {
+    "claim": "Novak (2020: 46) govori o 23 % glasova.",
+    "excerpt": "23% of votes.",
+    "reasons": []
+  },
+  {
+    "claim": "U 2020. g. primjer (Horvat, 2021: 20).",
+    "excerpt": "Tekst.",
+    "reasons": []
+  },
+  {
+    "claim": "Primjer (Horvat, 2021: 20) iz 2019 g.",
+    "excerpt": "Tekst.",
+    "reasons": []
+  },
+  {
+    "claim": "Primjer (Horvat, 2021: 20) iz 2019. godine.",
+    "excerpt": "Tekst.",
+    "reasons": []
+  },
+  {
+    "claim": "Uz potporu 10 % (Horvat, 2021: 20).",
+    "excerpt": "",
+    "reasons": []
+  }
+]

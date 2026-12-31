@@ -1,0 +1,40 @@
+{
+  "id": "dabar-mef-4200",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:105:087369",
+    "urn": "urn:nbn:hr:105:087369"
+  },
+  "faculty": "MEF",
+  "profileId": "mef-diplomski",
+  "programme": "Medicinski fakultet, diplomski rad",
+  "workType": "d",
+  "discipline": "medicina",
+  "title": "Nove smjernice u liječenju šećerne bolesti",
+  "year": 2021,
+  "topic": "Promjene u terapijskom pristupu dijabetesu",
+  "researchQuestion": "Koje su se preporuke za liječenje dijabetesa promijenile do godine izrade rada?",
+  "language": "hr",
+  "wordCount": {
+    "min": 9000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "Nove smjernice u liječenju šećerne bolesti",
+      "New guidelines for the treatment and management of diabetes"
+    ],
+    "authors": [
+      "Kušec, Martina"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:105:087369",
+      "mef:4200"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:105:087369",
+      "https://dabar.srce.hr/islandora/object/mef:4200"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:mef_4200. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

@@ -20,6 +20,8 @@ export type RegistryProviderId = Exclude<ProviderId, 'web' | 'web-landing' | 'da
 export interface SourceAuthor { family: string; given: string }
 
 export interface SourceCandidate {
+  /** Potpis javnih metapodataka i sažetka iz pretrage. */
+  sourceProof?: string
   /** Stabilan id: `doi:<doi>` kad DOI postoji, inace `<provider>:<izvorni id>`. */
   id: string
   title: string
@@ -116,6 +118,7 @@ const ABSTRACT_CHARS = 3_000
 export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourceV1 {
   return {
     id: c.id,
+    ...(c.sourceProof ? { sourceProof: c.sourceProof } : {}),
     title: c.title,
     authors: normalizeAuthorList(c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')) || undefined,
     year: c.year === null ? undefined : String(c.year),

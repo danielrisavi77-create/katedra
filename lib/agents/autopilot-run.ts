@@ -430,7 +430,7 @@ export function autopilotOutputTokens(manuscript: ManuscriptV1, plan: Extract<Au
 export function buildAutopilotMessages(manuscript: ManuscriptV1, plan: Extract<AutopilotStepPlan, { mode: 'model' }>, engine: { profile: DoctrineProfileHint | null; overlay: FacultyOverlay | null }) {
   const parsed = parseAutopilotTask(manuscript, plan)
   try {
-    return buildTaskMessages(parsed.value.task, { ...parsed.value, ...engine })
+    return buildTaskMessages(parsed.value.task, { ...parsed.value, ...engine, projectUnitId: engine.overlay?.unitId ?? null })
   } catch (error) {
     if (error instanceof WritingTaskInputError) throw new AgentStepBlockedError('invalid_output', error.message)
     throw error

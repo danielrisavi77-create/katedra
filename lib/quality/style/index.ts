@@ -2,6 +2,7 @@
 // Svaki nalaz ima razinu SIGNAL ili HARD po `prioriteti.md`. HARD nalaz je jedini razlog za `needs_revision` u autopilotu;
 // SIGNAL ide u RUČNO PROVJERI i ne blokira predaju.
 
+import { repeatedShare } from './repeated-share'
 import { AI_STYLE_THRESHOLDS, aiStyleFindings, measureAiStyle, type AiStyleMeasures } from './ai-style'
 import { findMetaNotes, metaNoteFindings } from './meta-notes'
 import { analyzeProseTraps, proseTrapFindings, type ProseTrapsResult } from './prose-traps'
@@ -103,7 +104,11 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
   const cited = authorYear ? undefined : chaptersForTraps(withoutLabelLines(withoutFootnoteBodies(maskCitations(text, style)))).chapters
   const traps = analyzeProseTraps(chapters, cells, { citations: true, ...(cited ? { cited } : {}) })
   // Ponavljanja i dvotočke mjere se nad istom prozom: popis literature ("Dostupno na:", "[online].") nije autorov ritam.
-  const repetition = measureRepetition(withoutHeadings(prose))
+  const plain = withoutHeadings(prose)
+  const repetition = measureRepetition(plain)
+  const tokens = foldDiacritics(plain.toLowerCase()).match(/[a-z0-9]+/g) ?? []
+  // Savjetodavni prag za dulju prozu, bez utjecaja na HARD odluku.
+  const share = tokens.length >= 400 ? repeatedShare(tokens) : 0
   const habits = measureStyleHabits(prose)
 
   const paragraphMeasures = measureParagraphs(paragraphs)
@@ -117,6 +122,12 @@ export function checkStyle(fullText: string, options: StyleCheckOptions = {}): S
     ...styleHabitFindings(habits),
     ...metaNoteFindings(findMetaNotes(chapters)),
   ]
+  if (share >= 0.25) findings.push({
+    id: 'ponovljeni-obrazac', dimension: 'ponavljanje', level: 'SIGNAL', severity: 'upozorenje',
+    measured: share, threshold: 0.25,
+    message: `Ponovljeni nizovi od deset riječi nakon ujednačavanja brojki pokrivaju ${(share * 100).toFixed(1)} % teksta.`,
+    advice: 'Usporedive rezultate spoji u tablicu. U tekstu objasni razlike i iznimke.',
+  })
   const counts: Record<StyleLevel, number> = { SIGNAL: 0, HARD: 0 }
   for (const f of findings) counts[f.level]++
   return {

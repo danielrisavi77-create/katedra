@@ -1,3 +1,4 @@
+import { hasCompleteSupport } from './claim-coverage'
 /**
  * Klijent za katedra-pkg service/ (deterministički gate po fazi) i spajanje s postojećim
  * verifyAgentResult. Oba moraju proći: Katedrina provjera citata (evidence) i gate paketa.
@@ -12,6 +13,7 @@
  * Ništa se ovdje ne uključuje: URL, token i REQUIRED postavlja samo vlasnik (docs/release/GATE_VERIFIER.md).
  */
 
+import contract from './gate-contract.json'
 import type { AgentId, AgentResultV1, ClaimEvidence, VerificationIssue, VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
 import type { ManuscriptV1 } from '../manuscript/types'
@@ -19,22 +21,13 @@ import type { VerifiedAgentArtifactContext } from './artifact-chain'
 import type { DoctrineProfileHint } from './doctrine'
 import type { PlanArtifactV1 } from './plan-artifact'
 import { buildPlanReview, isPlanApprovalCurrent } from './plan-approval'
+import { verifierProfile } from './verifier-citation.server'
 import { AgentInputUnavailableError } from './billing-errors'
 
 export type GatePhase = 'plan' | 'pisanje' | 'audit' | 'predaja'
 
-/**
- * katedra-pkg service/app.py ISKLJUCENI_KORACI (f01e234), doslovno. Forma dokumenta je Lektin posao
- * (CLAUDE.md, ustav §1); ostali koraci nemaju ulaz u servisu. Promjena ide prvo u servis, pa ovdje.
- */
-export const GATE_EXCLUDED_STEPS: Readonly<Record<string, string>> = Object.freeze({
-  revizije: 'ulaz je rukopis iz appa, ne Word datoteka s praćenim izmjenama',
-  pravila: 'forma: Lekta', odlomci: 'forma: Lekta', fusnote: 'forma: Lekta',
-  literatura: 'forma: Lekta', prikazi: 'forma: Lekta', metapodaci: 'forma: Lekta',
-  motor: 'rad-audit A-G miješa formu i sadržaj; v1 izlaže samo faze B i C kroz engine.py',
-  motor_audit: 'rad-audit A-G miješa formu i sadržaj; v1 izlaže samo faze B i C kroz engine.py',
-  izmjene: 'privremeni projekt nema ranijih snimki; povijest verzija vodi app',
-})
+/** Izvoz iz katedra-pkg/service/export_gate_contract.py. Ugovor se mijenja u oba repozitorija. */
+export const GATE_EXCLUDED_STEPS: Readonly<Record<string, string>> = Object.freeze(contract.excluded)
 
 /** Stanje koje gate.py daje koraku pokrenutom s --iskljuci; servis ga preslikava u gate_step_excluded. */
 const EXCLUDED_STATE = 'iskljuceno'
@@ -63,7 +56,7 @@ export interface GateClaimV1 {
   id: string
   text: string
   citationIds: string[]
-  support: Array<{ citationId: string; quote: string; locator?: string }>
+  support: Array<{ citationId: string; quote: string; locator: string; verification: { method: 'independent_gateway'; status: 'verified'; claimSupported: 'supported'; checkedAt: string } }>
 }
 
 /**
@@ -78,9 +71,9 @@ export function gateClaims(claims: readonly ClaimEvidence[] | undefined): GateCl
       id: claim.id,
       text: claim.text,
       citationIds: Array.isArray(claim.citationIds) ? claim.citationIds.filter((id) => typeof id === 'string') : [],
-      support: (claim.support || [])
-        .filter((support) => support.verification?.status === 'verified' && typeof support.quote === 'string' && support.quote.trim())
-        .map((support) => ({ citationId: support.citationId, quote: support.quote, ...(support.locator ? { locator: support.locator } : {}) })),
+      support: (hasCompleteSupport(claim.citationIds || [], claim.support || []) ? claim.support || [] : [])
+        .map((support) => ({ citationId: support.citationId, quote: support.quote, locator: support.locator!,
+          verification: { method: 'independent_gateway' as const, status: 'verified' as const, claimSupported: 'supported' as const, checkedAt: support.verification!.checkedAt } })),
     }))
 }
 
@@ -94,7 +87,7 @@ export interface GateStep { korak: string; naziv: string; stanje: string; blokir
 export interface GateVerifierResponse {
   status: 'verified' | 'needs_revision' | 'blocked' | 'failed'
   issues: GateIssue[]
-  gate?: { faza: GatePhase; prolaz: boolean; koraci: GateStep[]; sazetak?: Record<string, unknown> }
+  gate?: { schemaVersion?: number; faza: GatePhase; prolaz: boolean; koraci: GateStep[]; sazetak?: Record<string, unknown> }
   gateExitCode?: number
 }
 
@@ -137,7 +130,7 @@ export function isGateVerifierConfigured(config: GateVerifierConfig): boolean {
 export function gateSummaryForStorage(response: GateVerifierResponse): Record<string, unknown> {
   return {
     faza: response.gate?.faza,
-    prolaz: response.gate?.prolaz ?? response.status === 'verified',
+    prolaz: verifiedReport(response),
     koraci: (response.gate?.koraci || []).map((k) => ({ korak: k.korak, stanje: k.stanje, blokira: k.blokira })),
     exitCode: response.gateExitCode,
   }
@@ -156,7 +149,7 @@ export async function callGateVerifier(config: GateVerifierConfig, input: GateVe
     agent: input.step.agent,
     attempt: input.step.attempt,
     manuscript: input.manuscript,
-    profile: input.profile ?? null,
+    profile: await verifierProfile(input.manuscript.meta, input.profile),
     planReady: ready,
     planRevision,
     planApproved: approved,
@@ -175,8 +168,15 @@ export async function callGateVerifier(config: GateVerifierConfig, input: GateVe
       signal: controller.signal,
     })
     if (!response.ok) throw new Error(`gate verifier HTTP ${response.status}`)
-    const parsed = await response.json() as { status?: string; result?: GateVerifierResponse }
-    if (!parsed.result || !isGateResponse(parsed.result)) throw new Error('gate verifier: neispravan odgovor')
+    const parsed = await response.json().catch(() => { throw new InvalidGateReport() }) as { status?: string; result?: GateVerifierResponse }
+    if (parsed?.status !== 'done' || !isGateResponse(parsed.result)) throw new InvalidGateReport()
+    if (gateBoundaryViolations(parsed.result).length) {
+      return { ...parsed.result, status: 'blocked' }
+    }
+    const phase = GATE_PHASE_FOR_AGENT[input.step.agent]
+    if (!parsed.result.gate || parsed.result.gate.faza !== phase || (parsed.result.status === 'verified'
+      ? !verifiedReport(parsed.result)
+      : parsed.result.gate.prolaz)) throw new InvalidGateReport()
     return parsed.result
   } finally {
     clearTimeout(timer)
@@ -192,17 +192,47 @@ function toServicePlan(plan: PlanArtifactV1): Record<string, unknown> {
   }
 }
 
+class InvalidGateReport extends Error {
+  constructor() { super('gate verifier: neispravan odgovor') }
+}
+
+function verifiedReport(response: GateVerifierResponse): boolean {
+  const { gate } = response
+  if (response.status !== 'verified' || !gate?.prolaz || gate.schemaVersion !== contract.schemaVersion
+      || response.gateExitCode !== 0 || response.issues.some((issue) => issue.blocking)) return false
+  const summary = gate.sazetak
+  if (!summary || !Array.isArray(summary.blokira) || summary.blokira.length
+      || !Array.isArray(summary.nepokrenuto) || summary.nepokrenuto.length) return false
+  const expected = Object.entries(contract.phases[gate.faza])
+  if (!expected.length || expected.length !== gate.koraci.length ||
+      !gate.koraci.some(step => step.blokira && step.stanje === 'ok')) return false
+  const counts = new Map(['ok', 'nalaz', 'pukao', 'preskoceno'].map((state) => [state, 0]))
+  for (const [index, [name, blocking]] of expected.entries()) {
+    const step = gate.koraci[index]
+    if (step.korak !== name || step.blokira !== blocking) return false
+    if (isGateExcludedStep(name)) {
+      if (step.stanje !== EXCLUDED_STATE) return false
+      continue
+    }
+    if (step.stanje === 'neprimjenjivo') continue
+    const count = counts.get(step.stanje)
+    if (count === undefined || (blocking && step.stanje !== 'ok')) return false
+    counts.set(step.stanje, count + 1)
+  }
+  return [...counts].every(([key, count]) => summary[key] === count)
+}
+
 function isGateResponse(value: unknown): value is GateVerifierResponse {
   if (!value || typeof value !== 'object') return false
   const v = value as Record<string, unknown>
-  if (!['verified', 'needs_revision', 'blocked', 'failed'].includes(String(v.status)) || !Array.isArray(v.issues)) return false
+  if (typeof v.status !== 'string' || !['verified', 'needs_revision', 'blocked', 'failed'].includes(v.status) || !Array.isArray(v.issues)) return false
   if (!v.issues.every((issue) => issue && typeof issue === 'object'
     && typeof issue.code === 'string' && typeof issue.message === 'string' && typeof issue.blocking === 'boolean'
     && (issue.step === undefined || typeof issue.step === 'string'))) return false
   if (v.gate !== undefined) {
     if (!v.gate || typeof v.gate !== 'object') return false
     const gate = v.gate as Record<string, unknown>
-    if (!['plan', 'pisanje', 'audit', 'predaja'].includes(String(gate.faza)) || typeof gate.prolaz !== 'boolean' || !Array.isArray(gate.koraci)) return false
+    if (typeof gate.faza !== 'string' || !['plan', 'pisanje', 'audit', 'predaja'].includes(gate.faza) || typeof gate.prolaz !== 'boolean' || !Array.isArray(gate.koraci)) return false
     if (!gate.koraci.every((step) => step && typeof step === 'object' && typeof step.korak === 'string'
       && typeof step.stanje === 'string' && typeof step.blokira === 'boolean')) return false
   }
@@ -279,6 +309,9 @@ export function createGateBackedVerifier(input: {
       return mergeVerification(base, gate)
     } catch (error) {
       if (error instanceof AgentInputUnavailableError) throw error
+      if (error instanceof InvalidGateReport) {
+        return { ...base, status: 'blocked', issues: [...base.issues, { code: 'verifier_error', message: 'Izvještaj provjere je nepotpun ili nedosljedan. Korak nije potvrđen.' }] }
+      }
       return { ...base, status: RANK[base.status] > RANK.needs_revision ? base.status : 'needs_revision', issues: [...base.issues, { code: 'verifier_error', message: 'Gate verifikator nije dostupan; korak se ne može potvrditi.' }] }
     }
   }

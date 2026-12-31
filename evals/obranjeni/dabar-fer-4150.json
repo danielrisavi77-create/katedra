@@ -1,0 +1,40 @@
+{
+  "id": "dabar-fer-4150",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:168:434704",
+    "urn": "urn:nbn:hr:168:434704"
+  },
+  "faculty": "FER",
+  "profileId": "fer-diplomski",
+  "programme": "Fakultet elektrotehnike i racunarstva, diplomski rad",
+  "workType": "d",
+  "discipline": "tehnika",
+  "title": "Proračun i ispitivanje metalom oklopljenog, plinom SF6 izoliranog sklopnog postrojenja 145 kV na unutarnji luk",
+  "year": 2018,
+  "topic": "Provjera sigurnosti visokonaponskog rasklopnog postrojenja",
+  "researchQuestion": "Koliko se proračun unutarnjeg luka u postrojenju napona 145 kV izoliranom plinom SF₆ slaže s ispitivanjem u jednakim uvjetima?",
+  "language": "hr",
+  "wordCount": {
+    "min": 9000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "Proračun i ispitivanje metalom oklopljenog, plinom SF6 izoliranog sklopnog postrojenja 145 kV na unutarnji luk",
+      "Calculation and testing of metal clad SF6 gas insulated switchgear plant 145 kV at the inner arc"
+    ],
+    "authors": [
+      "Štimac, Eugen"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:168:434704",
+      "fer:4150"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:168:434704",
+      "https://dabar.srce.hr/islandora/object/fer:4150"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:fer_4150. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

@@ -89,6 +89,13 @@ interface SourceLike { title: string; authors?: string; year?: string; type?: st
 
 /** Prezimena autora bez adrese ustanove koju je registar upisao ispred osoba ("University of ..., Faculty of Law; Urdarević, Bojan"). */
 export function citedFamilies(authors: string | undefined): string[] {
+  // MEDLINE piše prezime ispred inicijala bez točaka. Traži isti uzorak u cijelom popisu
+  // da kratica ustanove uz jednu riječ ne bi postala osobno ime. Sačuvaj izvorni zapis za prikaz.
+  if (authors?.includes(',') && !authors.includes(';')) {
+    const parts = authors.trim().replace(/,\s*et al\.?$/iu, '').split(/,\s*/)
+    const matches = parts.map(part => /^(\p{Lu}[\p{L}’'‐-]*\p{Ll})\s+[A-Z]{1,4}$/u.exec(part.trim()))
+    if (matches.length > 1 && matches.every(m => m !== null)) return matches.map(m => m[1])
+  }
   return familyNames(normalizeAuthorList(authors))
 }
 

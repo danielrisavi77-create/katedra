@@ -151,9 +151,16 @@ describe('doktrina pisanja u stvarnom promptu', () => {
     const manuscript = createManuscript({ projectId: 'p1', workType: 'z' })
     manuscript.sections[0].content = plainTextDocument(INTRO)
     const sectionId = manuscript.sections[1].id
-    const messages = buildAutopilotMessages(manuscript, {
+    const step = {
       mode: 'model', task: { kind: 'chapter_draft', sectionId }, context: {}, maxOutputTokens: 8_192, role: 'writing', generation: true,
-    }, { profile: null, overlay: FPZG_OVERLAY })
+    } as const
+    const engine = { profile: null, overlay: FPZG_OVERLAY }
+    expect(() => buildAutopilotMessages(manuscript, step, engine)).toThrow(/nema provjerljive građe/)
+    const notes = 'Jedinica kodiranja je pojedinačna objava. Za svaku objavu bilježim autora, datum i vrstu pozivanja na narod.'
+    const messages = buildAutopilotMessages(manuscript, {
+      ...step, context: { materials: [{ name: 'Moje bilješke o kodiranju', text: notes }] },
+    }, engine)
+    expect(messages[0].content).toContain(notes)
     expect(messages[0].content).toContain(WRITING_DOCTRINE_HEADER)
     expect(messages[0].content).toContain(RQ)
     expect(AUTOPILOT_SYSTEM).not.toContain(WRITING_DOCTRINE_HEADER)

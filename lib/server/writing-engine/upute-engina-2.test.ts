@@ -250,3 +250,30 @@ describe('15. profil traži sažetke: plan ih sadrži, i na jeziku studija', () 
     expect(parts.some((s) => s.role === 'sazetak' || s.role === 'summary')).toBe(false)
   })
 })
+
+it('veže usporedbu uz vrstu dokaza i dostupnost podataka', () => {
+  expect(disciplineRulesFor('tehnika', { hasData: false, design: 'tehnicki' }).join(' ')).toContain('referentno stanje')
+  expect(disciplineRulesFor('ekonomija', { theoretical: true, hasData: false }).join(' ')).toContain('nazivnik')
+  expect(disciplineRulesFor('medicina', { theoretical: true }).join(' ')).toContain('trajanje praćenja')
+  expect(disciplineRulesFor('drustvene').join(' ')).toContain('dokaz učinka')
+})
+
+it('za ekonomsku usporedbu veže definiciju varijable uz postupak i vremenski prozor', () => {
+  for (const hasData of [true, false]) {
+    const rules = disciplineRulesFor('ekonomija', { hasData }).join(' ')
+    expect(rules).toContain('definiciju, izvor i način izračuna')
+    expect(rules).toContain('duljinu prozora')
+    expect(rules).toContain('udio od učinkovitosti')
+  }
+})
+
+it('tehnički model razlikuje podatke za kalibraciju od neovisne provjere', () => {
+  for (const options of [{ theoretical: true }, { hasData: false }, { hasData: true }]) {
+    expect(disciplineRulesFor('tehnika', { ...options, design: 'tehnicki' }).join(' ')).toContain('kalibraciju od neovisne provjere')
+    expect(disciplineRulesFor('tehnika', { ...options, design: 'tehnicki' }).join(' ')).toContain('sastav, početno stanje i režim obrade')
+  }
+})
+
+it('u preglednom medicinskom radu traži provjeru preklapanja skupina bolesnika', () => {
+  expect(disciplineRulesFor('medicina', { theoretical: true }).join(' ')).toContain('ne računaj kao neovisni uzorak')
+})

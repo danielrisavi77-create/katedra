@@ -1,0 +1,40 @@
+{
+  "id": "dabar-efzg-9500",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:148:318181",
+    "urn": "urn:nbn:hr:148:318181"
+  },
+  "faculty": "EFZG",
+  "profileId": "efzg-diplomski",
+  "programme": "Ekonomski fakultet, diplomski rad",
+  "workType": "d",
+  "discipline": "ekonomija",
+  "title": "Odrednice volatilnosti kapitalnih ulaganja u odabranim posttranzicijskim zemljama",
+  "year": 2022,
+  "topic": "Nestabilnost ulaganja nakon tržišne tranzicije",
+  "researchQuestion": "Koji čimbenici objašnjavaju razlike u kolebanju investicija među promatranim zemljama?",
+  "language": "hr",
+  "wordCount": {
+    "min": 12000,
+    "max": 18000
+  },
+  "exclusion": {
+    "titles": [
+      "Odrednice volatilnosti kapitalnih ulaganja u odabranim posttranzicijskim zemljama",
+      "Determinants of capital investment volatility in selected post-transition countries"
+    ],
+    "authors": [
+      "Rončević, Diana"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:148:318181",
+      "efzg:9500"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:148:318181",
+      "https://dabar.srce.hr/islandora/object/efzg:9500"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:efzg_9500. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

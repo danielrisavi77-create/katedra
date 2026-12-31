@@ -236,7 +236,10 @@ function sourceSection(input: SourceBlockInput, metadataChars: number): string {
   }
   const withQualityClass = input.sources.some((source) => sourceQualityClass({ title: source.title, authors: source.authors, urls: [source.urlOrDoi], type: source.type, verified: source.verified }) !== null)
   const block = [parts.evidence, metadata.text].filter(Boolean).join('\n')
-  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes, numeric: input.numeric, pages: input.pages })}\n${fenceData('izvori rada', block)}`
+  const summaryScope = input.sources.some(s => s.sourceProof && s.abstract)
+    ? '\n- Sažetak služi samo za opći prikaz onoga što autori izričito navode u sažetku. Za doslovni citat, brojčani nalaz, pojedinost ili broj stranice koristi isključivo odgovarajući odlomak punog teksta.'
+    : ''
+  return `${sourceRules({ unitId: input.unitId, withQualityClass, block, footnotes: input.footnotes, numeric: input.numeric, pages: input.pages })}${summaryScope}\n${fenceData('izvori rada', block)}`
 }
 
 const MATERIAL_TOTAL_CHARS = 60_000

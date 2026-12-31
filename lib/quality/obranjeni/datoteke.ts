@@ -163,17 +163,13 @@ export interface PipelineSource extends ObranjeniSource {
   retrievedAt?: string
 }
 
-/**
- * Izvor iz otkrivanja (SourceCandidate iz izvori/<id>.json) u oblik za Katedrin rad. `verified` znači
- * da registar daje DOI ili poveznicu (tvrda provjera "svi provjereni"), a uputa modelu iz porijekla
- * kaže samo "pronađeno u registru": student ih nije provjerio.
- */
+/** Otkrivanje u registru daje lokator, bez neovisne potvrde identiteta. */
 export function pipelineSourceFromCandidate(c: SourceCandidate): PipelineSource {
   // Isto kao candidateToManuscriptSource (lib/server/sources/types.ts): imena bez titula, "Prezime, Ime".
   const authors = normalizeAuthorList(c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; '))
   return {
     id: c.id, title: c.title, ...(authors ? { authors } : {}), year: c.year ? String(c.year) : undefined,
-    verified: Boolean(c.doi || c.url), doi: c.doi ?? undefined, url: c.url ?? undefined,
+    verified: false, doi: c.doi ?? undefined, url: c.url ?? undefined,
     ...(c.venue ? { venue: c.venue } : {}), type: c.type, ...(c.abstract ? { abstract: abstractExcerpt(c.abstract, 3_000, 1) } : {}), ...(c.firstPage ? { firstPage: c.firstPage } : {}), ...(c.volume ? { volume: c.volume } : {}), ...(c.issue ? { issue: c.issue } : {}), ...(c.pages ? { pages: c.pages } : {}), ...(c.place ? { place: c.place } : {}), ...(c.retrievedAt ? { retrievedAt: c.retrievedAt } : {}), origin: 'registry',
   }
 }

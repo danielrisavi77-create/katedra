@@ -253,3 +253,48 @@ describe('obranjeni.mjs --provider=datoteke', () => {
     expect(run([`--cases=${w.cases}`, '--provider=nesto']).status).toBe(2)
   })
 })
+
+it('sažetak s odgovarajućim URN-om ne zamjenjuje cijeli rad ni ocjenu suca', () => {
+  const w = workspace()
+  const file = join(w.cases, 'c1.json')
+  const c = JSON.parse(readFileSync(file, 'utf8'))
+  c.repository.urn = 'urn:nbn:hr:1:2'
+  writeFileSync(file, JSON.stringify(c))
+  const refs = join(w.dir, 'abstracts.json')
+  writeFileSync(refs, JSON.stringify({ c1: { urn: c.repository.urn, abstract: 'Jedan drugi tekst.' } }))
+  writeFileSync(join(w.dir, 'c1.json'), JSON.stringify({ sections: [{ title: 'Sažetak', text: 'Jedan kratak tekst.' }], sources: [] }))
+  const r = run([`--cases=${w.cases}`, `--manuscripts=${w.dir}`, `--abstracts=${refs}`, `--out=${w.out}`, '--label=sa'])
+  expect(r.status, r.stderr).toBe(1) // nedovoljan rukopis i dalje pada na tvrdim provjerama
+  const [entry] = JSON.parse(readFileSync(join(w.out, 'sa.json'), 'utf8')).cases
+  expect(entry).toMatchObject({ status: 'preskoceno', abstractComparison: { longestRun: 1 } })
+  expect(entry.similarity).toBeUndefined()
+  expect(entry.pairwise).toBeUndefined()
+  expect(readFileSync(join(w.out, 'sa.md'), 'utf8')).toContain('Samo hrvatski sažeci')
+})
+
+it('izvanmrežni uvoz uspoređuje predani tekst i čuva postojeći sud', () => {
+  const w = workspace()
+  const file = join(w.out, 'slucajevi', 'c1.json')
+  mkdirSync(join(w.out, 'slucajevi'), { recursive: true })
+  const existing = JSON.stringify({ entry: { status: 'izmjereno' } })
+  writeFileSync(file, existing)
+  writeFileSync(join(w.dir, 'c1.json'), JSON.stringify({ title: 'Novi tekst', sections: [{ title: 'Uvod', text: 'Sasvim novi sadržaj za provjeru.' }], sources: [] }))
+  const r = run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, `--manuscripts=${w.dir}`, '--label=uvoz'])
+  expect(r.stderr).toContain('Uspoređeno s izvornikom 1/1')
+  expect(r.stderr).toContain('Valjan sud u paru 0/1')
+  expect(readFileSync(file, 'utf8')).toBe(existing)
+})
+
+it('provjerava dokument iz zasebne lokalne snimke bez prijenosa sadržaja u izvješće', () => {
+  const w = workspace()
+  const { source, doc } = JSON.parse(readFileSync(join(ROOT, 'lib/quality/obranjeni/document-fixture.json'), 'utf8'))
+  const documents = join(w.dir, 'documents.json')
+  writeFileSync(documents, JSON.stringify({ [source.urlOrDoi]: doc }))
+  writeFileSync(join(w.dir, 'c1.json'), JSON.stringify({ title: 'Uvoz', sections: [{ title: 'Uvod', text: 'Primjer.' }], sources: [source] }))
+  const r = run([`--cases=${w.cases}`, `--originals=${w.orig}`, `--out=${w.out}`, `--manuscripts=${w.dir}`, `--documents=${documents}`, '--label=docs'])
+  // The one-line synthetic manuscript still fails the other hard checks.
+  expect(r.status, r.stderr).toBe(1)
+  const report = readFileSync(join(w.out, 'docs.json'), 'utf8')
+  expect(JSON.parse(report).cases[0].sourceAudit[0]).toMatchObject({ verified: true, documentAudit: { status: 'verified' }, claimSupport: 'not_checked' })
+  expect(report).not.toContain('large cities')
+})
