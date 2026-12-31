@@ -9,7 +9,8 @@
 // web pogotke i dopunjuju -> probir (source_screen) -> puni tekst samo za prihvacene. Web pretragu radi agent petlje svojim
 // pretplatnickim alatom WebSearch (format odgovora je u uputi zahtjeva, lib/quality/obranjeni/websearch.ts), ne API alatom;
 // presude probira nisu potpisane (benchmark ne cita nikakav kljuc), logika odluke je ista kao na serveru.
-// --popravak-teksta: pusti i popravke koji mijenjaju tvrdnju (u aplikaciji iskljuceni, REPAIR_TEXT_CHANGES), samo za mjerenje.
+// --popravak-teksta: pusti i popravke koji mijenjaju tvrdnju (REPAIR_TEXT_CHANGES) i kad su u aplikaciji iskljuceni.
+// --samo-popravak: spremljeni odgovori svih koraka prije popravka izvora vrijede i kad se njihova uputa promijenila (mjerenje popravka na istom radu).
 // --puni-tekst: koliko izvora s DOI-jem dohvatiti kao otvoreni puni tekst (zadano 12, 0 iskljucuje); odlomci idu u upute
 // za poglavlja istim putem kao u pregledniku (lib/evidence/snapshot.ts), a broj je u izvjescu (fullText). Pokreni iz korijena repoa.
 // --puni-tekst-mreza=proxy: samo lokalno iza HTTPS proxyja (uz NODE_USE_ENV_PROXY=1): dohvat ide obicnim fetchom kroz proxy
@@ -129,7 +130,7 @@ async function main() {
   if (opt('provider') && !fileMode) { console.error('Nepoznat --provider (podržano: datoteke).'); process.exit(2) }
   if (fileMode && client) { console.error('--provider=datoteke i --client se isključuju.'); process.exit(2) }
   const available = list(opt('available')) ?? ['anthropic']
-  const fileProvider = fileMode ? lib.createFileProvider({ outDir, constants: lib.extractRouteConstants(readFileSync(join(ROOT, 'app/api/chat/route.js'), 'utf8')), available }) : null
+  const fileProvider = fileMode ? lib.createFileProvider({ outDir, constants: lib.extractRouteConstants(readFileSync(join(ROOT, 'app/api/chat/route.js'), 'utf8')), available, ...(flag('samo-popravak') ? { keep: (step) => !step.startsWith('popravak-izvora-') } : {}) }) : null
   const filePicks = fileMode ? { writer: lib.routerPick('writing', available).model, judge: lib.routerPick('final_review', available).model } : null
 
   // Procjena troska

@@ -111,6 +111,15 @@ describe('čitanje potpisane poveznice', () => {
     expect(await read([noRobots, { match: 'i.pdf', body: pdf(other) }], { url, title: 'Nadzor radnika i zaštita privatnosti na radnom mjestu' })).toMatchObject({ ok: false, code: 'wrong_work' })
     expect(await read(routes, { url, title: 'Izvješće o platformskom radu za 2023' })).toMatchObject({ ok: false, code: 'wrong_work' })
   })
+
+  it('naslov iz imena datoteke: službeni dokument se čita, ali članak i drugi naslov na istoj adresi ne', async () => {
+    const url = 'https://tijelo.example.org/SR-2024-03_EN.pdf'
+    const routes = [noRobots, { match: 'SR-2024-03_EN.pdf', body: pdf('Posebno izvješće o zaštiti proračuna') }]
+    const title = 'SR 2024 03 EN (Neko revizorsko tijelo)'
+    expect(await read(routes, { url, title })).toMatchObject({ ok: true })
+    expect(await read(routes, { url, title, type: 'article' })).toMatchObject({ ok: false, code: 'wrong_work' })
+    expect(await read(routes, { url, title: 'Izvješće o radu nekog revizorskog tijela' })).toMatchObject({ ok: false, code: 'wrong_work' })
+  })
   it('zapis članka sa sažetkom nije puni tekst, ni stranica o knjizi knjiga; kontrola: cijeli članak prolazi', async () => {
     const scholarly = '<meta name="citation_title" content="Vodič za nadzor radnika na radnom mjestu">'
     expect(await read([noRobots, page(html({ head: scholarly }))], { type: 'article' })).toMatchObject({ ok: false, code: 'incomplete' })

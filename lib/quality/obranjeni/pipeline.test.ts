@@ -375,8 +375,14 @@ describe('benchmark: popravak izvora iza provjere citata (isti modul kao pregled
     expect(result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text).toContain(CLAIM)
   })
 
-  it('stanje poglavlja kaže što je ostalo: otvorena tvrdnja nije "provjereno" ni bez HARD-a; kao u aplikaciji tvrdnja se ne mijenja', async () => {
+  it('zadano kao u aplikaciji: popravak tvrdnje je uključen i bez posebne opcije mjerenja', async () => {
     const result = await harness(answers).drive()
+    expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
+    expect(result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text).toContain(SOFT)
+  })
+
+  it('stanje poglavlja kaže što je ostalo: otvorena tvrdnja nije "provjereno" ni bez HARD-a; zadano kao u aplikaciji, kad model nema popravka', async () => {
+    const result = await harness({ ...answers, 'popravak-izvora-02-1': '{"popravci":[{"id":1,"radnja":"nista"}]}' }).drive()
     expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
     const entry = chapterEntry(result.chapters.find((c) => c.title.endsWith('Analiza'))!)
     expect(entry).toMatchObject({ verified: false, hard: [{ id: 'citat-izvor_ne_podupire', category: 'vazno' }], sourceRepair: { byModel: 0, open: 1 } })

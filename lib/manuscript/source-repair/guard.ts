@@ -1,5 +1,5 @@
 // Granica izmjene teksta: popravak nikad ne smije pogoršati rad (test engina 2026-12-22). Model odlučuje iz nekoliko odlomaka,
-// pa "nema potpore" često znači da odlomak nije ponuđen. Kod zato prije sužavanja ili uklanjanja traži izbačeni sadržaj u
+// pa "nema potpore" često znači da odlomak nije ponuđen. Kod zato prije sužavanja traži izbačeni sadržaj u
 // cijelom pročitanom tekstu izvora i gleda susjedne rečenice. Kad išta nije sigurno, rečenica ostaje, a mjesto otvoreno.
 import { focusTokens, focusWeights } from '../../evidence/focus'
 import { materialPassages } from '../../evidence/passages'
@@ -21,6 +21,16 @@ const FOREIGN = /(?<!\p{L})(?:the|of|and|with|was|were|les|des|une|est|dans|pour
 const numbers = (text: string): string[] => text.match(/\d+(?:[.,]\d+)*/g) ?? []
 /** Bez broja oblika "u 2.1" i sl.: svaka znamenka tvrdnje mora ostati. */
 const losesNumber = (before: string, after: string): boolean => { const left = new Set(numbers(after)); return numbers(before).some((number) => !left.has(number)) }
+
+const NEGATED = /(?<!\p{L})(?:ne|ni|nije|nisu|nema|nemaju|neće|bez)\s+(\p{L}{3,})/giu
+/** Nestala ili nova negacija uz riječ koja stoji u obje rečenice okreće tvrdnju; popis stop-riječi je pri usporedbi ne vidi. */
+function flipsNegation(before: string, after: string): boolean {
+  const negated = (text: string) => new Set([...text.matchAll(NEGATED)].flatMap((match) => tokenize(match[1])))
+  const [was, now] = [negated(before), negated(after)]
+  const [old, left] = [new Set(tokenize(before)), new Set(tokenize(after))]
+  if ([...left].some((token) => HEDGES.has(token) && !old.has(token))) return [...now].some((token) => !was.has(token))
+  return [...now].some((token) => !was.has(token)) || [...was].some((token) => left.has(token) && !now.has(token))
+}
 
 /** Izvor je pročitan u cijelosti i na hrvatskom: samo tada kod može tvrditi da nečega u njemu nema. */
 function readInCroatian(sourceId: string, material: RepairMaterial): boolean {
@@ -44,29 +54,47 @@ function statedInMaterial(dropped: ReadonlySet<string>, kept: ReadonlySet<string
 }
 
 /**
- * Zašto se rečenica ne smije tako promijeniti; null kad smije. `after` je prazan kod uklanjanja. Citati se ne uspoređuju:
- * njih upisuje i provjerava kod.
+ * Zašto se rečenica ne smije tako promijeniti; null kad smije. Citati se ne uspoređuju:
+ * njih upisuje i provjerava kod. `against` je izvor čiji je odlomak zaseban poziv odabrao kao razlog izmjene: kad ga rečenica
+ * citira i provjera je našla proturječje, dva su se poziva složila, pa smije ispasti i brojka i sadržaj stranog izvora.
  */
-export function refuseChange(input: { text: string; before: string; after: string; finding: Pick<CitationFinding, 'problem' | 'note' | 'relation' | 'sourceKey'>; material: RepairMaterial; elsewhere?: string }): string | null {
+export function refuseChange(input: { text: string; before: string; after: string; finding: Pick<CitationFinding, 'problem' | 'note' | 'relation' | 'sourceKey'>; material: RepairMaterial; elsewhere?: string; against?: string | null }): string | null {
   const { text, before, after, finding, material } = input
   const was = claimOf(before, material.sources)
-  const now = after ? claimOf(after, material.sources) : ''
-  if (losesNumber(was, now)) return 'izbačena brojka'
+  const now = claimOf(after, material.sources)
+  const cited = [...new Set(citationGroups(before, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : []))))]
+  const confirmed = finding.relation === 'contradicts' && Boolean(input.against) && cited.includes(input.against ?? '')
+  if (!confirmed && losesNumber(was, now)) return 'izbačena brojka'
   const old = new Set(tokenize(was))
   const left = new Set(tokenize(now))
   if ([...left].some((token) => !old.has(token) && !HEDGES.has(token))) return 'novi sadržaj'
+  if (flipsNegation(was, now)) return 'promijenjena negacija'
   const dropped = new Set([...old].filter((token) => !left.has(token) && !SCOPE.has(token) && !HEDGES.has(token)))
-  if (after && repeats(now, before, text, input.elsewhere ?? '')) return 'rečenica bi ponovila drugu rečenicu rada'
-  if (after && !dropped.size) return null
-  // Nalaz mora počivati na građi izvora: rečenica bez citata inače je autorovo obrazloženje, ne pogreška.
-  const cited = [...new Set(citationGroups(before, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : []))))]
-  const named = finding.relation === 'contradicts' || /(?<![\p{L}\d])I\d{1,3}(?!\d)/u.test(cited.length ? '' : finding.note)
-  if (!cited.length && !named) return 'autorovo obrazloženje'
-  if (!after && !named) return 'uklanjanje bez proturječja'
-  if (cited.some((id) => !readInCroatian(id, material))) return 'izvor nije pročitan na hrvatskom'
+  if (repeats(now, before, text, input.elsewhere ?? '')) return 'rečenica bi ponovila drugu rečenicu rada'
+  if (!dropped.size) return null
+  // Rečenica bez citata je autorovo obrazloženje, i kad je provjera ospori: smije izgubiti samo riječi opsega.
+  if (!cited.length) return 'autorovo obrazloženje'
+  if (!confirmed && cited.some((id) => !readInCroatian(id, material))) return 'izvor nije pročitan na hrvatskom'
   const droppedText = was.split(/\s+/).filter((word) => tokenize(word).some((token) => dropped.has(token))).join(' ')
-  if (!named && statedInMaterial(dropped, left, droppedText, material)) return 'sadržaj stoji u izvoru'
-  return breaksNeighbours(text, before, after, dropped)
+  if (!confirmed && statedInMaterial(dropped, left, droppedText, material)) return 'sadržaj stoji u izvoru'
+  if (brokenCut(withoutCitations(before), withoutCitations(after))) return 'rez kvari rečenicu'
+  return breaksNeighbours(text, before, dropped)
+}
+
+const SUBORDINATE = /^\P{L}*(?:budući da|s obzirom na to|iako|premda|makar|dok|ako|kad|kada|kako|jer|čim|nakon što|prije nego|zato što)(?!\p{L})/iu
+/** Oblik se gleda na cijeloj rečenici: `claimOf` uz narativni citat briše i riječi oko imena, a dulji navod donosi svoje zareze. */
+const withoutCitations = (text: string): string => text.replace(/\^\[[^\]]*(?:\[[^\]]*\][^\]]*)*\]/g, '').replace(/\s*\([^()]*\d{4}[^()]*\)/g, '').trim()
+const commas = (text: string): number => text.split(',').length
+
+/** Rez koji rečenici oduzme početak ili riječ na koju se nastavlja umetak iza zareza ("u indeks preko košarice, skupa dobara"). */
+function brokenCut(was: string, now: string): boolean {
+  if (/^\P{L}*\p{Lu}/u.test(was) && !/^\P{L}*\p{Lu}/u.test(now)) return true
+  // "Budući da X obrađuje razdoblje.": ostala je samo zavisna rečenica, glavna je odrezana.
+  if (SUBORDINATE.test(now) && commas(now) < commas(was)) return true
+  const heads = (text: string): string[] => text.split(/\s+/).filter((word) => /\p{L},$/u.test(word)).map((word) => foldDiacritics(word))
+  const old = new Set(heads(was))
+  const words = new Set(foldDiacritics(was).split(/\s+/))
+  return heads(now).some((word) => !old.has(word) && words.has(word.slice(0, -1)))
 }
 
 /** Kaže li promijenjena rečenica isto što i neka druga u poglavlju ili ostatku rada (udio zajedničkih riječi). */
@@ -82,7 +110,7 @@ function repeats(now: string, before: string, text: string, elsewhere: string): 
 }
 
 /** Ostaje li u odlomku nešto što se oslanjalo na izbačeni dio: isti pojam, poveznica ili hipoteza bez obrazloženja. */
-function breaksNeighbours(text: string, before: string, after: string, dropped: ReadonlySet<string>): string | null {
+function breaksNeighbours(text: string, before: string, dropped: ReadonlySet<string>): string | null {
   const spans = sentenceSpans(text)
   const at = spans.findIndex((span) => span.text === before)
   if (at < 0) return 'nepoznato mjesto'
@@ -94,8 +122,5 @@ function breaksNeighbours(text: string, before: string, after: string, dropped: 
   const previous = near(at - 1)
   if (next && (nextRefersBack(text, before) || REFERS_BACK.test(next) || CONNECTIVE.test(next.split(/\s+/).slice(0, 5).join(' ')))) return 'sljedeća rečenica upućuje natrag'
   if ([next, previous].some((other) => other && tokenize(other).some((token) => dropped.has(token)))) return 'susjedna rečenica govori o izbačenom'
-  // "ovakav postupak", "taj algoritam" dalje u poglavlju nema više na što upućivati.
-  const rest = spans.slice(at + 1).map((span) => foldDiacritics(span.text)).join(' ')
-  if (!after && [...dropped].some((token) => new RegExp(`(?:^|[^a-z])(?:taj|ta|to|ovaj|ova|ovo|takav|takva) ${token}`).test(rest))) return 'kasnija rečenica upućuje na izbačeno'
   return null
 }

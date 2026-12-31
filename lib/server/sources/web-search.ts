@@ -99,7 +99,7 @@ export function buildWebSearchPrompt(input: WebSearchPromptInput): { system: str
     'Barem jedna pretraga traži primarne i službene izvore teme: izvješća i podatke službenih tijela (dzs.gov.hr, gov.hr, europa.eu, oecd.org), a za jezične teme rječnike, normativne priručnike i objavljene korpuse. Službeno izvješće ili statistika ima "vrsta" izvjestaj, propis pravni_akt.',
     'Pretražuj pojmove teme na hrvatskom i engleskom (npr. "<pojam> site:hrcak.srce.hr"). Ne uzimaj enciklopedije, blogove, seminarske stranice ni društvene mreže.',
     ...(input.discipline === 'pravo' ? [CASE_LAW_SEARCH_LINE] : []),
-    'Pravila za svaki kandidat: "url" prepiši TOČNO iz rezultata pretrage (nikad ne sastavljaj ni ne pogađaj poveznicu); "doi" samo ako ga vidiš u rezultatu, inače null; autore i godinu samo ako ih vidiš, inače [] i null. Ne dodaji izvor koji nisi našao u rezultatima.',
+    'Pravila za svaki kandidat: "url" prepiši TOČNO iz rezultata pretrage (nikad ne sastavljaj ni ne pogađaj poveznicu); "doi" samo ako ga vidiš u rezultatu, inače null; "naslov" je pravi naslov djela, nikad ime datoteke; autore i godinu samo ako ih vidiš, inače [] i null. Ne dodaji izvor koji nisi našao u rezultatima.',
     `"vrsta" je jedno od: ${TYPE_LIST} (ocjenski_rad = završni, diplomski ili doktorski rad iz repozitorija). "zasto": najviše 20 riječi na hrvatskom, koji dio rada izvor nosi.`,
     `Najviše ${WEB_HIT_LIMITS.hits} kandidata, samo relevantni za temu i pitanje.`,
     'Na kraju odgovori ISKLJUČIVO JSON-om oblika {"kandidati":[{"url":"...","naslov":"...","autori":["Prezime, Ime"],"godina":2020,"izvor":"časopis ili izdavač","doi":null,"jezik":"hr","vrsta":"clanak","zasto":"..."}]}, bez ikakvog drugog teksta nakon njega.',

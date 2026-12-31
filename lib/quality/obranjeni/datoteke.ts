@@ -81,7 +81,7 @@ export interface FileProvider {
   readonly available: readonly ModelProvider[]
 }
 
-export function createFileProvider(options: { outDir: string; constants: RouteConstants; available?: readonly ModelProvider[] }): FileProvider {
+export function createFileProvider(options: { outDir: string; constants: RouteConstants; available?: readonly ModelProvider[]; /** Koraci čiji spremljeni odgovor vrijedi i kad se uputa promijenila: mjerenje jednog koraka na već napisanom radu. */ keep?: (step: string) => boolean }): FileProvider {
   const available = options.available ?? ['anthropic']
   return {
     constants: options.constants,
@@ -100,8 +100,9 @@ export function createFileProvider(options: { outDir: string; constants: RouteCo
       // Promijenjena granica izlaza je drugi pokus (stari odgovor je mogao biti odrezan), pa i ona odlaže
       // odgovor; usporedba je po polju, ne kroz otisak, da se ne zastare koraci kojima se granica nije promijenila.
       const stale = existing !== null && (existing.promptHash !== request.promptHash || existing.maxOutputTokens !== request.maxOutputTokens)
-      if (stale && existsSync(ansPath)) renameSync(ansPath, staleTarget(ansPath))
-      if (!existing || stale) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
+      const kept = stale && existsSync(ansPath) && options.keep?.(step) === true
+      if (stale && !kept && existsSync(ansPath)) renameSync(ansPath, staleTarget(ansPath))
+      if (!existing || (stale && !kept)) { mkdirSync(dirname(reqPath), { recursive: true }); writeFileSync(reqPath, JSON.stringify(request, null, 1)) }
       if (!existsSync(ansPath)) return { status: 'ceka', request }
       const text = readFileSync(ansPath, 'utf8')
       if (!text.trim()) return { status: 'ceka', request }

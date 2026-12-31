@@ -7,6 +7,8 @@ import type { EvidenceSourceRecord } from '../../evidence/types'
 import { FULLTEXT_MAX_DOIS, fullTextTargets, openalexIdOf } from '../../manuscript/source-discovery'
 import { ingestOpenFullText, type FullTextCandidate, type IngestFullTextResult } from '../../server/sources/fulltext'
 import type { SourceCandidate } from '../../server/sources/types'
+import { withReadLink } from '../../server/sources/source-link'
+import { webUrlKey } from '../../manuscript/source-web'
 
 /** Isti broj DOI-ja kao autopilot u pregledniku: benchmark mjeri ono sto produkcija stvarno dohvaca. */
 export const BENCHMARK_FULLTEXT_MAX = FULLTEXT_MAX_DOIS
@@ -24,18 +26,30 @@ export interface FullTextReport {
 
 export interface CaseFullText { records: EvidenceSourceRecord[]; report: FullTextReport }
 
-export type IngestFn = (candidate: FullTextCandidate, options: { trustCandidateUrl: false; deadline: number }) => Promise<IngestFullTextResult>
+export type IngestFn = (candidate: FullTextCandidate, options: { trustCandidateUrl: false; deadline: number; signedLink?: true }) => Promise<IngestFullTextResult>
+
+/** Oznaka potpisa samo za mjerenje: ovdje nema klijenta kojem bi se vjerovalo, a politika poveznica (isLinkAllowed) ostaje ista. */
+const BENCH_KEY = Buffer.from('katedra-obranjeni')
+const BENCH_BINDING = { userId: 'obranjeni', projectId: 'obranjeni' }
+
+/** Poveznica web pogotka postaje čitljiva kao u /api/sources/discover: bez toga proba ne čita zakone i izvješća koje aplikacija čita. */
+export function withBenchmarkReadLink(candidate: SourceCandidate): SourceCandidate {
+  const key = candidate.webPageUrl ? webUrlKey(candidate.webPageUrl) : null
+  return candidate.readLink || !key ? candidate : withReadLink(candidate, new Set([key]), BENCH_BINDING, BENCH_KEY)
+}
 
 export async function fetchCaseFullText(input: { candidates: readonly SourceCandidate[]; max?: number; ingest?: IngestFn; deadlineMsPerSource?: number; clock?: () => number }): Promise<CaseFullText> {
   const ingest: IngestFn = input.ingest ?? ((candidate, options) => ingestOpenFullText(candidate, options))
   const clock = input.clock ?? (() => Date.now())
-  const targets = fullTextTargets(input.candidates, new Set(input.candidates.map((candidate) => candidate.id)), input.max ?? BENCHMARK_FULLTEXT_MAX)
+  const candidates = input.candidates.map(withBenchmarkReadLink)
+  const targets = fullTextTargets(candidates, new Set(candidates.map((candidate) => candidate.id)), input.max ?? BENCHMARK_FULLTEXT_MAX)
   const records: EvidenceSourceRecord[] = []
   const report: FullTextReport = { attempted: targets.length, withPassages: 0, passages: 0, failures: {}, sources: [] }
   for (const target of targets) {
     let got: IngestFullTextResult
     try {
-      got = await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, type: target.type, firstPage: target.firstPage ?? null, ...(openalexIdOf(target) ? { openalexId: openalexIdOf(target) } : {}), ...(target.webPdfUrl ? { webPdfUrl: target.webPdfUrl, authors: target.authors.map((author) => author.family) } : {}) }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
+      const link = target.readLink
+      got = link ? await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, type: target.type, webPdfUrl: link.url, ...(link.openalex ? { openalexId: link.openalex } : {}) }, { trustCandidateUrl: false, signedLink: true, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) }) : await ingest({ doi: target.doi, oaPdfUrl: null, title: target.title, type: target.type, firstPage: target.firstPage ?? null, ...(openalexIdOf(target) ? { openalexId: openalexIdOf(target) } : {}), ...(target.webPdfUrl ? { webPdfUrl: target.webPdfUrl, authors: target.authors.map((author) => author.family) } : {}) }, { trustCandidateUrl: false, deadline: clock() + (input.deadlineMsPerSource ?? 40_000) })
     } catch {
       got = { ok: false, code: 'fetch_failed', attempts: [] }
     }

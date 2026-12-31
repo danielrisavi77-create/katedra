@@ -13,7 +13,7 @@ import { refuseChange } from './guard'
 import { openSlots, repairPages, setPage, slotSource } from './pages'
 import { hasFormalNumber, needOf, protectedReason, type Protection, type RepairNeed } from './policy'
 import { applySoftened, applySupport, parseProposals, repairItem, wantsSearch, type Applied, type Proposal } from './proposals'
-import { nextRefersBack, normalized, replaceSentence, sentenceSpans, spanForQuote } from './sentences'
+import { normalized, replaceSentence, sentenceSpans, spanForQuote } from './sentences'
 import { REPAIR_LIMITS, REPAIR_TEXT_CHANGES, type NewSource, type OpenPlace, type RepairAction, type RepairBudget, type RepairStop, type RepairStyle, type RepairUpdate, type SourceRepair, type SourceRepairLog } from './types'
 
 export interface RepairPorts {
@@ -63,7 +63,6 @@ interface Work {
   /** Izmjena koju je predložio model. */
   model: Version | null
   soft: Version | null
-  remove: boolean
   search: boolean
   candidates: Candidate[]
   why: string
@@ -119,7 +118,7 @@ function collect(input: RepairInput, open: OpenPlace[]): Work[] {
     if (reason) { if (!open.some((item) => item.quote === span.text)) open.push({ quote: span.text, problem: finding.problem, why: reason }); continue }
     const known = works.get(span.text)
     if (known && RANK[known.need] >= RANK[need]) continue
-    works.set(span.text, { before: span.text, line: lineOf(text, span.start), finding, need, safe: null, model: null, soft: null, remove: false, search: false, candidates: [], why: WHY[need === 'stranica' ? 'page' : 'unsupported'] })
+    works.set(span.text, { before: span.text, line: lineOf(text, span.start), finding, need, safe: null, model: null, soft: null, search: false, candidates: [], why: WHY[need === 'stranica' ? 'page' : 'unsupported'] })
   }
   return [...works.values()]
 }
@@ -252,25 +251,29 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         const paged = pageVersion(applied.text, MARKER_FINDING, material, style)
         return { text: paged?.text ?? applied.text, action, reason, candidate: from, ...(applied.page ?? paged?.page ? { page: applied.page ?? paged?.page } : {}), model: true, level: 2 }
       }
+      // Oznaka [TREBA IZVOR] znači da je pisac sam zatražio izvor, pa rečenica nije autorovo obrazloženje.
+      const cited = citationGroups(work.before, material.sources).length > 0 || /\[TREBA IZVOR/i.test(work.before)
       if (proposal.kind === 'podupire') {
         const applied = candidate ? applySupport(work.before, work.finding, candidate, material, style, work.candidates) : null
         const added = Boolean(applied?.newCitation) && !fresh && candidate !== null && candidate.sourceId === supportOf(work)
         if (applied && added) work.model = version(applied, 'citat_dodan', 'Tvrdnju nosi odlomak pročitanog izvora ovog rada, pa je dodan citat. Rečenica nije mijenjana.', candidate)
-        else if (applied && (changes || !applied.newCitation)) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
-        else { work.search = true; work.why = applied ? WHY.off : WHY.support }
+        // Autorovu rečenicu bez citata uz izvor vezuje samo dvostruka potvrda (gore) ili ciljana pretraga.
+        else if (applied && (!applied.newCitation || (changes && (fresh || cited)))) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
+        else { work.search = true; work.why = applied && !changes ? WHY.off : WHY.support }
         return
       }
       work.search ||= wantsSearch(proposal, work.need)
       if (!changes) { work.why = WHY.off; return }
       const refused = (after: string): boolean => {
-        const reason = refuseChange({ text, before: work.before, after, finding: work.finding, material, elsewhere: input.elsewhere })
+        const reason = refuseChange({ text, before: work.before, after, finding: work.finding, material, elsewhere: input.elsewhere, against: candidate?.sourceId ?? null })
         if (reason) work.why = `${WHY.refused} Razlog: ${reason}.`
         return reason !== null
       }
-      if (proposal.kind === 'ukloni') { work.remove = !refused(''); return }
-      const softened = proposal.passage && !candidate ? null : applySoftened(work.before, work.finding, proposal, candidate, material, style)
+      // Ublažena rečenica bez citata ostaje autorova: odlomak koji samo dodiruje temu ne postaje njezin izvor (mjerenje 2026-12-31).
+      const support = cited ? candidate : null
+      const softened = proposal.passage && !candidate ? null : applySoftened(work.before, work.finding, proposal, support, material, style)
       if (!softened) work.why = WHY.shape
-      if (softened && !refused(softened.text)) work.soft = version(softened, 'ublazeno', candidate ? 'Odlomak nosi užu tvrdnju, pa je rečenica svedena na ono što u njemu piše.' : 'Za puni opseg tvrdnje nema potpore, pa je rečenica sužena bez novog sadržaja.', candidate)
+      if (softened && !refused(softened.text)) work.soft = version(softened, 'ublazeno', support ? 'Odlomak nosi užu tvrdnju, pa je rečenica svedena na ono što u njemu piše.' : 'Za puni opseg tvrdnje nema potpore, pa je rečenica sužena bez novog sadržaja.', support)
     }
     const room = REPAIR_LIMITS.itemsPerCall * REPAIR_LIMITS.batchesPerChapter
     for (const work of waiting.slice(room)) work.why = WHY.limit
@@ -299,16 +302,10 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
       }
     }
 
-    // 3. Bez potpore: uža tvrdnja, a tek onda uklanjanje rečenice na koju se sljedeća ne poziva.
-    let removals = 0
+    // 3. Bez potpore: uža tvrdnja. Cijelu rečenicu Katedra nikad ne uklanja sama: mjerenje 2026-12-31 pokazalo je da su i dvije
+    // složne provjere uklonile rečenicu čija je polovica doslovno stajala u izvoru.
     const narrow = (batch: readonly Work[]): void => {
-      for (const work of batch) {
-        if (work.model || work.need !== 'potpora') continue
-        if (work.soft) { work.model = work.soft; continue }
-        if (!work.remove || removals >= REPAIR_LIMITS.removalsPerChapter || /(?<!\p{L})(?:tablic|grafikon|slik|shem|prilog)\p{L}*\s+\d/iu.test(work.before) || nextRefersBack(text, work.before) || replaceSentence(text, work.before, '') === null) continue
-        removals += 1
-        work.model = { text: '', action: 'uklonjeno', reason: 'Ni u izvorima rada ni u ciljanoj pretrazi nema potpore za tvrdnju, pa je uklonjena.', candidate: null, model: true, level: 2 }
-      }
+      for (const work of batch) if (!work.model && work.need === 'potpora' && work.soft) work.model = work.soft
     }
     narrow(works)
 
@@ -324,7 +321,6 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
     const sources = [...material.sources]
     const ai: CitationFinding[] = []
     const extra: CitationFinding[] = []
-    const oldQuotes = new Set(input.findings.map((finding) => normalized(finding.quote)))
     const originals = sentenceSpans(text)
     const untouched = new Set(originals.map((span) => span.text))
     const flagged = new Set(input.findings.flatMap((finding) => { const span = spanForQuote(originals, finding.quote); return span ? [span.text] : [] }))
@@ -348,11 +344,10 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         break
       }
       const spans = sentenceSpans(checkText)
-      // Nepromijenjenu rečenicu prva je provjera već pregledala, pa je ponovljena ne otvara kao tvrdnju bez izvora, osim uz uklonjenu.
+      // Nepromijenjenu rečenicu prva je provjera već pregledala, pa je ponovljena ne otvara kao tvrdnju bez izvora.
       const checked = parsed.findings.filter((finding) => {
         const span = finding.problem === 'bez_izvora' ? spanForQuote(spans, finding.quote) : null
-        if (!span || flagged.has(span.text) || !untouched.has(span.text)) return true
-        return [...chosen].some(([work, version]) => version.action === 'uklonjeno' && draft.split('\n')[work.line].includes(span.text))
+        return !span || flagged.has(span.text) || !untouched.has(span.text)
       })
       ai.push(...checked)
       const failed: Work[] = []
@@ -367,14 +362,11 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         const span = spanForQuote(spans, finding.quote)
         if (!span || failed.some((work) => work.finding.id === finding.id) || [...chosen.values()].some((version) => version.text === span.text)) continue
         extra.push(finding)
-        if (oldQuotes.has(normalized(finding.quote))) continue
-        // Susjedna rečenica je ostala bez potpore nakon uklanjanja: uklanjanje se vraća.
-        for (const [work, version] of [...chosen]) if (version.action === 'uklonjeno' && draft.split('\n')[work.line].includes(span.text)) revert(work, WHY.worse)
       }
       batch = []
       if (changes && round === 0 && failed.length && left() >= 2) {
         const again = failed.slice(0, REPAIR_LIMITS.itemsPerCall)
-        for (const work of again) { work.model = null; work.soft = null; work.remove = false }
+        for (const work of again) { work.model = null; work.soft = null }
         for (const { work, proposal, candidate } of await ask(again)) settle(work, proposal, candidate, false)
         narrow(again)
         choose(again.filter((work) => work.model))
@@ -414,27 +406,10 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
     const newSources = usedNew()
     const finalSources = [...input.material.sources, ...newSources.map((item) => item.source)]
     const next = applyWorks(text, works, pick)
-    /** Susjed u istom odlomku kakav stoji u konačnom tekstu; uz njega se uklonjena rečenica može vratiti. */
-    const besideOf = (work: Work): SourceRepair['beside'] => {
-      const all = sentenceSpans(text)
-      const at = all.findIndex((span) => span.text === work.before)
-      const now = (index: number): string | null => {
-        const span = all[index]
-        if (!span || lineOf(text, span.start) !== work.line) return null
-        const other = works.find((item) => item.before === span.text)
-        const version = other ? chosen.get(other) : undefined
-        return version ? version.text || null : span.text
-      }
-      const before = now(at - 1)
-      if (before) return { sentence: before, at: 'iza' }
-      const after = now(at + 1)
-      return after ? { sentence: after, at: 'ispred' } : undefined
-    }
     const repairs = [...chosen].map(([work, version], index): SourceRepair => {
       const source = version.candidate ? finalSources.find((item) => item.id === version.candidate?.sourceId) : undefined
-      const beside = version.action === 'uklonjeno' ? besideOf(work) : undefined
       return {
-        id: `popravak-${(previous?.repairs.length ?? 0) + index + 1}`, action: version.action, problem: work.finding.problem, before: work.before, after: version.text, reason: version.reason, model: version.model, ...(beside ? { beside } : {}),
+        id: `popravak-${(previous?.repairs.length ?? 0) + index + 1}`, action: version.action, problem: work.finding.problem, before: work.before, after: version.text, reason: version.reason, model: version.model,
         ...(source && version.candidate ? { source: { id: source.id, title: source.title, ...(version.page ? { page: version.page } : {}), passage: version.candidate.text } } : {}),
       }
     })

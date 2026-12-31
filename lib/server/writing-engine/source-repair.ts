@@ -57,8 +57,7 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
     '',
     'Za svaku rečenicu odaberi točno jednu radnju, ovim redom prednosti:',
     '- "podupire": jedan ponuđeni odlomak izravno kaže ono što kaže cijela rečenica, uključujući svaku brojku, smjer i opseg. Navedi ga u "odlomak". Rečenicu ne mijenjaš.',
-    '- "ublazi": nijedan odlomak ne nosi cijelu tvrdnju, ali jedan nosi užu. Navedi ga u "odlomak" i u "recenica" napiši tu užu tvrdnju. Bez odlomka smiješ samo izbaciti ili oslabiti dio tvrdnje koji nema potporu ("prvi put", "najčešće", "svi"), bez ijednog novog podatka.',
-    '- "ukloni": tvrdnja je činjenična, nema potporu i ne može se suziti tako da ostane smislena.',
+    '- "ublazi": nijedan odlomak ne nosi cijelu tvrdnju. U "recenica" prepiši istu rečenicu bez dijela koji nema potporu: izbaci samo taj dio, a sve ostale riječi, njihov redoslijed i oblik prepiši točno kakvi jesu. Ne zamjenjuj riječi drugima i ne piši drugu tvrdnju. Smiješ dodati samo ogradu ("može", "često", "uglavnom", "prema") i popraviti veznik ili oblik glagola na mjestu reza; rečenica mora ostati gramatički cjelovita. Ako odlomak nosi ono što ostaje, navedi ga u "odlomak". Ako bez izbačenog dijela rečenica gubi smisao ili glavnu misao, odaberi "nista".',
     '- "nista": rečenica je autorov zaključak, najava ili opis vlastitog postupka pa izvor ne traži, ili nisi siguran.',
     'Kad je problem samo to što se ne zna odlomak ("tvrdnja je u redu"), dopušteno je samo "podupire" ili "nista".',
     '',
@@ -70,7 +69,7 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
     fenceData('odlomci izvora', passages.join('\n') || 'Nema odlomaka.'),
     '',
     'Odgovori ISKLJUČIVO JSON-om, bez drugog teksta, s jednim retkom po rečenici:',
-    '{"popravci":[{"id":1,"radnja":"podupire|ublazi|ukloni|nista","odlomak":"P1 ili null","recenica":"samo uz ublazi, inače prazno","traziti":false}]}',
+    '{"popravci":[{"id":1,"radnja":"podupire|ublazi|nista","odlomak":"P1 ili null","recenica":"samo uz ublazi, inače prazno","traziti":false}]}',
   ].join('\n')
 }
 
