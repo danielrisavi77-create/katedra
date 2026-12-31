@@ -4,10 +4,11 @@
 import { costUsd, type ModelSpec } from '../ai/model-registry'
 import type { NormalizedUsage } from '../ai/providers'
 import { WEB_SEARCH_BLOCKED_DOMAINS, WEB_SEARCH_FEE_USD, WEB_SEARCH_TOOL_TYPE } from '../sources/web-search'
-import { applyFix, countWords, FIX_TOOL, joinParts, SUBMIT_PART_TOOL, submitPart, type PaperChange, type PaperPart } from './paper-tools'
+import { applyFix, countPartWords, FIX_TOOL, paperText, SUBMIT_PART_TOOL, submitPart, type PaperChange, type PaperPart } from './paper-tools'
 import { runTurn, type Block, type TurnMessage, type TurnRequest, type TurnResult } from './model-turn'
 import { buildCheckTask, buildWriterTask, WRITER_SYSTEM, type WriterBrief } from './prompts'
 import { READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
+import { citationsWithoutSource, SUBMIT_SOURCES_TOOL, submitSources, type SourceSlots } from './sources'
 
 export type WriterFailure = 'model' | 'refused' | 'truncated' | 'too_short' | 'cost_limit' | 'turn_limit'
 export interface CheckReport { promjene: PaperChange[]; neprovjereno: Array<{ mjesto: string; razlog: string }> }
@@ -16,13 +17,14 @@ export interface WriterState {
   phase: 'write' | 'check' | 'done' | 'failed'
   /** Razgovor tekuće faze; samo se dodaje. */
   messages: TurnMessage[]
-  /** Dijelovi predani u fazi pisanja. */
+  /** Tekst rada po poglavljima; provjera ga mijenja na mjestu. */
   parts: PaperPart[]
+  /** Literatura rada; mjesto u polju je broj djela. */
+  sources: SourceSlots
   /** Pisac je već jednom upozoren da rad nije cijel. */
   reminded: boolean
-  draft: string | null
-  /** U fazi provjere nacrt s dosadašnjim ispravcima, na kraju gotov rad. */
-  paper: string | null
+  /** Rad prije provjere, za slučaj da provjera tekst izbriše. */
+  draft: { parts: PaperPart[]; sources: SourceSlots } | null
   report: CheckReport | null
   /** Rad je napisan, ali provjera nije dovršena: rad se predaje i to se kaže studentu. */
   checkFailed: WriterFailure | null
@@ -61,12 +63,12 @@ const SOURCE_TOOLS = [
   READ_SOURCE_TOOL,
 ]
 
-const TOOLS = { write: [...SOURCE_TOOLS, SUBMIT_PART_TOOL], check: [...SOURCE_TOOLS, FIX_TOOL] }
+const TOOLS = { write: [...SOURCE_TOOLS, SUBMIT_SOURCES_TOOL, SUBMIT_PART_TOOL], check: [...SOURCE_TOOLS, SUBMIT_SOURCES_TOOL, FIX_TOOL] }
 
 const zero = (): NormalizedUsage => ({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0 })
 
 export function startWriter(brief: WriterBrief): WriterState {
-  return { version: 1, phase: 'write', messages: [{ role: 'user', content: buildWriterTask(brief) }], parts: [], reminded: false, draft: null, paper: null, report: null, checkFailed: null, failure: null, turns: 0, retries: 0, searches: 0, usage: zero(), costUsd: 0 }
+  return { version: 1, phase: 'write', messages: [{ role: 'user', content: buildWriterTask(brief) }], parts: [], sources: [], reminded: false, draft: null, report: null, checkFailed: null, failure: null, turns: 0, retries: 0, searches: 0, usage: zero(), costUsd: 0 }
 }
 
 const answerText = (content: Block[]): string => content.flatMap((block) => (block.type === 'text' ? [String(block.text ?? '')] : [])).join('')
@@ -89,17 +91,22 @@ function readRequest(input: unknown): ReadRequest | null {
 }
 
 /** Čitanja idu usporedno, a predaja i ispravci redom kojim ih je model poslao jer mijenjaju rad. */
-async function runTools(state: WriterState, content: Block[], read: SourceReader): Promise<{ state: WriterState; results: Block[] }> {
+async function runTools(state: WriterState, brief: WriterBrief, content: Block[], read: SourceReader): Promise<{ state: WriterState; results: Block[] }> {
   let next = state
   const change = (block: Block): { ok: boolean; message: string } => {
     if (block.name === SUBMIT_PART_TOOL.name && next.phase === 'write') {
-      const outcome = submitPart(next.parts, block.input)
+      const outcome = submitPart(next.parts, block.input, brief.sections)
       if (outcome.ok) next = { ...next, parts: outcome.value }
       return outcome
     }
+    if (block.name === SUBMIT_SOURCES_TOOL.name) {
+      const outcome = submitSources(next.sources, block.input, { at: brief.today, citation: brief.spec.citation })
+      if (outcome.ok) next = { ...next, sources: outcome.value }
+      return outcome
+    }
     if (block.name === FIX_TOOL.name && next.phase === 'check') {
-      const outcome = applyFix(next.paper ?? '', block.input)
-      if (outcome.ok) next = { ...next, paper: outcome.value.paper, report: { neprovjereno: [], promjene: [...(next.report?.promjene ?? []), outcome.value.change] } }
+      const outcome = applyFix(next.parts, block.input)
+      if (outcome.ok) next = { ...next, parts: outcome.value.parts, report: { neprovjereno: [], promjene: [...(next.report?.promjene ?? []), outcome.value.change] } }
       return outcome
     }
     return { ok: false, message: 'Taj alat ovdje nije dostupan.' }
@@ -120,18 +127,32 @@ function stop(state: WriterState, code: WriterFailure): WriterState {
   return state.phase === 'check' ? { ...state, phase: 'done', messages: [], checkFailed: code } : { ...state, phase: 'failed', failure: code }
 }
 
+const openCitations = (state: WriterState, brief: WriterBrief): string[] => citationsWithoutSource(paperText(state.parts, brief.sections), state.sources)
+
+/** Što radu još nedostaje; pisac to dobiva jednom prije provjere. */
+function gaps(state: WriterState, brief: WriterBrief): string[] {
+  const { min } = brief.spec.totalWords
+  const words = countPartWords(state.parts)
+  const missing = brief.sections.filter((section) => !state.parts.some((part) => part.id === section.id))
+  const open = openCitations(state, brief)
+  return [
+    ...(missing.length ? [`Nisu predani dijelovi: ${missing.map((section) => section.title).join('; ')}.`] : []),
+    ...(words < min ? [`Predano je ${words} riječi, a najmanji opseg je ${min}.`] : []),
+    ...(open.length ? [`Ovi citati nemaju djelo u literaturi: ${open.join('; ')}. Upiši djelo alatom predaj_izvore ili ponovno predaj dio s točnim citatom.`] : []),
+  ]
+}
+
 function finish(state: WriterState, brief: WriterBrief, content: Block[]): WriterState {
   if (state.phase === 'check') {
-    if (countWords(state.paper ?? '') < countWords(state.draft ?? '') * MIN_CHECKED_SHARE) return { ...stop(state, 'too_short'), paper: state.draft, report: null }
-    return { ...state, phase: 'done', messages: [], report: { promjene: state.report?.promjene ?? [], neprovjereno: parseUnchecked(answerText(content)) ?? [] } }
+    if (state.draft && countPartWords(state.parts) < countPartWords(state.draft.parts) * MIN_CHECKED_SHARE) return { ...stop(state, 'too_short'), ...state.draft, report: null }
+    const open = openCitations(state, brief).map((mjesto) => ({ mjesto, razlog: 'Citat nema djelo u literaturi rada.' }))
+    return { ...state, phase: 'done', messages: [], report: { promjene: state.report?.promjene ?? [], neprovjereno: [...(parseUnchecked(answerText(content)) ?? []), ...open] } }
   }
-  const draft = joinParts(state.parts)
-  const { min } = brief.spec.totalWords
-  if (countWords(draft) < min * MIN_DRAFT_SHARE) {
-    if (state.reminded) return stop(state, 'too_short')
-    return { ...state, reminded: true, messages: [...state.messages, { role: 'user', content: `Rad nije cijel: alatom predaj_dio predano je ${countWords(draft)} riječi, a najmanji opseg je ${min}. Predaj dijelove koji nedostaju.` }] }
-  }
-  return { ...state, phase: 'check', draft, paper: draft, messages: [{ role: 'user', content: buildCheckTask(brief, draft) }] }
+  const open = state.reminded ? [] : gaps(state, brief)
+  if (open.length) return { ...state, reminded: true, messages: [...state.messages, { role: 'user', content: `Rad još nije gotov. ${open.join(' ')} Dopuni to, pa odgovori: gotovo.` }] }
+  if (countPartWords(state.parts) < brief.spec.totalWords.min * MIN_DRAFT_SHARE) return stop(state, 'too_short')
+  const { parts, sources } = state
+  return { ...state, phase: 'check', draft: { parts, sources }, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources) }] }
 }
 
 /** Jedan potez. Ulazno stanje se ne mijenja, pa ga pozivatelj smije ponoviti. */
@@ -158,7 +179,7 @@ export async function stepWriter(state: WriterState, brief: WriterBrief, deps: W
   const messages: TurnMessage[] = [...state.messages, { role: 'assistant', content: result.content }]
   if (result.stop === 'pause_turn') return { ...next, retries: 0, messages }
   if (result.stop === 'tool_use') {
-    const done = await runTools({ ...next, retries: 0 }, result.content, deps.read)
+    const done = await runTools({ ...next, retries: 0 }, brief, result.content, deps.read)
     return { ...done.state, messages: [...messages, { role: 'user', content: done.results }] }
   }
   return finish({ ...next, retries: 0, messages }, brief, result.content)
