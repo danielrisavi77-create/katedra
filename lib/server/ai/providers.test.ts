@@ -63,6 +63,12 @@ describe('Anthropic adapter', () => {
     expect(sent().system).toEqual([{ type: 'text', text: 'Sustav.', cache_control: { type: 'ephemeral' } }])
   })
 
+  it('označava razgovor za predmemoriju samo kad je zatraženo', async () => {
+    const done = 'data: {"type":"message_stop"}\n\n'
+    expect((await open('claude-opus-5-6', done, { cacheConversation: true })).sent().cache_control).toEqual({ type: 'ephemeral' })
+    expect((await open('claude-opus-5-6', done, {})).sent().cache_control).toBeUndefined()
+  })
+
   it('throws on a provider error event and on malformed JSON, keeping the usage seen so far', async () => {
     const { stream } = await open('claude-haiku-5-5', 'data: {"type":"message_start","message":{"usage":{"input_tokens":5}}}\n\ndata: {"type":"error","error":{"type":"overloaded_error"}}\n\n')
     await expect(collect(stream)).rejects.toBeInstanceOf(ModelStreamError)
