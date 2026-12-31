@@ -27,7 +27,7 @@ KATEDRA_REFERENCE_EXPORT=1 npx --no-install vitest run lib/quality/reference-tem
 node scripts/evals/obranjeni.mjs --dry
 ```
 
-U evals/obranjeni-out/reference svaki primjer dobiva reference.docx i pravila.json s izvorom, verzijom, redoslijedom, opsegom i formatom. Koriste se produkcijski moduli. Test prolazi kroz sve podržane kombinacije formata i zasebno sastavlja 12 primjeraka. Za puni simulirani prolaz od plana do Worda služi npm run check:radovi, podijeljen u šest dijelova u svi-radovi.yml.
+U evals/obranjeni-out/reference svaki primjer dobiva reference.docx i pravila.json s izvorom, verzijom, redoslijedom, opsegom i formatom. Koriste se produkcijski moduli. Test prolazi kroz sve podržane kombinacije formata i zasebno sastavlja 12 primjeraka. Za puni simulirani prolaz od plana do Worda služi npm run check:radovi, podijeljen u 16 poslova po četiri procesa u svi-radovi.yml. Svaki posao ima 45 minuta. Za ponavljanje samo prvog posla pokreni npm run check:radovi -- 4 0/16.
 
 Datoteke dabar-*.json sadrže javne metapodatke iz [Dabra](https://dabar.srce.hr/oai?verb=Identify), URN i popis izuzeća. Izvornik se ne smije koristiti kao izvor za pisanje usporednog rada. Teme, pitanja i zadani opseg služe simulaciji. Naziv profila označava pravila za današnju usporedbu. Za usporedbu s punim radom smjesti dopušteni izvornik izvan Gita pod istim ID-jem u KATEDRA_OBRANJENI_DIR. Bez izvornika i ocjene ne prijavljuj rezultat usporedbe. Za kvalitetu sadržaja provjeri vezu pitanja i zaključka, tvrdnje i izvore, metodu i ograničenja, a za empirijske radove i ponovljivost brojki. Konačni DOCX provjeriti u Lekti na istoj verziji datoteke.
 
