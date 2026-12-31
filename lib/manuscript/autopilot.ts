@@ -5,6 +5,7 @@
  * Bez I/O. Katedra radi sadržaj i proces; formu dokumenta provjerava samo Lekta.
  */
 
+import { englishTitle, workLanguage } from '../academic/work-language'
 import { explainLength, type RequestedLength } from '../academic/requested-length'
 import { DISCIPLINES, detectDiscipline, type DisciplineId } from '../academic/disciplines'
 import { normalizeSectionTitle, sectionRole, type SectionRole } from '../academic/section-roles'
@@ -88,6 +89,14 @@ export interface AutopilotPlan {
   approval?: PlanApproval
   /** Vrsta istraživanja za koju je plan izgrađen (server) i zašto; promjena vrste traži novi plan. */
   research?: { kind: 'empirijski' | 'teorijski'; basis: string }
+  /** Samo za rad na engleskom (profil writing.language); hrvatske provjere se tada ne pokreću. */
+  language?: 'en'
+}
+
+/** Naslovi i jezik plana za rad na engleskom; hrvatski plan ostaje znak po znak isti. */
+function inWorkLanguage(plan: AutopilotPlan, profile?: DoctrineProfileHint | null): AutopilotPlan {
+  if (workLanguage(profile?.writing) !== 'en') return plan
+  return { ...plan, language: 'en', chapters: plan.chapters.map((chapter) => ({ ...chapter, title: englishTitle(chapter.title) })) }
 }
 
 export function isSummaryRole(role: SectionRole): boolean { return SUMMARY_ROLES.has(role) }
@@ -372,11 +381,11 @@ export function parsePlan(raw: string, context: { workType: LegacyWorkType; prof
   const question = str(row.question)
   const warnings = methodWarnings(row.methodWarnings)
   const components = taskComponents(row.taskComponents)
-  return { ok: true, plan: {
+  return { ok: true, plan: inWorkLanguage({
     thesis, question, perspectives, chapters: withPages, visuals, origin: 'ai', note: thesis ? undefined : 'Model nije naveo tezu: dopuni je u uvodu.',
     ...(warnings.length ? { methodWarnings: warnings } : {}),
     ...(components.length ? { taskComponents: components } : {}),
-  } }
+  }, context.profile) }
 }
 
 const objects = (value: unknown): Array<Record<string, unknown>> => Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item)) : []
@@ -418,6 +427,7 @@ export function readStoredPlan(value: unknown): AutopilotPlan | null {
     }] : []),
     chapters, visuals: texts(row.visuals), origin: row.origin === 'fallback' ? 'fallback' : 'ai',
     ...(typeof row.note === 'string' ? { note: row.note } : {}),
+    ...(row.language === 'en' ? { language: 'en' as const } : {}),
     ...optional('methodWarnings', row.methodWarnings, objects(row.methodWarnings).map((item) => ({ claim: plain(item.claim), procedure: plain(item.procedure) }))),
     ...optional('taskComponents', row.taskComponents, objects(row.taskComponents).map((item) => ({ name: plain(item.name), needles: texts(item.needles) }))),
     ...(approval?.actor === 'student' && typeof approval.at === 'string' && typeof approval.fingerprint === 'string' ? { approval: { actor: 'student', at: approval.at, fingerprint: approval.fingerprint } } : {}),
@@ -435,10 +445,10 @@ export function fallbackPlan(manuscript: Pick<ManuscriptV1, 'workType' | 'meta'>
   // Uloge s nalazima ostaju bez opisa: hasData je poznat tek serveru, pa opis ondje daje roleContentForData (no-data.ts)
   // po istom prekidaču. Klijent ne smije uvoziti taj modul (bundle-guard), a bezuvjetni ROLE_CONTENT bi bez podataka tražio brojku.
   const chapters: PlanChapter[] = structure.map((item, index) => ({ title: item.title, role: item.role, kind: kindForRole(item.role), pages: pages[index], content: DATA_DEPENDENT_ROLES.has(item.role) ? '' : ROLE_CONTENT[item.role], visuals: [] }))
-  return {
+  return inWorkLanguage({
     thesis: '', question: '', perspectives: [], chapters, visuals: [], origin: 'fallback',
     note: `Plan nije stigao u čitljivom obliku, pa koristim kanonsku strukturu struke "${pack.label}". Teza i istraživačko pitanje nisu postavljeni: dopuni ih u uvodu.`,
-  }
+  }, profile)
 }
 
 /** Naslovi s numeracijom N. za dijelove koji se broje; sažetak, summary, literatura i prilozi ostaju bez broja. */
@@ -463,7 +473,8 @@ export function planToSections(plan: AutopilotPlan, now = new Date().toISOString
 function defaultOutlines(workType: LegacyWorkType): string[][] {
   const base = createManuscript({ projectId: 'default-outline', workType }).sections.map((section) => normalizeSectionTitle(section.title))
   const fromDisciplines = Object.values(DISCIPLINES).map((pack) => pack.structure[workType].map((item) => normalizeSectionTitle(item.title)))
-  return [base, ...fromDisciplines]
+  const outlines = [base, ...fromDisciplines]
+  return [...outlines, ...outlines.map((outline) => outline.map((title) => normalizeSectionTitle(englishTitle(title))))]
 }
 
 /** `apply`: rukopis nema nijedan tekst i ima samo zadani ili nikakav outline; `context`: ništa se ne preustrojava. */
@@ -594,6 +605,8 @@ export interface AuditResult {
   findings: AuditFinding[]
   summary?: string
   message?: string
+  /** Ciljani popravci nakon pregleda: tekst nacrta prije i poslije, da ga student može vratiti. */
+  fixes?: Array<{ taskId: string; before: string; after: string }>
 }
 
 export type AuditParseResult = { ok: true; findings: AuditFinding[]; summary: string } | { ok: false; reason: string }

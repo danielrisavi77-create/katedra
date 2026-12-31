@@ -186,10 +186,12 @@ export interface WritingTaskContext {
   previousChapter?: { title: string; text: string } | null
   /** Nacrti iz studija koji još nisu u rukopisu, po sectionId (summary, summary_en, final_review). */
   proposed?: Record<string, string>
-  /** Tekst poglavlja koji se provjerava (citation_check). */
+  /** Tekst poglavlja koji se provjerava (citation_check); uz reviewScope tekst jednog prolaza završnog pregleda. */
   chapterText?: string
   /** Samo citation_check: prijavljene rečenice za drugi pogled (citation-review.ts); chapterText su tada njihovi odlomci. */
   reviewSentences?: string[]
+  /** Samo final_review dugog rada: jedan dio teksta ('dio') ili sažete tvrdnje svih poglavlja ('medjusobni'). */
+  reviewScope?: 'dio' | 'medjusobni'
   /** Koliko je poglavlja napisano uz asistenta (ai_statement). */
   draftedChapters?: number
   totalChapters?: number

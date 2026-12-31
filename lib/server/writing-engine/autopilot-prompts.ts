@@ -355,8 +355,8 @@ export function dominantSources(plan: Pick<AutopilotPlan, 'chapters'> | null | u
 
 const dominantLine = (items: readonly DominantSource[]): string => `OSLONAC NA JEDAN IZVOR: ${items.map((item) => `${item.key} nosi ${item.parts} od ${item.total} potpoglavlja plana`).join('; ')}. Isti izvor u odlomku citiraj jednom, uz prvu tvrdnju iz njega, i ponovno samo uz brojku ili doslovni navod. Tvrdnju koju nosi i drugi izvor iz građe citiraj i njime, a sud koji dolazi samo iz tog izvora pripiši mu imenom. U RUČNO PROVJERI dodaj redak: rad se pretežno oslanja na jedan izvor, treba pribaviti još jedan o istoj temi.`
 
-const VISUAL_KIND = /^\s*(tablic[aeiu]|grafikon\w*|slik[aeiu]|shem[aeiu]|dijagram\w*|karta|karte)\b[\s\d.]*[:\-]?\s*/i
-const visualKindOf = (word: string): string => { const w = word.toLowerCase(); return /^tablic/.test(w) ? 'tablica' : /^grafikon/.test(w) ? 'grafikon' : /^slik/.test(w) ? 'slika' : /^shem/.test(w) ? 'shema' : /^dijagram/.test(w) ? 'dijagram' : 'karta' }
+const VISUAL_KIND = /^\s*(tablic[aeiu]|grafikon\w*|slik[aeiu]|shem[aeiu]|dijagram\w*|karta|karte|table|chart|figure|diagram|map)\b[\s\d.]*[:\-]?\s*/i
+const visualKindOf = (word: string): string => { const w = word.toLowerCase(); return /^tabl/.test(w) ? 'tablica' : /^(grafikon|chart)/.test(w) ? 'grafikon' : /^(slik|figure)/.test(w) ? 'slika' : /^shem/.test(w) ? 'shema' : /^(dijagram|diagram)/.test(w) ? 'dijagram' : 'karta' }
 const VISUAL_NAME: Record<string, string> = { tablica: 'Tablica', grafikon: 'Grafikon', slika: 'Slika', shema: 'Shema', dijagram: 'Dijagram', karta: 'Karta' }
 
 /**
@@ -390,17 +390,17 @@ export function numberedVisuals(plan: Pick<AutopilotPlan, 'chapters'>, chapter: 
 /** Tehnički crtež i fotografiju daje student; shema postupka, podjele ili odnosa samo su nazivi i veze, pa je crta Katedra. */
 const TECHNICAL_DRAWING = /crtež|nacrt|presjek|tlocrt|sklop|dijelov|građ[aeiu]\b|geometrij|dimenzij|električn|spoja|spajanj|instalacij|postav|konstrukcij|fotograf|snimk|mjest[oa] ošteć/i
 const CONCEPT_KIND: ReadonlyArray<readonly [DiagramKind, RegExp]> = [
-  ['matrica', /matric|swot|2\s*[x×]\s*2/i],
-  ['crta', /vremensk|kronolo|povijesn/i],
-  ['tijek', /tijek|korac|koraka|postup|proces|faz[aeiou]|redoslijed|slijed|algorit|tok\b/i],
-  ['hijerarhija', /hijerarh|podjel|vrst[ae]|razvrsta|klasifik|ustroj|organizacij|razin/i],
-  ['uzrok', /uzro|posljedic|utjec|odnos|vez[aeiu]\b|povezan|konceptual|model/i],
+  ['matrica', /matri[cx]|swot|2\s*[x×]\s*2/i],
+  ['crta', /vremensk|kronolo|povijesn|timeline|chronolog/i],
+  ['tijek', /tijek|korac|koraka|postup|proces|faz[aeiou]|redoslijed|slijed|algorit|tok\b|process|steps?\b|stages?\b|flowchart/i],
+  ['hijerarhija', /hijerarh|podjel|vrst[ae]|razvrsta|klasifik|ustroj|organizacij|razin|hierarch|typolog|levels?\b/i],
+  ['uzrok', /uzro|posljedic|utjec|odnos|vez[aeiu]\b|povezan|konceptual|model|cause|effect|relationship|conceptual/i],
 ]
-const CHART_DRAWN = /stupčast|stupac|stupc|linijsk|krivulj/i
+const CHART_DRAWN = /stupčast|stupac|stupc|linijsk|krivulj|\bbar chart|\bline (?:chart|graph)/i
 
 /** Vrsta prikaza koju Katedra crta iz redaka teksta, ili null kad prikaz daje student. */
 export function drawnKind(kind: string, description: string): DiagramKind | ChartKind | null {
-  if (kind === 'grafikon' || (kind === 'slika' && CHART_DRAWN.test(description))) return /linijsk|krivulj|kroz (?:godin|vrijeme)|kretanj/i.test(description) ? 'linija' : 'stupci'
+  if (kind === 'grafikon' || (kind === 'slika' && CHART_DRAWN.test(description))) return /linijsk|krivulj|kroz (?:godin|vrijeme)|kretanj|line (?:chart|graph)|over time/i.test(description) ? 'linija' : 'stupci'
   if ((kind !== 'shema' && kind !== 'dijagram') || TECHNICAL_DRAWING.test(description)) return null
   return CONCEPT_KIND.find(([, pattern]) => pattern.test(description))?.[0] ?? null
 }
@@ -739,9 +739,9 @@ export function buildForeignSummaryInstruction(
 }
 
 
-export function buildStatementInstruction({ need, evidence, draftedChapters, total }: { need: AiStatementNeed; evidence?: string; draftedChapters: number; total: number }): string {
+export function buildStatementInstruction({ need, evidence, draftedChapters, total, english }: { need: AiStatementNeed; evidence?: string; draftedChapters: number; total: number; english?: boolean }): string {
   return [
-    'Napiši kratak PRIJEDLOG izjave o korištenju AI alata za ovaj rad (3 do 5 rečenica, prvo lice, hrvatski, bez naslova).',
+    `Napiši kratak PRIJEDLOG izjave o korištenju AI alata za ovaj rad (3 do 5 rečenica, prvo lice, ${english ? 'engleski' : 'hrvatski'}, bez naslova).`,
     `Sadržaj: korišten je Katedrin AI asistent za sadržaj i proces (prijedlozi plana i nacrta poglavlja, provjera potpore citata); nacrta poglavlja uz asistenta ima ${draftedChapters} od ${total}; autor je pročitao, uredio ili odbacio prijedloge i odgovoran je za konačan sadržaj, tvrdnje i izvore.`,
     'Za podatke koje ne znaš (ime i prezime, datum, kolegij, mentor) stavi polja u obliku [DOPUNI: ...]. Ne izmišljaj tekst obrasca fakulteta ni pozivanje na njegove članke.',
     need === 'required'
@@ -754,7 +754,7 @@ export function buildStatementInstruction({ need, evidence, draftedChapters, tot
 const AUDIT_SCHEMA = `{"summary":"jedna do dvije rečenice ukupne ocjene sadržaja","findings":[{"severity":"kriticno|vazno|sitno","place":"poglavlje i odlomak","quote":"doslovan citat problematičnog mjesta, najviše 200 znakova","note":"što je problem i konkretna preporuka","fix":"mehanicki|treba_autora"}]}`
 
 /** Poruke za "Završni pregled": doktrina review sažeta u jedan poziv (capability contextual_ai). */
-export function buildAuditMessages({ manuscript, plan, body, profile, overlay, bodyChars = FULL_LIMITS.bodyChars }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; bodyChars?: number }): Array<{ role: 'user'; content: string }> {
+export function buildAuditMessages({ manuscript, plan, body, profile, overlay, bodyChars = FULL_LIMITS.bodyChars, pass }: { manuscript: ManuscriptV1; plan?: AutopilotPlan | null; body: BodyText[]; profile?: DoctrineProfileHint | null; overlay?: FacultyOverlay | null; bodyChars?: number; pass?: { scope: 'dio' | 'medjusobni'; text: string } }): Array<{ role: 'user'; content: string }> {
   const lines = [
     'ZAVRŠNI PREGLED (sadržajna recenzija, kao mentor koji poznaje temu). Ne provjeravaš format dokumenta: margine, fontove, stilove, polja, sadržaj, numeraciju ni bibliografsku mehaniku provjerava isključivo Lekta. Ne izdaješ ocjenu usklađenosti ni tehnički rezultat.',
     '',
@@ -777,8 +777,17 @@ export function buildAuditMessages({ manuscript, plan, body, profile, overlay, b
     'Za svaki nalaz reci je li to nešto što automatska faza smije popraviti (jezik, ponavljanje: "mehanicki") ili treba autora (nedostaje izvor, sadržajna odluka: "treba_autora"). Kriterij za koji nemaš materijal je nepoznat, nikad ispunjen.',
     '',
     DATA_RULE,
-    'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
-    fenceData('poglavlja rada', fitBody(body, bodyChars) || (body.length ? '[poglavlja izostavljena zbog ograničenja konteksta]' : '[nema teksta]')),
+    ...(pass ? [
+      `POGLAVLJA RADA: ${manuscript.sections.map((section) => section.title).join('; ')}`,
+      pass.scope === 'dio'
+        ? 'Ovo je jedan DIO rada; ostatak se čita posebno. Ne prijavljuj da nešto nedostaje ako može biti u drugom dijelu. U isti JSON dodaj polje "claims": [{"chapter":"naslov poglavlja","points":["kratka tvrdnja, nalaz s brojkom ili zaključak"]}], najviše 6 kratkih točaka po poglavlju.'
+        : 'MEĐUPOGLAVNI PREGLED: dolje su sažete tvrdnje po poglavljima, ne cijeli tekst. Provjeri samo odnose među poglavljima (teza i odgovor na pitanje, proturječja, neslaganje brojki, ponavljanja, zaključak koji tvrdi više od poglavlja). Ne sudi o jeziku ni o onome što sažetak ne pokazuje.',
+      'RAD:',
+      fenceData('poglavlja rada', pass.text),
+    ] : [
+      'RAD (skraćeni prikaz poglavlja, neka su još bez odluke autora):',
+      fenceData('poglavlja rada', fitBody(body, bodyChars) || (body.length ? '[poglavlja izostavljena zbog ograničenja konteksta]' : '[nema teksta]')),
+    ]),
     '',
     `Vrati ISKLJUČIVO JSON blok između ${AUDIT_JSON_OPEN} i ${AUDIT_JSON_CLOSE}, bez ikakva drugog teksta, u obliku:`,
     AUDIT_JSON_OPEN,

@@ -60,7 +60,7 @@ export async function exportManuscriptDocx(
   const colors = (own?: ColorsValue) => effectiveColors({ own, style: manuscript.meta.displayStyle, rule: format.displayRule })
   const chartImages = await Promise.all(manuscriptCharts(manuscript).map((node) => {
     const data = chartData(node)
-    return data ? rasterizeSvg(chartSvg(data, { font: format.font.value, colors: colors(data.colors) }), CHART_SIZE.width, CHART_SIZE.height) : null
+    return data ? rasterizeSvg(chartSvg(data, { font: format.font.value, colors: colors(data.colors), language: format.language }), CHART_SIZE.width, CHART_SIZE.height) : null
   }))
   const diagramImages = await Promise.all(manuscriptDiagrams(manuscript).map((node) => {
     const data = diagramData(node)

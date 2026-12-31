@@ -29,6 +29,7 @@ export interface ParsedWritingTask {
   previousChapter: { title: string; text: string } | null
   proposed: Record<string, string>
   chapterText: string
+  reviewScope?: 'dio' | 'medjusobni'
   draftedChapters: number
   totalChapters: number
   materials: MaterialSnapshot[]
@@ -458,6 +459,8 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         : bad('Neispravno prethodno poglavlje.')
     const chapterText = text(context.chapterText, L.chapterTextChars, 'chapterText')
     if (kind === 'citation_check' && !chapterText.trim()) bad('Provjera citata traži tekst poglavlja.')
+    const reviewScope = context.reviewScope
+    if (reviewScope !== undefined && (kind !== 'final_review' || (reviewScope !== 'dio' && reviewScope !== 'medjusobni') || !chapterText.trim())) bad('Neispravan opseg pregleda.')
     const plan = parsePlanSnapshot(context.plan)
     if (task.part !== undefined) {
       const section = manuscript.sections.find((item) => item.id === task.sectionId)
@@ -489,6 +492,7 @@ export function parseWritingTaskRequest(body: unknown): ParseResult {
         previousChapter: previousChapter as ParsedWritingTask['previousChapter'],
         proposed: parseProposed(context.proposed, sectionIds),
         chapterText,
+        ...(reviewScope ? { reviewScope: reviewScope as 'dio' | 'medjusobni' } : {}),
         draftedChapters: int(context.draftedChapters, 0, 1_000, 'draftedChapters'),
         totalChapters: int(context.totalChapters, 0, 1_000, 'totalChapters'),
         materials: parseMaterials(context.materials),

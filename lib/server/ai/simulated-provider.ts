@@ -12,7 +12,8 @@ import { AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, PLAN_JSON_CLOSE, PLAN_JSON_OPEN } fr
 import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN } from '../../manuscript/citation-check'
 import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
 import { DATA_CLOSE, DATA_OPEN } from '../writing-engine/fence'
-import { ACTION_INSTRUCTIONS } from '../writing-engine/section-prompt'
+import { ACTION_INSTRUCTIONS, ENGLISH_TYPOGRAPHY_PROMPT_LINE } from '../writing-engine/section-prompt'
+import { ENGLISH_WORK_MARK } from '../writing-engine/english-work'
 import { DIAGRAM_TASK_LINE } from '../writing-engine/diagram-prompt'
 import { CONCEPT_TASK_LINE, SCREEN_TASK_LINE } from '../sources/screen-prompt'
 import { WEB_SEARCH_TASK_LINE } from '../sources/web-search'
@@ -90,7 +91,7 @@ export function classifySimulationTask(input: Pick<SimulationInput, 'system' | '
   if (prompt.includes(SUMMARY)) return 'summary'
   const task = taskBlock(prompt)
   // Pisanje (nacrt, razrada, poboljsanje) nosi crtu tipografije; pitanja i recenzija je nemaju.
-  if (prompt.includes(TYPOGRAPHY_PROMPT_LINE)) {
+  if (prompt.includes(TYPOGRAPHY_PROMPT_LINE) || prompt.includes(ENGLISH_TYPOGRAPHY_PROMPT_LINE)) {
     if (task.startsWith(ACTION_INSTRUCTIONS.expand)) return 'expand'
     if (task.startsWith(ACTION_INSTRUCTIONS.improve)) return 'improve'
     return 'chapter_draft'
@@ -168,7 +169,7 @@ function diagramRows(prompt: string): string {
   const kind = /\{"kind":"([a-z]+)/.exec(prompt)?.[1] ?? 'tijek'
   const text = /<<<PODACI: tekst sekcije [^\n]*\n([\s\S]*?)\n<<<KRAJ/.exec(prompt)?.[1] ?? ''
   const steps = text.split(/[.!?]\s+/).map((sentence) => sentence.trim().split(/\s+/).slice(0, 5).join(' ')).filter((step) => step.length > 8)
-  return JSON.stringify({ kind, caption: 'Simulirani prijedlog dijagrama', rows: kind === 'tijek' ? steps.slice(0, 4).map((step) => [step, '']) : [] })
+  return JSON.stringify({ kind, caption: prompt.includes(ENGLISH_WORK_MARK) ? 'Simulated diagram proposal' : 'Simulirani prijedlog dijagrama', rows: kind === 'tijek' ? steps.slice(0, 4).map((step) => [step, '']) : [] })
 }
 
 // ---------- deterministicki tekst ----------
@@ -202,6 +203,20 @@ const SENTENCES = [
   'Na taj se način održava veza između teze, metode i nalaza koje rad iznosi',
 ]
 
+/** Rad na engleskom (english-work.ts): simulacija odgovara engleskim tekstom, kao model koji slijedi uputu. */
+const SENTENCES_EN = [
+  'The section "{section}" develops the topic "{topic}" and links it to the research question',
+  'The concepts introduced earlier are applied here to examples from the literature',
+  'This approach allows the claims of the thesis to be checked against the available sources',
+  'The discussion separates descriptive findings from interpretations the author has yet to confirm',
+  'Conclusions are drawn only from the material listed in the bibliography',
+  'A comparison of perspectives shows where the literature agrees and where questions remain open',
+  'This step prepares the argument for the next part without introducing unsupported claims',
+  'The author should verify every claim in the final version and add an original analysis',
+  'This paragraph is a structural template rather than text ready for submission',
+  'In this way the thesis, the method and the findings stay connected',
+]
+
 type CitationMode = 'zagrada' | 'fusnota' | 'broj'
 
 /** Citatni dijalekt iz pravila za izvore u uputi (source-context.ts), da simulacija prođe isti put kao pravi tekst. */
@@ -210,10 +225,11 @@ function citationMode(prompt: string): CitationMode {
   return CITE_KEY.test(prompt) ? 'broj' : 'zagrada'
 }
 
-function citation(source: SimulatedSource, round: number, mode: CitationMode): string {
+function citation(source: SimulatedSource, round: number, mode: CitationMode, english = false): string {
   const passage = source.readable && source.passages.length ? source.passages[round % source.passages.length] : null
-  const locator = passage?.page ? `, ${passage.page}` : ''
-  const author = source.readable ? source.author : `usp. ${source.author}`
+  const locator = passage?.page ? `, ${english ? passage.page.replace(/^str\./, 'p.') : passage.page}` : ''
+  const name = english ? source.author.replace(/ i dr\.?$/, ' et al.').replace(/ i sur\.$/, ' et al.').replace(/ i /g, ' and ') : source.author
+  const author = source.readable ? name : `${english ? 'cf.' : 'usp.'} ${name}`
   const cite = mode === 'fusnota' ? `^[${author}, ${source.title}, ${source.year}${locator}]`
     : mode === 'broj' && source.citeKey ? ` ${source.citeKey.replace(/\]$/, `${locator}]`)}`
     : ` (${author}, ${source.year}${locator})`
@@ -222,18 +238,18 @@ function citation(source: SimulatedSource, round: number, mode: CitationMode): s
 }
 
 /** Tekst zadane duljine: recenice iz predloska, svaka druga citira sljedeci dani izvor. */
-function paragraphs(input: { words: number; section: string; topic: string; sources: SimulatedSource[]; seed: number; cite: boolean; mode: CitationMode }): string {
+function paragraphs(input: { words: number; section: string; topic: string; sources: SimulatedSource[]; seed: number; cite: boolean; mode: CitationMode; english?: boolean }): string {
   const out: string[][] = [[]]
   let words = 0
   let index = 0
   let cited = 0
   while (words < input.words) {
-    const template = SENTENCES[(input.seed + index) % SENTENCES.length]
+    const template = (input.english ? SENTENCES_EN : SENTENCES)[(input.seed + index) % SENTENCES.length]
     let sentence = template.replace('{section}', clean(input.section, 80)).replace('{topic}', clean(input.topic, 80))
     if (input.cite && index % 2 === 0) {
       if (input.sources.length) {
         const source = input.sources[cited % input.sources.length]
-        sentence += citation(source, Math.floor(cited / input.sources.length), input.mode)
+        sentence += citation(source, Math.floor(cited / input.sources.length), input.mode, input.english)
         cited += 1
       } else {
         sentence += ` ${MARKERS.needsSource}`
@@ -279,7 +295,7 @@ function writing(kind: SimulatedTaskKind, prompt: string, maxOutputTokens: numbe
   const fallback = kind === 'chapter_draft' ? 450 : 180
   // Najvise onoliko rijeci koliko stane u granicu izlaza (oko 9 znakova po rijeci s citatima).
   const words = Math.max(40, Math.min(targetWords(prompt, fallback), Math.floor((maxOutputTokens * CHARS_PER_TOKEN) / 9)))
-  const body = paragraphs({ words, section, topic, sources, seed, cite: kind !== 'summary', mode: citationMode(prompt) })
+  const body = paragraphs({ words, section, topic, sources, seed, cite: kind !== 'summary', mode: citationMode(prompt), english: prompt.includes(ENGLISH_WORK_MARK) })
   return fitTokens(`${SIMULATION_MARKER}\n\n${body}`, maxOutputTokens)
 }
 
@@ -306,7 +322,11 @@ function statement(prompt: string, maxOutputTokens: number): string {
   const counts = /ima (\d+) od (\d+)/.exec(prompt)
   const drafted = counts ? counts[1] : '0'
   const total = counts ? counts[2] : '0'
-  const lines = [
+  const lines = prompt.includes(ENGLISH_WORK_MARK) ? [
+    SIMULATION_MARKER,
+    '',
+    `I, [DOPUNI: name], declare that I used the Katedra AI assistant for content and process while writing this thesis. The assistant helped with ${drafted} of ${total} chapter drafts. I read, edited or rejected every proposal and I am responsible for the final content, claims and sources. Date: [DOPUNI: date].`,
+  ] : [
     SIMULATION_MARKER,
     '',
     `Ja, [DOPUNI: ime i prezime], izjavljujem da sam pri izradi ovog rada koristio Katedrin AI asistent za sadržaj i proces, za prijedlog plana i nacrta poglavlja te za provjeru potpore citata. Uz asistenta je nastalo ${drafted} od ${total} nacrta poglavlja. Sve prijedloge sam pročitao, uredio ili odbacio i odgovoran sam za konačan sadržaj, tvrdnje i izvore rada. Datum: [DOPUNI: datum].`,
@@ -328,9 +348,11 @@ function leastSubchapters(prompt: string, title: string): number {
   return at < 0 ? 0 : Number.parseInt(line.slice(at + title.length + 3), 10) || 0
 }
 
-function simulatedSubchapters(chapter: { title: string; role: string; pages: number }, sourceKeys: readonly string[], index: number, least: number) {
+function simulatedSubchapters(chapter: { title: string; role: string; pages: number }, sourceKeys: readonly string[], index: number, least: number, english = false) {
   if (PLAN_ROLES_WITHOUT_SUBCHAPTERS.has(chapter.role) && !least) return {}
-  const names = ['Polazišta', 'Razrada', 'Primjena', 'Usporedba', 'Ograničenja', 'Osvrt', 'Kontekst', 'Uvjeti', 'Posljedice', 'Primjeri', 'Kritike', 'Otvorena pitanja'].slice(0, Math.max(2, least))
+  const names = (english
+    ? ['Background', 'Argument', 'Application', 'Comparison', 'Limitations', 'Review', 'Context', 'Conditions', 'Consequences', 'Examples', 'Critiques', 'Open Questions']
+    : ['Polazišta', 'Razrada', 'Primjena', 'Usporedba', 'Ograničenja', 'Osvrt', 'Kontekst', 'Uvjeti', 'Posljedice', 'Primjeri', 'Kritike', 'Otvorena pitanja']).slice(0, Math.max(2, least))
   const words = Math.max(150, Math.round((chapter.pages * 300) / names.length))
   return {
     subchapters: names.map((name, part) => {
@@ -359,16 +381,17 @@ function plan(prompt: string): string {
     }))
   } else {
     const canonical = lineValue(prompt, 'KANONSKA STRUKTURA STRUKE: ').split(',').map((title) => clean(title, 120)).filter(Boolean)
-    const titles = canonical.length >= 2 ? canonical : ['Uvod', 'Razrada', 'Zaključak']
+    const titles = canonical.length >= 2 ? canonical : prompt.includes(ENGLISH_WORK_MARK) ? ['Introduction', 'Discussion', 'Conclusion'] : ['Uvod', 'Razrada', 'Zaključak']
     const total = Number(/CILJANI OPSEG: oko (\d+) stranica/.exec(prompt)?.[1] ?? 10)
     chapters = titles.map((title) => ({ title, role: 'razrada', pages: Math.max(0.5, Math.round((total / titles.length) * 2) / 2) }))
   }
   // Izvor samo s metapodacima ne smije nositi tvrdnju (isto pravilo kao u uputi za plan).
   const sourceKeys = parseSimulationSources(prompt).filter((source) => source.readable).map((source) => source.key)
   const revision = prompt.includes(PLAN_REVISION) ? ' Plan je ponovno složen prema studentovoj promjeni.' : ''
+  const english = prompt.includes(ENGLISH_WORK_MARK)
   const body = {
-    thesis: `[SIMULACIJA] Radna teza o temi "${clean(topic, 120)}": tvrdnja koju autor mora sam formulirati.`,
-    question: `[SIMULACIJA] Kako izvori iz popisa rada objašnjavaju temu "${clean(topic, 120)}"?`,
+    thesis: english ? `[SIMULACIJA] Working thesis on "${clean(topic, 120)}": a claim the author has to formulate.` : `[SIMULACIJA] Radna teza o temi "${clean(topic, 120)}": tvrdnja koju autor mora sam formulirati.`,
+    question: english ? `[SIMULACIJA] How do the listed sources explain "${clean(topic, 120)}"?` : `[SIMULACIJA] Kako izvori iz popisa rada objašnjavaju temu "${clean(topic, 120)}"?`,
     perspectives: [
       { label: 'Prva perspektiva', position: '[SIMULACIJA] Opis perspektive koji autor mora zamijeniti stvarnim stajalištem iz literature.', why: '[SIMULACIJA] Razlog zašto je ta perspektiva važna za istraživačko pitanje.' },
       { label: 'Druga perspektiva', position: '[SIMULACIJA] Suprotno stajalište koje autor mora potkrijepiti izvorima.', why: '[SIMULACIJA] Razlog zašto suprotno stajalište mijenja odgovor.' },
@@ -379,7 +402,7 @@ function plan(prompt: string): string {
       pages: chapter.pages,
       // Bez riječi "Simulacija": to je prezime simuliranog autora, pa bi pokrivenost opis pročitala kao naveden izvor.
       content: `[SIMULIRANO] Sadržaj dijela "${chapter.title}" prema specifikaciji rada.${revision}`,
-      ...simulatedSubchapters(chapter, sourceKeys, index, leastSubchapters(prompt, chapter.title)),
+      ...simulatedSubchapters(chapter, sourceKeys, index, leastSubchapters(prompt, chapter.title), english),
       visuals: [],
     })),
     visuals: [],

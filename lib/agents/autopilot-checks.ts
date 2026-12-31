@@ -423,7 +423,10 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
       failed.push(`${name}: ${clip(error instanceof Error ? error.message : String(error), 120)}`)
     }
   }
-  guard('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
+  // Provjere čitaju hrvatski; na tekstu rada na engleskom bile bi lažni nalazi (i "mehanicko" bi pokrenulo dotjerivanje).
+  const english = input.plan?.language === 'en' && (planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)) !== 'sazetak'
+  const croatian = english ? (name: string) => { notApplicable.push(`${name}: rad je na engleskom`) } : guard
+  croatian('check_ai_style / provjeri_zamke_proze / check_repetition', () => {
     const report = checkStyle(markdown, { citationStyle: style, rhythm: { discipline: input.discipline } })
     notRun.push(...report.skipped)
     for (const item of report.findings) {
@@ -431,7 +434,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
         message: item.message, advice: item.advice, excerpt: clip(item.excerpt), part: partOf(item.excerpt, input.parts) })
     }
   })
-  guard('brojke (check_statistika, check_hipoteze, check_tablice, provjeri_tvrdnje)', () => {
+  croatian('brojke (check_statistika, check_hipoteze, check_tablice, provjeri_tvrdnje)', () => {
     const report = checkNumbers(markdown)
     notApplicable.push(...report.notApplicable.filter((item) => !/^(?:check_hipoteze|check_statistika):/.test(item)))
     const paper = paperScopeFindings(input, report)
@@ -443,7 +446,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
         message: item.message, advice: item.advice, excerpt: clip(item.excerpt), part: partOf(item.excerpt, input.parts) })
     }
   })
-  guard('check_argument', () => {
+  croatian('check_argument', () => {
     if (!wordCount(input.text)) { notApplicable.push('check_argument: poglavlje nema proznog teksta'); return }
     const report = checkArgument(markdown, { citationStyle: style })
     notRun.push(...report.preskoceno)
@@ -453,7 +456,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
         message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
     }
   })
-  guard('lektor (lintCroatian)', () => {
+  croatian('lektor (lintCroatian)', () => {
     // Summary je engleski tekst: hrvatska pravopisna i tipografska pravila (decimalni zarez, rednička točka uz godine)
     // na njemu bi bila lažni nalazi.
     const role = planChapterFor(input.plan, input.section)?.role ?? sectionRole(input.section.title, input.section.kind)
@@ -476,7 +479,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
         excerpt: clip(first.quote), part: partOf(first.quote, input.parts) })
     }
   })
-  guard('fusnote (provjeri_fusnote)', () => {
+  croatian('fusnote (provjeri_fusnote)', () => {
     const notes = splitInlineFootnotes(input.text).flatMap((chunk) => (chunk.note !== undefined ? [chunk.note] : []))
     if (!notes.length) return
     const surnames = (input.sources ?? []).map((item) => sourceSurname(item.authors)).filter((name): name is string => Boolean(name))
@@ -488,7 +491,7 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
       findings.push({ id: item.id, source: 'fusnote', level: 'SIGNAL', message: item.message, advice: item.advice, excerpt: clip(item.excerpt) })
     }
   })
-  guard('brojke prema podacima studenta', () => {
+  croatian('brojke prema podacima studenta', () => {
     const results = studentResults({ studentData: input.studentData })
     // Bez odgovora na "Imaš li podatke?" se ne pogađa: stariji radovi se provjeravaju kao i dosad.
     if (!input.studentData) return
@@ -498,14 +501,14 @@ export function runChapterChecks(input: ChapterCheckInput): { findings: Autopilo
       findings.push({ id: item.id, source: 'brojke', level: item.level, ...(item.level === 'HARD' ? { category: 'strukturno' as const } : {}), message: item.message, advice: item.advice, excerpt: item.excerpt, part: partOf(item.excerpt, input.parts) })
     }
   })
-  guard('provjere po struci (Val 4)', () => {
+  croatian('provjere po struci (Val 4)', () => {
     if (!input.discipline) return
     const role = sectionRole(input.section.title, input.section.kind)
     for (const item of checkField({ text: input.text, discipline: input.discipline, role, sectionTitle: input.section.title, priorText: input.priorText })) {
       findings.push({ id: item.id, source: 'struka', level: 'SIGNAL', message: item.message, advice: item.advice, ...(item.excerpt ? { excerpt: clip(item.excerpt) } : {}), part: partOf(item.excerpt, input.parts) })
     }
   })
-  guard('vrijednosti iz ranijih poglavlja', () => {
+  croatian('vrijednosti iz ranijih poglavlja', () => {
     for (const item of carriedConflicts(input.priorText ?? '', input.text)) {
       findings.push({ id: 'vrijednost-drukcija-od-ranije', source: 'brojke', level: 'SIGNAL', message: `"${item.label}" ovdje iznosi ${item.found}, a u ranijem dijelu rada ${item.earlier}`, advice: 'Prepiši vrijednost iz tablice ili izračuna u kojem je nastala; ako je razlika namjerna (drugi uvjet), napiši uvjet u istoj rečenici.', excerpt: clip(item.sentence), part: partOf(item.sentence, input.parts) })
     }

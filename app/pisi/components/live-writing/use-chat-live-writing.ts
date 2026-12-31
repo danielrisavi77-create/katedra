@@ -15,7 +15,7 @@ import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
-import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parseAuditResponse, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
+import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
 import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
@@ -35,6 +35,7 @@ import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, Manuscrip
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedRounds } from './checked-chapter'
+import { fixAuditFindings, reviewWholePaper } from './final-review-step'
 import { repairChapterSources } from './source-repair-step'
 import { useLiveSessionKeeper } from './use-live-session-keeper'
 import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
@@ -555,18 +556,33 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             continue
           }
           apply({ type: 'set_audit', audit: { status: 'running', findings: [] } })
+          const stream = (request: Parameters<typeof streamAiTask>[0]['task'], context: Parameters<typeof streamAiTask>[0]['context']) => streamAiTask({ manuscript, task: request, context, signal, onResponse: trackResponse, onText: () => {} })
+          const onActivity = (activity: string) => apply({ type: 'set_activity', taskId: task.id, activity })
+          let findings
+          let note
           try {
-            const raw = await streamAiTask({ manuscript, task: { kind: 'final_review' }, context: { plan, proposed: proposedTexts() }, signal, onResponse: trackResponse, onText: () => {} })
-            const parsed = parseAuditResponse(raw)
-            if (!parsed.ok) throw new Error('Završni pregled nije stigao u čitljivom obliku. Pokušaj ponovno.')
-            apply({ type: 'set_audit', audit: { status: 'done', findings: parsed.findings, summary: parsed.summary } })
-            apply({ type: 'complete_task', taskId: task.id, note: parsed.findings.length ? `${parsed.findings.length} nalaza.` : 'Bez nalaza. To nije potvrda da je rad dobar, samo da pregled nije našao problem.' })
+            const review = await reviewWholePaper({ body, plan, proposed: proposedTexts(), stream, onActivity })
+            findings = review.findings
+            apply({ type: 'set_audit', audit: { status: 'done', findings, summary: review.summary } })
+            note = findings.length ? `${findings.length} nalaza.` : 'Bez nalaza. To nije potvrda da je rad dobar, samo da pregled nije našao problem.'
+            apply({ type: 'complete_task', taskId: task.id, note })
           } catch (error) {
             if (aborted(error)) return
             apply({ type: 'set_audit', audit: { status: 'failed', findings: [], message: error instanceof Error ? error.message : 'Pregled nije uspio.' } })
             await fail(task.id, error)
             return
           }
+          // Pregled je gotov i prije popravaka: prekid ili greška popravka ne pokreće (ni naplaćuje) novi pregled.
+          try {
+            const fixed = await fixAuditFindings({ findings, session: () => sessionRef.current, stream, signal, onActivity, apply })
+            if (fixed.applied || fixed.skipped) apply({ type: 'complete_task', taskId: task.id, note: `${note} Popravljeno mjesta: ${fixed.applied}${fixed.skipped ? `, bez izmjene: ${fixed.skipped}` : ''}.` })
+          } catch (error) {
+            if (aborted(error)) return
+            const classified = classifyChatError(error)
+            apply({ type: 'complete_task', taskId: task.id, note: `${note} Popravci nisu dovršeni: ${classified.message}` })
+            if (classified.kind === 'billing') optionsRef.current.onNeedPass?.()
+          }
+          if (signal.aborted) return
           if (settlePause()) return
           continue
         }

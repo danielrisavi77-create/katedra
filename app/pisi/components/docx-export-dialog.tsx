@@ -88,7 +88,7 @@ export function DocxExportDialog({
         city: city.trim() || undefined,
         year: year.trim(),
       }, { abbreviations: withAbbreviations ? abbreviations : [] })
-      rememberExport(getBrowserStorage(), manuscript, { style: format.citation.value.key, accessDate: format.accessDate.value })
+      rememberExport(getBrowserStorage(), manuscript, { style: format.citation.value.key, accessDate: format.accessDate.value, language: format.language })
       setPhase({ kind: 'done', filename: result.filename, pageNumberingFallback: result.pageNumberingFallback, chartsAsTables: result.chartsAsTables, diagramsAsTables: result.diagramsAsTables, figuresMissing: result.figuresMissing })
     } catch {
       setPhase({ kind: 'error' })

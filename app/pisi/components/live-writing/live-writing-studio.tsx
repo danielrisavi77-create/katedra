@@ -312,7 +312,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
               })}
               {chapterStarted && waiting > 0 && <p className="lws-next">Slijedi: {chapterTasks.find((task) => !shown.includes(task))?.title}{waiting > 1 ? ` i još ${waiting - 1}` : ''}</p>}
               <StatementCard session={session} manuscript={manuscript} context={prose} font={docFormat.font.value} />
-              <AuditCard session={session} lektaHref={props.lektaHref} />
+              <AuditCard session={session} lektaHref={props.lektaHref} onRestore={decisionsElsewhere || !props.onEdit ? undefined : (taskId, text) => props.onEdit?.(taskId, text)} />
               {props.footerNote && <div className="lws-foot-note">{props.footerNote}</div>}
               {!finishCard && acceptAll && (
                 <div className="lws-accept-all">

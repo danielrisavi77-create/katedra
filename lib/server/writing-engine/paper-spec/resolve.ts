@@ -1,4 +1,5 @@
 // resolvePaperSpec: čista funkcija bez I/O i bez modela. Isti ulaz daje istu specifikaciju.
+import { localTitle, workLanguage } from '../../../academic/work-language'
 import { DISCIPLINES, type DisciplineId, type DisciplineSection } from '../../../academic/disciplines'
 import { sectionRole, normalizeSectionTitle, type SectionRole } from '../../../academic/section-roles'
 import { sectionLabelDisplay } from '../../../academic/section-label-display'
@@ -573,6 +574,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
   const scale = total.target > 0 ? total.min / total.target : 1
   const scaleMax = total.target > 0 ? total.max / total.target : 1
 
+  const language = workLanguage(rawInput.profile?.writing)
   const sections: PaperSpecSection[] = parts.map((part, index) => {
     const isAbstract = part.role === 'sazetak' || part.role === 'summary' || part.role === 'sazetak_strani'
     const [abstractTarget, abstractMin, abstractMax] = abstractWords(part.role === 'summary' ? prof?.writing?.abstractMaxWords?.en ?? prof?.writing?.abstractMaxWords?.hr : prof?.writing?.abstractMaxWords?.hr)
@@ -581,7 +583,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     const wordMax = counted[index] ? Math.max(wordTarget, round50(wordTarget * scaleMax)) : isAbstract ? abstractMax : 0
     const requiredCanonical = ['uvod', 'zakljucak', 'literatura'].includes(part.role) || (part.source === 'struka' && !part.optional)
     return {
-      title: part.title, role: part.role, required: (part.source === 'profil' && !part.optional) || part.source === 'sloj' || requiredCanonical, source: part.source,
+      title: localTitle(part.title, language), role: part.role, required: (part.source === 'profil' && !part.optional) || part.source === 'sloj' || requiredCanonical, source: part.source,
       wordTarget, wordMin, wordMax, protocol: part.role, outsideTotal: isAbstract,
     }
   })
@@ -619,7 +621,7 @@ export function resolvePaperSpec(rawInput: PaperSpecInput): PaperSpec {
     workType: input.workType,
     level,
     sections,
-    method,
+    method: { ...method, title: localTitle(method.title, language) },
     totalWords: { min: total.min, max: total.max, target: total.target, basis: total.basis, ...(total.conflict ? { conflict: total.conflict } : {}) },
     citation: { key: citation.key, known: citation.known, confirmed: citation.confirmed },
     minSources: { total: minTotal, books, mixCounts: mixCounts(minTotal, mix, books) },
