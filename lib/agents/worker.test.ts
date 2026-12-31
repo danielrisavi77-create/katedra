@@ -6,7 +6,7 @@ import { ProviderCapabilityError } from './provider-router'
 import { AgentBillingReconciliationError } from './billed-provider-execution'
 import { AcademicPolicyBlockedError } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
-import { TruncatedAnswerError } from './step-errors'
+import { AgentStepBlockedError, TruncatedAnswerError } from './step-errors'
 
 describe('agent worker lease contract', () => {
   it('claims, verifies and completes a step exactly once', async () => {
@@ -51,6 +51,18 @@ describe('agent worker lease contract', () => {
     expect(rpc).toHaveBeenLastCalledWith('complete_agent_step', expect.objectContaining({ p_status: 'blocked' }))
     expect(storeResult.mock.calls[0][0].result).toMatchObject({ output: '', provider: 'anthropic', usage: cut.usage, billingState: 'settled' })
     expect(JSON.stringify([storeResult.mock.calls, rpc.mock.calls])).not.toContain('Pola tek')
+  })
+
+  it('keeps the paid usage of a blocked step that delivered nothing', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: [{ step_id: 'step-1', agent: 'writing', verifier: 'writing_verifier', step_order: 0, attempt: 1, status: 'running' }], error: null })
+      .mockResolvedValueOnce({ data: { status: 'blocked' }, error: null })
+    const storeResult = vi.fn().mockResolvedValue({ manifestId: 'manifest-1' })
+    const error = new AgentStepBlockedError('invalid_output', 'Prekratko.')
+    error.billed = { output: '', citations: [], provider: 'anthropic', usage: { inputTokens: 10, outputTokens: 20 }, billingState: 'settled' }
+    await processClaimedAgentStep({ db: { rpc }, workerId: 'worker-1', runId: 'run-1', storeResult }, { execute: vi.fn().mockRejectedValue(error), verify: vi.fn() })
+    expect(storeResult.mock.calls[0][0].result).toMatchObject({ usage: { inputTokens: 10, outputTokens: 20 }, billingState: 'settled' })
+    expect(rpc).toHaveBeenLastCalledWith('complete_agent_step', expect.objectContaining({ p_status: 'blocked' }))
   })
 
   it('does not complete a missing claim', async () => {

@@ -115,6 +115,15 @@ describe('original provider response recovery', () => {
     expect(input.execute).toHaveBeenCalledTimes(1)
     expect(fixture.debitCount()).toBe(0)
   })
+  it('tells a lost answer apart from a recorded one, so the caller knows which may still arrive', async () => {
+    const lost = executionRecoveryFixture(), recorded = executionRecoveryFixture(), input = operation()
+    lost.faults.add('record_agent_provider_response:before')
+    await expect(executeRecoveredProviderOperation(lost.db, input)).rejects.toBeDefined()
+    await expect(executeRecoveredProviderOperation(lost.db, input)).rejects.toMatchObject({ executionStatus: 'unresolved' })
+    recorded.faults.add('upload:after')
+    await expect(executeRecoveredProviderOperation(recorded.db, input)).rejects.toBeDefined()
+    await expect(executeRecoveredProviderOperation(recorded.db, input)).rejects.toMatchObject({ executionStatus: 'response_recorded' })
+  })
   it('authorizes one provider start across concurrent invocations', async () => {
     const fixture = executionRecoveryFixture(), input = operation()
     const outcomes = await Promise.allSettled(Array.from({ length: 5 }, () => executeRecoveredProviderOperation(fixture.db, input)))
