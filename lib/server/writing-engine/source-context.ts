@@ -326,7 +326,7 @@ const webRule = (footnotes: boolean, numeric: boolean): string => `- Odlomak s o
 
 /** Fusnotni dijalekt (pravo, Chicago): ista pravila, ali navod stoji u fusnoti, a ne u zagradi (autor, godina). */
 const KEY_RULE = 'Ključ za citat je autor i godina iz retka izvora.'
-const KEY_RULE_FOOTNOTES = 'Izvor se navodi u fusnoti ^[...], prvi put punim podacima iz retka izvora: ^[Prezime, Prezime, Naslov, Časopis ili nakladnik, godina, str. N], a svaki sljedeći put skraćeno ^[Prezime, Skraćeni naslov, godina, str. N]; suautore odvajaj zarezom, a točkom sa zarezom samo dva različita izvora; navod (autor, godina) u zagradi u ovom radu ne rabiš.'
+const KEY_RULE_FOOTNOTES = 'Izvor se navodi u fusnoti ^[...], prvi put punim podacima iz retka izvora: ^[Prezime, Prezime, Naslov, Časopis ili nakladnik, godina, str. N], a svaki sljedeći put skraćeno ^[Prezime, Skraćeni naslov, godina, str. N]; suautore odvajaj zarezom, a točkom sa zarezom samo dva različita izvora; navod (autor, godina) u zagradi u ovom radu ne rabiš. Kad stranicu ne znaš, str. N izostavi i iza zatvorene fusnote napiši ' + MARKERS.checkPage + '; fusnota bez stranice i bez te oznake vrijedi samo za propis, web stranicu i dokument bez stranica.'
 const KEY_RULE_NUMERIC = 'Ključ za citat je oznaka [@...] iz retka izvora, prepisana točno; redni broj ne piši, jer konačni poredak citata dodjeljuje Katedra. Lokator, kad je potreban, ide u istu zagradu: [@ključ, str. N].'
 const SECONDARY_RULE_NUMERIC = '(autor, godina, prema [@ključ nositelja])'
 const SECONDARY_RULE = '(autor, godina, prema nositelj, godina)'

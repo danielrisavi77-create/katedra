@@ -7,7 +7,7 @@ export const FPZG_OVERLAY: FacultyOverlay = {
   id: 'fpzg',
   unitId: 'fpzg',
   label: 'Fakultet političkih znanosti (FPZG)',
-  source: 'izvedeno iz obranjenog diplomskog rada (politologija); gdje se razlikuje od službenih uputa, vrijede upute i mentor',
+  source: 'izvedeno iz obranjenih radova i FPZG profila u Lekti; gdje se razlikuje od službenih uputa, vrijede upute i mentor',
   citation: 'fpzg',
   houseStyle: [
     'Citat u tekstu (Prezime, godina: stranica): dvotočka pred stranicom, bez "str.", iza godine nema točke; bez stranice samo kad se upućuje na djelo u cjelini; više radova istog autora iste godine 2013a, 2013b; institucionalni autor AKRONIM (Puni naziv) (godina).',
@@ -25,13 +25,15 @@ export const FPZG_OVERLAY: FacultyOverlay = {
     'Tvrdnju ne nose Wikipedia, blog bez autora ni novinski članak kao primarni izvor; ocjenski rad (završni, diplomski, doktorski) smije se citirati kao ocjenski rad.',
   ],
   structure: {
+    s: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura'],
     d: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Popis tablica i Popis grafikona (ako rad ima prikaze)', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)'],
     z: ['Uvod', 'poglavlja razrade', 'Zaključak', 'Literatura', 'Prilozi', 'Sažetak s ključnim riječima', 'Summary s ključnim riječima (Keywords)'],
   },
-  // Opseg i najmanji broj izvora iz obranjenog rada; specifikacija ih koristi kad Lektin profil šuti (profil ima prednost),
-  // pa napomene ispod ne ponavljaju brojke koje bi mogle proturječiti specifikaciji.
-  wordRange: { d: { min: 10000, max: 15000 } },
-  minSources: { d: 15 },
+  // Specifikacija ove brojke koristi kad Lektin profil šuti (profil ima prednost), pa napomene ispod ih ne ponavljaju.
+  // z i p: raspon i minimum iz FPZG profila u Lekti. d: obranjeni rad. s: uzorak predanih seminara (medijan oko 3100 riječi
+  // i 11 jedinica literature), pa je 7 donja granica iz uzorka, a ne pravilo fakulteta.
+  wordRange: { s: { min: 2500, max: 4000 }, z: { min: 5000, max: 6000 }, d: { min: 10000, max: 15000 }, p: { min: 8000, max: 12000 } },
+  minSources: { s: 7, d: 15, p: 15 },
   structureNotes: [
     'Sažetak i Summary idu na kraj rada, iza priloga, ne na početak; engleski Summary s ključnim riječima je u praksi obavezan.',
     'Opseg tijela rada broji se od Uvoda do Literature; predtekst, literatura, prilozi i tablice se ne broje (broj riječi navodi specifikacija rada).',

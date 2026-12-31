@@ -72,6 +72,10 @@ describe('prikazi', () => {
     expect(drawnKind('shema', 'dijelovi kotrljajućeg ležaja i mjesta oštećenja')).toBeNull()
     expect(drawnKind('shema', 'tijek ispitivanja s presjekom uređaja, crtež')).toBeNull()
     expect(drawnKind('slika', 'fotografija ležaja')).toBeNull()
+    // Opisi iz probnog seminara koji su ostali bez crteža.
+    expect(drawnKind('shema', 'put od rasta cijena do potrošnje kućanstva')).toBe('tijek')
+    expect(drawnKind('shema', 'usporedba dvaju pristupa mjerenju')).toBe('hijerarhija')
+    expect(drawnKind('shema', 'akteri monetarne politike')).toBe('uzrok')
     expect(numberedVisuals(plan, plan.chapters[0]).lines).toEqual(['Shema 1: presjek ležaja, student crta', 'Dijagram 1: tijek proračuna (tijek)', 'Grafikon 1: stupčasti prikaz frekvencija (stupci)'])
     expect(buildChapterInstruction({ base: 'x', plan, section: section('Razrada'), part: 1 })).toContain('Dijagram (tijek): natpis')
   })

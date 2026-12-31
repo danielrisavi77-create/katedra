@@ -63,6 +63,8 @@ function splitConnected(raw: string): string[] {
   return parts.length > 1 && parts.every(looksLikePerson) ? parts : [raw]
 }
 
+const ROLE = /\b(?:research (?:student|scholar|guide)|programme head|(?:assistant|associate) professor|ph\.? ?d\.? (?:student|scholar))\b/i
+
 /**
  * Autori iz registra ili studentova zapisa kao "Prezime, Ime; Prezime, Ime". Što već ima zarez ostaje (uz maknute titule),
  * "Javed Iqbal; Dr. Fouzia Naz" daje "Iqbal, Javed; Naz, Fouzia", a "Vančura, Alma, Martinović, Nera" (parovi samo zarezom,
@@ -72,7 +74,10 @@ export function normalizeAuthorList(authors: string | undefined): string | undef
   const raw = (authors ?? '').replace(/\s+/g, ' ').trim()
   if (!raw) return authors
   if (raw.includes(';')) {
-    const items = raw.split(';').map(normalizeOne).filter(Boolean)
+    const all = raw.split(';')
+    // Registar zna kao autora upisati funkciju i adresu ("Research Student, ... School of Management, Pune"); to nije ime.
+    const named = all.filter((item) => !ROLE.test(item))
+    const items = (named.length ? named : all).map(normalizeOne).filter(Boolean)
     // Adresa ustanove ili ista ustanova dvaput uz osobe je njihova ustanova, ne autor (Crossref, "Odjel za psihologiju, ..."); autor se ne navodi dvaput.
     const affiliation = (item: string) => institutionName(item) !== null && (isAffiliation(item) || items.filter((other) => other === item).length > 1)
     const persons = items.filter((item) => institutionName(item) === null)
