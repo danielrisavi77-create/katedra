@@ -62,6 +62,7 @@ export interface DocumentFacts {
  */
 export type TitleTemplate = 'opci-predlozak' | 'socijalni-rad' | 'centrirano'
 export interface TitlePageFormat {
+  outerCover?: boolean
   template: TitleTemplate
   /** Retci koje profil traži na naslovnici, a nisu ni sveučilište ni sastavnica (npr. studijski centar). */
   extraLines: string[]
@@ -176,6 +177,11 @@ const fold = (value: string): string => normalizeSectionTitle(value).replace(/[^
 
 function titlePageFormat(facts: DocumentFacts): Sourced<TitlePageFormat> {
   const page = facts.titlePage
+  // FPZG, Politologija, Pravilnik čl. 9. Predložak je i dalje predmet ručne provjere.
+  if (!page && facts.hint?.id === 'fpzg-politologija-diplomski' &&
+      facts.hint.manualChecks?.some(line => /vanjsku i unutarnju naslovnu stranicu/i.test(line))) {
+    return { value: { template: 'opci-predlozak', extraLines: [], mentorRequired: false, outerCover: true }, source: 'zadano' }
+  }
   if (!page) return { value: { template: 'opci-predlozak', extraLines: [], mentorRequired: false }, source: 'zadano' }
   const known = new Set([facts.institution, facts.unitName].filter((value): value is string => Boolean(value)).map(fold))
   const extraLines = (page.lines ?? []).filter((line) => line.trim() && !known.has(fold(line)) && !/^sveuciliste\b/.test(fold(line)))
@@ -250,6 +256,7 @@ const TEMPLATE_TEXT: Record<TitleTemplate, string> = {
 
 function titlePageText(page: TitlePageFormat): string {
   const parts = [`${TEMPLATE_TEXT[page.template]} (ustanova, autor, naslov, vrsta rada, mentor, mjesto i godina)`]
+  if (page.outerCover) parts.push('vanjska i unutarnja naslovnica, provjeri prema predlošku FPZG-a')
   if (page.extraLines.length) parts.push(`uz redak: ${page.extraLines.join(', ')}`)
   if (page.mentorRequired) parts.push('mentor obvezan')
   return parts.join('; ')
@@ -302,9 +309,14 @@ export const SOURCE_LABEL: Record<FormatSource, string> = {
 export function formatNotes(facts: DocumentFacts): string[] {
   if (facts.packUnavailable) return ['Katalog Lekta profila trenutno nije dostupan, pa su sve vrijednosti zadane.']
   if (!facts.profileFound) return ['Lekta profil fakulteta nije odabran, pa su sve vrijednosti zadane.']
-  return [facts.status === 'verified'
+  const notes = [facts.status === 'verified'
     ? `Profil: ${facts.profileLabel || 'odabrani profil'} (pravila potvrđena u Lekti).`
     : `Profil: ${facts.profileLabel || 'odabrani profil'} (djelomično potvrđen u Lekti).`]
+  const style = facts.hint?.citation ?? facts.citation
+  if (style && citationLayout(style) === 'nepoznato') {
+    notes.push('Provjera fakultetskog citatnog stila nije dostupna. Prije predaje usporedi citate i popis literature sa službenim uputama.')
+  }
+  return notes
 }
 
 const CITY_BY_LOCATIVE: Array<[RegExp, string]> = [

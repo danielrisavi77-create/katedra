@@ -47,7 +47,7 @@ export interface HrcakIndexFile {
   records: HrcakIndexRecord[]
 }
 
-interface Prepared { record: HrcakIndexRecord; head: string; abstract: string }
+interface Prepared { record: HrcakIndexRecord; titles: string[]; head: string; abstract: string }
 export interface HrcakIndex { harvestedAt: string; prepared: Prepared[] }
 
 export function prepareIndex(file: HrcakIndexFile): HrcakIndex {
@@ -55,6 +55,7 @@ export function prepareIndex(file: HrcakIndexFile): HrcakIndex {
     harvestedAt: file.harvestedAt,
     prepared: file.records.map((record) => ({
       record,
+      titles: [record.title, record.titleAlt ?? ""].map(t => foldText(t).trim()).filter(Boolean),
       head: foldText([record.title, record.titleAlt ?? '', record.keywords.join(' ')].join(' . ')),
       abstract: foldText([record.abstract ?? '', record.abstractAlt ?? ''].join(' . ')),
     })),
@@ -84,13 +85,24 @@ export function hrcakCandidate(r: HrcakIndexRecord, now: Date): SourceCandidate 
 
 /** Najviše `limit` zapisa koji pogađaju pojmove upita, redom podudaranja (naslov i ključne riječi vrijede više od sažetka). */
 export function searchHrcakIndex(index: HrcakIndex, query: string, opts: { limit: number; yearFrom?: number; now: Date }): SourceCandidate[] {
+  // An exact title can be bilingual or contain only weak topic terms.
+  // This changes ranking only. It never authenticates the citation.
+  const key = foldText(query).trim()
+  const citation = /^([a-z]+) ((?:19|20)\d{2}) (.+)$/.exec(key)
   const concepts = topicConcepts(query)
   const scored: Array<{ p: Prepared; score: number }> = []
   const tokens = concepts.groups.length ? [] : [...new Set(foldText(query).split(' ').filter((t) => t.length >= 4).map((t) => t.slice(0, Math.max(4, t.length - 2))))]
-  if (!concepts.groups.length && !tokens.length) return []
+  if (!key) return []
   const hasStrong = concepts.groups.some((c) => c.strong)
   for (const p of index.prepared) {
     if (opts.yearFrom !== undefined && p.record.year !== null && p.record.year < opts.yearFrom) continue
+    if (p.titles.includes(key) || (citation && p.record.year === Number(citation[2])
+      && p.titles.includes(citation[3])
+      && p.record.authors.some(a => foldText(a.split(',')[0]).trim() === citation[1]))) {
+      scored.push({ p, score: Number.MAX_SAFE_INTEGER })
+      continue
+    }
+    if (!concepts.groups.length && !tokens.length) continue
     let score = 0
     if (concepts.groups.length) {
       const inHead = concepts.groups.filter((c) => c.re.test(p.head))

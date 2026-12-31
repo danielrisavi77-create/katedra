@@ -58,11 +58,17 @@ export interface HardChecksResult {
   skipped: string[]
 }
 
+/** Uvezeni rukopis nosi urlOrDoi, a knjižnica DOI i URL u zasebnim poljima. */
+function sourceLocator(s: ObranjeniSource): string | undefined {
+  return s.doi?.trim() ? 'https://doi.org/' + s.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '')
+    : s.url?.trim() || s.urlOrDoi?.trim() || undefined
+}
+
 function toCandidate(s: ObranjeniSource): SourceCandidate {
   const authors = (s.authors ?? '').split(';').flatMap((a) => (institutionName(a) ? [a] : a.split('&'))).map((a) => a.trim()).filter(Boolean).map(splitName)
   return {
     id: s.id ?? `ms:${s.title ?? ''}`, title: s.title ?? '', authors, year: s.year ? Number(s.year) || null : null, venue: null, type: 'other', doi: s.doi ?? null,
-    url: s.url ?? null, oaPdfUrl: null, abstract: null, language: null, citedBy: null, provider: [], peerReviewed: false, retrievedAt: '',
+    url: s.url || sourceLocator(s) || null, oaPdfUrl: s.urlOrDoi?.trim() || null, abstract: null, language: null, citedBy: null, provider: [], peerReviewed: false, retrievedAt: '',
   }
 }
 
@@ -139,7 +145,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   const words = countWords(proseOnly(bodyText))
   const sources = manuscript.sources
   // Sažetak i vrsta izvora ulaze kao u pisanju (pipeline.ts): bez njih bi izvor sa sažetkom ispao "bez građe".
-  const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), ...(s.doi || s.url ? { urlOrDoi: s.doi ? `https://doi.org/${s.doi}` : s.url } : {}), ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}) }))
+  const msources: ManuscriptSourceV1[] = sources.map((s, i) => ({ id: s.id ?? `ms:${i}`, title: s.title ?? '', authors: s.authors, year: s.year, verified: Boolean(s.verified), urlOrDoi: sourceLocator(s), ...(s.venue ? { venue: s.venue } : {}), ...(s.type ? { type: s.type } : {}), ...(s.abstract ? { abstract: s.abstract } : {}) }))
   // Popis literature nije citiranje: čita se samo tijelo rada.
   const citedIndexes = new Set(citationUsage(bodyText, msources).cited)
   const cited = sources.filter((_, i) => citedIndexes.has(i))
@@ -147,7 +153,7 @@ export function runHardChecks(manuscript: ObranjeniManuscript, testCase: Obranje
   const uncitedList = uncited.slice(0, MAX_LISTED).map((s) => clip(s.title ?? s.authors ?? '?', 80)).join(' | ') + (uncited.length > MAX_LISTED ? ` | još ${uncited.length - MAX_LISTED}` : '')
   const sourceTally = `izvora citirano ${cited.length} od ${sources.length} na popisu${uncited.length ? `; necitirani: ${uncitedList}` : ''}`
   const verified = sources.filter((s) => s.verified).length
-  const located = sources.filter((s) => s.doi || s.url).length
+  const located = sources.filter(sourceLocator).length
   const rubric = runRubric(manuscript as QualityManuscript, { spec })
   const rubricFails = rubric.findings.filter((f) => f.severity === 'fail').length
   const lint = lintReport(lintableText(manuscript.sections))

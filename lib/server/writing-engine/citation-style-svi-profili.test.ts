@@ -8,6 +8,7 @@ import { resolveDocumentFormat } from '../../academic/document-format'
 import { loadCitationLayer, loadDocumentFacts } from '../../academic/profile-hint-client'
 import { CITATION_DIALECTS } from '../../agents/doctrine'
 import { packProfileHintOf, type PackProfile } from '../../agents/pack-profile.server'
+import { verifierProfile } from '../../agents/verifier-citation.server'
 import { numericFamily } from '../../manuscript/citation-keys'
 import { citationDirective, resolveCitationChoice } from './citation-choice'
 import { engineOverlay, resolveEngineProfile } from './index'
@@ -67,6 +68,26 @@ describe('jedan izbor citatnog stila', () => {
   })
   it('sloj fakulteta: preglednik i server isti ključ', () => {
     for (const unit of PACK.units) expect(FACULTY_CITATION[unit.id] ?? undefined, unit.id).toBe(engineOverlay({ unitId: unit.id }, unit.id)?.citation)
+  })
+  it('priznaje svaku konkretnu oznaku stila u paketu', () => {
+    const keys = new Set(PACK.profiles.map((profile) => profile.citation))
+    for (const key of keys) {
+      if (typeof key === 'string' && key && key !== 'custom') expect(knownCitationKey(key), key).toBe(key)
+    }
+  })
+  it('APA 6 zadržava izdanje, a BAK traži stranicu i uz parafrazu', () => {
+    const choice = manuscriptCitationStyle({ citationStyle: 'APA 7' }, { citation: 'apa6', id: 'bak-zavrsni', status: 'verified' })
+    expect(choice).toMatchObject({ key: 'apa6', known: true, pages: 'svaki', confirmed: true })
+    expect(citationDirective(choice)).toContain('APA 6')
+    expect(checkerCitationStyle(choice.key)).toBe('apa')
+    expect(manuscriptCitationStyle({ citationStyle: 'APA 6' }).pages).toBe('navod')
+    expect(knownCitationKey('APA 8')).toBeNull()
+  })
+  it('servis dobiva i oznaku fakulteta i odabrani stil ako fakultet ne navodi dijalekt', async () => {
+    await expect(verifierProfile({ citationStyle: 'Chicago (fusnote)' }, { citation: 'custom' }))
+      .resolves.toMatchObject({ citation: 'custom', citationChoice: 'chicago-notes', citationOrigin: 'student' })
+    await expect(verifierProfile({ citationStyle: 'APA 7' }, { citation: 'pravo-fusnote' }))
+      .resolves.toEqual({ citation: 'pravo-fusnote' })
   })
   it('slobodan unos', () => {
     expect(['APA 7', 'Chicago', 'Chicago (fusnote)', 'OSCOLA', 'Harvard', 'autor-godina', 'nešto treće'].map(knownCitationKey)).toEqual(['apa7', 'chicago-author', 'chicago-notes', 'oscola', 'harvard', 'autor-godina', null])

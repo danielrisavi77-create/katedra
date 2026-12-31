@@ -124,7 +124,8 @@ function parseManuscript(raw: unknown, projectId: string, activeSectionId: strin
     const source: ManuscriptSourceV1 = {
       id: text(row.id, 200, 'source.id'),
       title: text(row.title, L.sourceFieldChars, 'source.title'),
-      verified: row.verified === true,
+      verified: false,
+      ...(typeof row.sourceProof === 'string' && row.sourceProof.length <= 160 ? { sourceProof: row.sourceProof } : {}),
     }
     const authors = text(row.authors, L.sourceFieldChars, 'source.authors')
     const year = text(row.year, 40, 'source.year')
@@ -329,7 +330,8 @@ function parseEvidence(raw: unknown): EvidenceSnapshot[] {
     // Web stranica nema stranica: naslov odjeljka vrijedi samo uz odlomak bez paginacije.
     if (item.webSection !== undefined && (pageKind !== 'none' || pageLabel !== null)) bad('Neispravan odlomak izvora.')
     const webSection = item.webSection === undefined ? undefined : item.webSection === null ? null : sectionLabel(text(item.webSection, 200, 'evidence.webSection'))
-    return { sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(part ? { part } : {}), ...(points ? { points } : {}), ...(webSection !== undefined ? { webSection } : {}), text: body }
+    const passageProof = typeof item.passageProof === 'string' && item.passageProof.length === 43 ? item.passageProof : undefined
+    return { ...(passageProof ? { passageProof } : {}), sourceId: text(item.sourceId, 200, 'evidence.sourceId'), pageLabel, pageKind: pageKind as EvidenceSnapshot['pageKind'], passage: int(item.passage, 0, 1_000_000, 'evidence.passage'), ...(part ? { part } : {}), ...(points ? { points } : {}), ...(webSection !== undefined ? { webSection } : {}), text: body }
   })
 }
 

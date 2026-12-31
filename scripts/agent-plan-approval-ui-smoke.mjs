@@ -22,7 +22,7 @@ const review = {
   },
 }
 const { chromium } = await import('playwright')
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined })
 
 async function scenario(width, alreadyApproved) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' })
@@ -68,6 +68,8 @@ async function scenario(width, alreadyApproved) {
       if (!url.pathname.startsWith('/api/')) return route.continue()
       const method = request.method()
       const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify(body) })
+      // Reproduce the disabled opt-in sync endpoint. No manuscript mutation is allowed.
+      if (url.pathname === '/api/manuscripts' && method === 'GET') return json({ code: 'disabled', error: 'Sinkronizacija rukopisa nije uključena.' }, 404)
       if (url.pathname === '/api/state' && method === 'PUT') return json({ projectId })
       if (url.pathname === '/api/state' && method === 'GET') return json({})
       if (url.pathname === '/api/materials' && method === 'GET') return json({ materials: [] })

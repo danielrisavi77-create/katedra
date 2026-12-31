@@ -54,7 +54,14 @@ export interface CaseEntry {
   status: 'izmjereno' | 'preskoceno' | 'predlozak' | 'zaustavljeno' | 'ceka' | 'plan-odbijen'
   reason?: string
   hard?: { ok: boolean; failed: string[]; counts: Record<string, number>; signals?: Array<{ source: string; id: string; message: string }>; band?: string; skipped?: string[]; coverage?: Array<{ title: string; verdict: string }> }
-  similarity?: { coverage: number; longestRun: number; flagged: boolean }
+  abstractComparison?: ReturnType<typeof import('./similarity').compareAbstract>
+  similarity?: {
+    coverage: number
+    longestRun: number
+    flagged: boolean
+    pdfRange?: { first: number; last: number; total: number }
+    body?: { draftWords: number; originalWords: number; draftRepeated?: number; originalRepeated?: number; coverage: number; longestRun: number }
+  }
   pairwise?: { ok: boolean; tally: { win: number; tie: number; loss: number }; lostCriteria: string[]; positionBiased: number; errors: string[] }
   /** U načinu datoteke trošak je procjena po cjeniku API-ja (basis), ne stvarni račun. */
   cost?: { usd: number | null; seconds: number | null; basis?: string }
@@ -153,14 +160,43 @@ export function fullTextCell(fullText: CaseEntry['fullText']): string {
   return `${fullText.withPassages}/${fullText.attempted} izvora, ${fullText.passages} odlomaka${sent === null ? '' : `, poslano uz poglavlja ${sent}`}`
 }
 
+export function comparisonSummary(cases: readonly CaseEntry[]): string {
+  const compared = cases.filter(c => c.similarity).length
+  const bodies = cases.filter(c => c.similarity?.body).length
+  const judged = cases.filter(c => c.pairwise?.ok).length
+  return `Uspoređeno s izvornikom ${compared}/${cases.length}. Prepoznate granice obaju glavnih tekstova ${bodies}/${cases.length}. Valjan sud u paru ${judged}/${cases.length}.`
+}
+
 export function renderMarkdown(report: { label: string; generatedAt: string; mode: string; judgeSameProvider?: boolean; cases: CaseEntry[]; matrix?: MatrixReport; budget?: { maxUsd: number | null; spentUsd: number; estimateUsd: number | null } }): string {
   const L: string[] = [`# Izvješće: Katedra naspram obranjenih radova (${report.label})`, '', `Generirano: ${report.generatedAt}. Način: ${report.mode}.`, '']
+  L.push(comparisonSummary(report.cases), '')
   if (report.budget) L.push(`Proračun: potrošeno ${report.budget.spentUsd.toFixed(2)} USD${report.budget.maxUsd !== null ? ` od ${report.budget.maxUsd} USD` : ''}; procjena ${report.budget.estimateUsd === null ? 'nepoznata' : `${report.budget.estimateUsd.toFixed(2)} USD`}.`, '')
   if (report.judgeSameProvider) L.push('UPOZORENJE: sudac je istog davatelja kao pisac (router je uzeo drugi model istog davatelja jer nema ključa drugog). Neovisnost suda je slabija; slijepa ocjena mentora je mjerodavnija.', '')
   L.push('## Slučajevi', '', '| Slučaj | Stanje | Puni tekst | Tvrde provjere | Sličnost | Pobjede/neriješeno/porazi | Trošak |', '|---|---|---|---|---|---|---|')
   for (const c of report.cases) {
-    const state = c.status === 'izmjereno' ? 'izmjereno' : `${c.status}${c.reason ? `: ${c.reason}` : ''}`
-    L.push(`| ${c.id} | ${state} | ${fullTextCell(c.fullText)} | ${c.hard ? (c.hard.ok ? 'prošle' : `pale (${c.hard.failed.join(', ')})`) : '-'} | ${c.similarity ? `${(c.similarity.coverage * 100).toFixed(1)}%${c.similarity.flagged ? ' OZNAČENO' : ''}` : '-'} | ${c.pairwise ? (c.pairwise.ok ? `${c.pairwise.tally.win}/${c.pairwise.tally.tie}/${c.pairwise.tally.loss}` : 'nevaljan sud') : '-'} | ${c.cost ? `${c.cost.usd === null ? '?' : c.cost.usd.toFixed(2)} USD${c.cost.basis ? ` (${c.cost.basis})` : ''}${c.cost.seconds === null ? '' : `, ${c.cost.seconds.toFixed(0)} s`}` : '-'} |`)
+    const state = c.similarity && c.status === 'preskoceno' ? `uspoređeno (${c.reason ?? 'bez suda'})` : c.status === 'izmjereno' ? 'izmjereno' : `${c.status}${c.reason ? `: ${c.reason}` : ''}`
+    L.push(`| ${c.id} | ${state} | ${fullTextCell(c.fullText)} | ${c.hard ? (c.hard.ok ? 'prošle' : `pale (${c.hard.failed.join(', ').replaceAll('|', '\\|').replace(/\s+/g, ' ')})`) : '-'} | ${c.similarity ? `${(c.similarity.coverage * 100).toFixed(1)}%${c.similarity.flagged ? ' OZNAČENO' : ''}` : '-'} | ${c.pairwise ? (c.pairwise.ok ? `${c.pairwise.tally.win}/${c.pairwise.tally.tie}/${c.pairwise.tally.loss}` : 'nevaljan sud') : '-'} | ${c.cost ? `${c.cost.usd === null ? '?' : c.cost.usd.toFixed(2)} USD${c.cost.basis ? ` (${c.cost.basis})` : ''}${c.cost.seconds === null ? '' : `, ${c.cost.seconds.toFixed(0)} s`}` : '-'} |`)
+  }
+  if (report.cases.some(c => c.similarity?.pdfRange)) {
+    L.push('', '## Usporedba s izvornim PDF-ovima', '',
+      'Raspon navodi obrađene stranice PDF-a. Zasebna mjera od uvoda do literature koristi isti način brojanja riječi za oba teksta. Crtica označava neprepoznate granice. Ponavljanje je udio riječi u kasnijim pojavama nizova od deset riječi unutar istog teksta uz ujednačene brojeve. Podudarnost nije ocjena rada.', '',
+      '| Rad | Stranice PDF-a | Riječi nacrta | Riječi izvornika | Podudarnost tijela | Najdulji niz | Ponavljanje nacrta | Ponavljanje izvornika |',
+      '|---|---|---:|---:|---:|---:|---:|---:|')
+    for (const c of report.cases) {
+      const pdf = c.similarity?.pdfRange
+      if (!pdf) continue
+      const b = c.similarity?.body
+      L.push(`| ${c.id} | ${pdf.first}–${pdf.last} od ${pdf.total} | ${b?.draftWords ?? '-'} | ${b?.originalWords ?? '-'} | ${b ? (100 * b.coverage).toFixed(2) + '%' : '-'} | ${b?.longestRun ?? '-'} | ${b?.draftRepeated == null ? '-' : (b.draftRepeated * 100).toFixed(1) + '%'} | ${b?.originalRepeated == null ? '-' : (b.originalRepeated * 100).toFixed(1) + '%'} |`)
+    }
+  }
+  if (report.cases.some(c => c.abstractComparison)) {
+    L.push('', '## Samo hrvatski sažeci', '', 'Podudarnost riječi ne ocjenjuje kvalitetu ni cijeli rad.', '',
+      '| Rad | Riječi nacrta | Riječi izvornog sažetka | Udio riječi nacrta u zajedničkim nizovima od pet riječi | Najduži niz |',
+      '|---|---:|---:|---:|---:|')
+    for (const c of report.cases) {
+      const a = c.abstractComparison
+      if (a) L.push(['', c.id, a.draftWords, a.referenceWords, (a.coverage * 100).toFixed(1) + '%', a.longestRun, ''].join(' | ').trim())
+    }
   }
   const flows = report.cases.flatMap((c) => renderFlow(c))
   if (flows.length) L.push('', '## Tijek pisanja (kao u produkciji)', '', 'Isporučeno znači da poglavlje ima tekst; provjereno da su sve sadržajne provjere izvedene bez blokirajućeg nalaza i uz prošlu pokrivenost. Popravak je najviše jedan i primjenjuje se samo kad ga verify-rewrite prihvati.', '', ...flows)

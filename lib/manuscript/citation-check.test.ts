@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MARKERS } from '../academic/markers'
-import { CITATION_JSON_CLOSE, CITATION_JSON_OPEN, DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
+import { citationUsage, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
 import { createManuscript, createSection } from './model'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -249,4 +249,54 @@ describe('oznaka [PODATAK: opis]', () => {
     const scan = scanChapterCitations('Vidi [1] i [PODATAK bez dvotočke] te [podatak: mala slova].', [])
     expect(scan.findings.filter((finding) => finding.problem === 'oznaka')).toHaveLength(0)
   })
+})
+
+it('u MEDLINE popisu prepoznaje prezime prije inicijala i poštuje redoslijed autora', () => {
+  const refs = [{ ...sources[0], authors: 'Goldman MB, Thornton KL, Ryley D, et al.', year: '2014' }]
+  expect(citationUsage('Nalaz (Goldman i sur., 2014).', refs).cited).toEqual([0])
+  expect(citationUsage('Nalaz (Thornton i sur., 2014).', refs).cited).toEqual([])
+})
+
+it('ne zamjenjuje godinu u naslovu odlomka godinom nedatiranog izvora', () => {
+  const undated = { id: 'office', title: 'Sputnik', authors: 'Office of the Historian', year: 'b. g.', verified: false }
+  const text = 'Opis događaja (Office of the Historian, b. g.: Sputnik, 1957, prvi odlomak).'
+  expect(citationUsage(text, [undated]).cited).toContain(0)
+  expect(citationUsage(text, [undated]).mismatched).toEqual([])
+  expect(citationUsage(text, [{ ...undated, year: '1957' }]).mismatched).toContain(0)
+})
+
+it('prepoznaje drugu ustanovu iza lokatora bez pretvaranja naslova poglavlja u autora', () => {
+  const academy = { id: 'a', title: 'The 41st Academy Awards', authors: 'Academy of Motion Picture Arts and Sciences', year: '1969', verified: false }
+  const festival = { id: 'b', title: '2001', authors: 'Festival de Cannes', year: '2018', verified: false }
+  const text = 'Usporedba (Festival de Cannes, 2018: Country, Academy of Motion Picture Arts and Sciences, 1969: Highlights).'
+  expect(citationUsage(text, [festival, academy]).cited).toEqual([0, 1])
+  expect(citationUsage(text, [festival]).unmatched).toEqual([])
+})
+
+it('razlikuje više spisa istog autora u istom godištu i istom svesku', () => {
+  const volume = ['1919a', '1919b'].map((year) => ({ id: year, title: 'Spis ' + year, authors: 'Weber, Max',
+    year, urlOrDoi: 'https://example.org/volume', verified: false }))
+  expect(citationUsage('Usporedba (Weber, 1919b: 237).', volume).cited).toEqual([1])
+  expect(citationUsage('Weber (1919a) piše.', volume).cited).toEqual([0])
+  expect(citationUsage('Weber (1919) piše.', volume).ambiguous).toEqual([[0, 1]])
+})
+
+it('priznaje označene stranice autorskog PDF-a bez općenitog prihvaćanja teksta u zagradi', () => {
+  const author = [{ id: 'a', title: 'Politika', authors: 'Horvat, Ana', year: '2021', verified: false }]
+  expect(citationUsage('Horvat (2021, autorski PDF, 28–31) tvrdi.', author).cited).toEqual([0])
+  expect(citationUsage('Horvat (2021, PDF 12) tvrdi.', author).cited).toEqual([0])
+  expect(citationUsage('Horvat (2021, tekst bez stranice) tvrdi.', author).cited).toEqual([])
+})
+
+it('razlikuje dva akta istog donositelja i godine te uzima u obzir izmjene', () => {
+  const acts = ['58/07', '71/07', '22/13', '84/21'].map((nn,i) => ({ id: nn, authors: 'Hrvatski sabor',
+    title: 'Zakon, NN ' + nn, year: ['2007','2007','2013','2021'][i], verified: false }))
+  expect(citationUsage('Pravo (Hrvatski sabor, 2007, NN 58/2007, čl. 3., 2013, čl. 4. i 2021, čl. 3.).', acts).cited).toEqual([0,2,3])
+  expect(citationUsage('Pravo (Hrvatski sabor, 2007, NN 72/07, čl. 3.).', acts).cited).toEqual([])
+})
+
+it('razlikuje zapisnike iste ustanove po datumu', () => {
+  const meetings = ['25. listopada', '15. studenoga'].map(day => ({ id: day, authors: 'Senat Sveučilišta u Zagrebu',
+    title: 'Zapisnik ' + day + ' 2022.', year: '2022', verified: false }))
+  expect(citationUsage('Upisi (Senat Sveučilišta u Zagrebu, 2022, 15. studenoga, PDF 5, t. 1.).', meetings).cited).toEqual([1])
 })

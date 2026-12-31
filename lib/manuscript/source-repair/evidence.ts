@@ -47,11 +47,14 @@ function candidateOf(passage: EvidencePassage, material: RepairMaterial): Candid
   const source = material.sources.find((item) => item.id === passage.sourceId)
   if (passage.id.startsWith(ABSTRACT_ID)) {
     const text = abstractExcerpt(passage.text, REPAIR_LIMITS.abstractChars, 1)
-    const first = material.abstractFirstPage && usesPages(source) && /^\d{1,5}$/.test(source?.firstPage?.trim() ?? '') ? source?.firstPage?.trim() ?? null : null
+    const first = material.abstractFirstPage && !source?.sourceProof && usesPages(source) && /^\d{1,5}$/.test(source?.firstPage?.trim() ?? '') ? source?.firstPage?.trim() ?? null : null
     return { ref: abstractRef(passage.sourceId), sourceId: passage.sourceId, page: first, text }
   }
   const text = clipAtWord(passage.text, REPAIR_LIMITS.passageChars)
+  const record = material.records.find((row) => row.sourceId === passage.sourceId)
+  const proof = record?.materialProofs?.[passage.charStart]
   const snapshot: EvidenceSnapshot = {
+    ...(proof ? { passageProof: proof } : {}),
     sourceId: passage.sourceId, pageLabel: passage.pageLabel, pageKind: passage.pageKind, passage: passage.passage,
     ...(passage.part ? { part: passage.part } : {}), ...(passage.webSection !== undefined ? { webSection: passage.webSection } : {}), text,
   }

@@ -155,3 +155,50 @@ describe('gateway passage verification', () => {
     })
   })
 })
+
+it('does not drop unreviewed claims or accept contradictory decisions in response order', async () => {
+  const decision = { claimId: 'claim-1', ...claims[0].support[0], status: 'verified', claimSupported: 'supported' }
+  const check = (decisions: unknown[], inputClaims: typeof claims) => createGatewayPassageVerifier({
+    endpoint: 'https://example.test', apiKey: 'key', model: 'test',
+    fetchImpl: async () => Response.json({ decisions }),
+  }).verify({ projectId: 'p', runId: 'r', citations, claims: inputClaims })
+  expect((await check([decision], [...claims, { ...claims[0], id: 'c2', support: [] }])).outcome).toBe('needs_review')
+  expect((await check([decision, { ...decision, claimSupported: 'contradicted' }], claims)).outcome).toBe('blocked')
+  expect((await check([decision], [...claims, ...claims])).outcome).toBe('needs_review')
+  const many = await check([decision], Array.from({ length: 201 }, (_, i) => ({ ...claims[0], id: String(i) })))
+  expect(many.claims).toHaveLength(201)
+  expect(many.outcome).toBe('needs_review')
+})
+
+it('does not debit an oversized request that cannot be completely assessed', async () => {
+  const f = executionRecoveryFixture()
+  const verifier = { verify: vi.fn() }
+  const result = await executeBilledPassageVerification(f.db, {
+    verifier, provider: 'fixture', model: 'fixture', userId: 'u', projectId: 'p', runId: 'r', requestId: 'req',
+    agent: 'writing', attempt: 1, execution: executionContextFixture, claims, citations: [] })
+  expect(result.outcome).toBe('needs_review')
+  expect(f.debitCount()).toBe(0)
+  expect(verifier.verify).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['Svi su glasali.', 'Some citizens voted.'],
+  ['Studij uzrokuje stres.', 'Stress is correlated with studying.'],
+  ['Udio raste.', 'The share declined.'],
+  ['To je sigurno.', 'That might be true.'],
+  ['Učinak postoji.', 'There is no effect.'],
+  ['Udio je porastao za 5 postotnih bodova.', 'Udio je porastao za 5 %.'],
+])('sends an apparently verified change in meaning back for review for %s', async (text, quote) => {
+  const support = { ...claims[0].support[0], quote }
+  const verifier = createGatewayPassageVerifier({
+    endpoint: 'https://verifier.example.test/run', apiKey: 'secret', model: 'test', provider: 'fixture',
+    fetchImpl: async () => new Response(JSON.stringify({
+      provider: 'fixture', model: 'test', usage: { inputTokens: 10, outputTokens: 5 },
+      decisions: [{ ...support, claimId: claims[0].id, status: 'verified', claimSupported: 'supported' }],
+    })),
+  })
+  const result = await verifier.verify({ projectId: 'project-1', runId: 'run-1', citations,
+    claims: [{ ...claims[0], text, support: [support] }] })
+  expect(result.outcome).toBe('needs_review')
+  expect(result.claims[0].support?.[0].verification?.claimSupported).toBe('unclear')
+})

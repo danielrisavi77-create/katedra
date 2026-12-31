@@ -1,0 +1,39 @@
+{
+  "id": "dabar-medri-148",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:184:286388",
+    "urn": "urn:nbn:hr:184:286388"
+  },
+  "faculty": "MEDRI",
+  "profileId": "medri-medicina-diplomski",
+  "programme": "Rijeka - Medicina (integrirani), diplomski rad",
+  "workType": "d",
+  "discipline": "medicina",
+  "title": "POTENCIJAL MODULATORA ENDOKANABINOIDNOG SUSTAVA U MEDICINI",
+  "year": 2015,
+  "topic": "Farmakološki učinci endokanabinoidnih signalnih putova",
+  "researchQuestion": "Za koje su indikacije dostupni dokazi o koristima modulacije endokanabinoidnog sustava?",
+  "language": "hr",
+  "wordCount": {
+    "min": 9000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "POTENCIJAL MODULATORA ENDOKANABINOIDNOG SUSTAVA U MEDICINI"
+    ],
+    "authors": [
+      "Demo, Martin"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:184:286388",
+      "medri:148"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:184:286388",
+      "https://dabar.srce.hr/islandora/object/medri:148"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:medri_148. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

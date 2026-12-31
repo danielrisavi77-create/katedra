@@ -6,6 +6,7 @@
 //   node scripts/sources/hrcak-harvest.mjs                  puno skupljanje popisa casopisa (hrcak-journals.json)
 //   node scripts/sources/hrcak-harvest.mjs --incremental    samo novo od zadnjeg skupljanja (from=)
 //   node scripts/sources/hrcak-harvest.mjs --from=2026-01-01 --only=journal:176
+//   node scripts/sources/hrcak-harvest.mjs --extend --only=journal:176 --max-pages=5 --interval-ms=13000
 //   node scripts/sources/hrcak-harvest.mjs --check          Identify + stanje indeksa, bez skupljanja
 //
 // Mreža iz sandboxa: NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=$HOME/.ccr/ca-bundle.crt
@@ -100,13 +101,18 @@ function loadState(file) {
 
 /**
  * Skuplja zadane skupove (casopise) i vraca indeks. `statePath` omogucuje nastavak nakon prekida.
- * @param {{ sets: Record<string,string>, from?: string, base?: any, statePath?: string, log?: (m: string) => void, fetchImpl?: typeof fetch, sleep?: (ms: number) => Promise<void>, now?: () => number, headers?: Record<string,string>, abstractChars?: number }} opts
+ * @param {{ sets: Record<string,string>, from?: string, base?: any, statePath?: string, log?: (m: string) => void, fetchImpl?: typeof fetch, sleep?: (ms: number) => Promise<void>, now?: () => number, headers?: Record<string,string>, abstractChars?: number, maxPages?: number, intervalMs?: number }} opts
  */
 export async function harvest(opts) {
   const log = opts.log ?? (() => {})
   const sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
   const now = opts.now ?? Date.now
-  const throttle = createThrottle({ sleep, now })
+  const { maxPages, intervalMs = MIN_INTERVAL_MS } = opts
+  if (maxPages !== undefined && (!Number.isSafeInteger(maxPages) || maxPages < 1 || !opts.statePath))
+    throw new HarvestStop('Ograničenje stranica traži pozitivan cijeli broj i putanju stanja.', 'bad-limit')
+  if (!Number.isSafeInteger(intervalMs) || intervalMs < MIN_INTERVAL_MS || intervalMs > 2147483647)
+    throw new HarvestStop('Neispravan razmak zahtjeva.', 'bad-interval')
+  const throttle = createThrottle({ sleep, now, interval: intervalMs })
   const headers = opts.headers ?? { 'User-Agent': userAgent(), Accept: 'text/xml,application/xml' }
   const req = (params) => oaiRequest(params, { fetchImpl: opts.fetchImpl, sleep, throttle, headers })
   const saved = opts.statePath ? loadState(opts.statePath) : null
@@ -114,17 +120,27 @@ export async function harvest(opts) {
   const records = new Map(Object.entries(resume?.records ?? {}))
   const done = new Set(resume?.done ?? [])
   const checkpoint = (current) => {
-    if (opts.statePath) writeFileSync(opts.statePath, JSON.stringify({ from: opts.from ?? null, done: [...done], current, records: Object.fromEntries(records) }))
+    if (!opts.statePath) return
+    const tmp = opts.statePath + '.tmp'
+    writeFileSync(tmp, JSON.stringify({ from: opts.from ?? null, done: [...done], current, records: Object.fromEntries(records) }))
+    renameSync(tmp, opts.statePath)
   }
   const counts = {}
+  const limit = maxPages ?? Infinity
+  let pages = 0
+  let paused = false
+  const started = new Set()
   for (const [set, name] of Object.entries(opts.sets)) {
     if (done.has(set)) { log(`${set} ${name}: preskočeno (već skupljeno)`); continue }
+    if (pages >= limit) { paused = true; break }
+    started.add(set)
     let params = { verb: 'ListRecords', metadataPrefix: 'oai_dc', set, ...(opts.from ? { from: opts.from } : {}) }
     if (resume?.current?.set === set && resume.current.token) params = { verb: 'ListRecords', resumptionToken: resume.current.token }
     let n = 0
     for (;;) {
       let body
       try { body = await req(params) } catch (error) { checkpoint({ set, token: params.resumptionToken ?? null }); throw error }
+      pages++
       const page = parseListRecords(body, { abstractChars: opts.abstractChars })
       if (page.error) {
         if (page.error.code === 'noRecordsMatch') break
@@ -135,22 +151,35 @@ export async function harvest(opts) {
       if (!page.resumptionToken) break
       params = { verb: 'ListRecords', resumptionToken: page.resumptionToken }
       checkpoint({ set, token: page.resumptionToken })
+      if (pages >= limit) { paused = true; break }
     }
-    done.add(set)
     counts[set] = n
+    if (paused) break
+    done.add(set)
     checkpoint(null)
     log(`${set} ${name}: ${n} zapisa`)
   }
   const merged = new Map((opts.base?.records ?? []).map((r) => [r.id, r]))
   for (const [id, r] of records) merged.set(id, r)
+  const partial = new Set(opts.base?.partialSets ?? [])
+  for (const set of Object.keys(opts.sets)) {
+    if (!done.has(set)) {
+      if (started.has(set)) partial.add(set)
+    } else if (!opts.from) partial.delete(set)
+    else if (!opts.base?.journals?.[set]) partial.add(set)
+  }
+  const journals = Object.fromEntries(Object.entries(opts.sets).filter(([set]) => started.has(set) || done.has(set)))
   const index = {
     version: INDEX_VERSION,
-    harvestedAt: new Date(now()).toISOString(),
+    // While an incremental update is paused, retain the original date for
+    // --incremental so resumption uses the same OAI date and checkpoint.
+    harvestedAt: paused && opts.from && opts.base?.harvestedAt || new Date(now()).toISOString(),
     source: { name: 'Hrčak', url: 'https://hrcak.srce.hr/', oai: OAI_BASE, attribution: 'Izvor metapodataka: Hrčak', policy: 'https://hrcak.srce.hr/en/politike' },
-    journals: { ...(opts.base?.journals ?? {}), ...opts.sets },
+    journals: { ...(opts.base?.journals ?? {}), ...journals },
+    ...(partial.size ? { partialSets: [...partial] } : {}),
     records: [...merged.values()].sort((a, b) => Number(a.id) - Number(b.id)),
   }
-  return { index, counts }
+  return { index, counts, paused }
 }
 
 function arg(name) {
@@ -178,10 +207,14 @@ async function main() {
   const sets = wanted.length ? Object.fromEntries(wanted.map((s) => [s, all[s] ?? s])) : all
   const from = arg('incremental') ? existing?.harvestedAt.slice(0, 10) : typeof arg('from') === 'string' ? String(arg('from')) : undefined
   if (arg('incremental') && !from) throw new HarvestStop('Nema postojećeg indeksa za --incremental.', 'no-index')
-  const { index, counts } = await harvest({ sets, from, base: from ? existing : null, statePath, log, headers })
+  const maxPages = arg('max-pages') === undefined ? undefined : Number(String(arg('max-pages')))
+  const intervalMs = arg('interval-ms') === undefined ? undefined : Number(String(arg('interval-ms')))
+  const base = from || arg('extend') || maxPages !== undefined ? existing : null
+  const { index, counts, paused } = await harvest({ sets, from, base, statePath, log, headers, maxPages, intervalMs })
   writeIndex(out, index)
   log(`Zapisano ${index.records.length} zapisa (${Object.values(counts).reduce((a, b) => a + b, 0)} novih/ažuriranih) u ${out}: ${statSync(out).size} B`)
-  if (existsSync(statePath)) unlinkSync(statePath)
+  if (paused) log('Dosegnuto ograničenje stranica. Ponovi isti poziv za nastavak iz spremljenog stanja.')
+  else if (existsSync(statePath)) unlinkSync(statePath)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

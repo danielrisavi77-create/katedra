@@ -1,3 +1,6 @@
+import { numericReasons } from '../quality/numbers/numeric-context'
+import { paraphraseReasons } from '../quality/paraphrase'
+import { hasCompleteSupport } from './claim-coverage'
 import type { ClaimEvidence, ClaimSupport, CitationEvidence, ClaimSupportAssessment, ClaimSupportVerificationStatus, UsageRecord } from './contracts'
 import { executeBilledOperation, type BillingDatabase } from './billed-provider-execution'
 
@@ -66,8 +69,9 @@ export function createGatewayPassageVerifier({
 }): PassageVerifier {
   return {
     verify: async (input) => {
-      const originalClaims = input.claims.slice(0, MAX_CLAIMS)
+      const originalClaims = input.claims
       const checkedAt = now()
+      if (!validBatch(input)) return createResult(markNeedsReview(originalClaims, checkedAt), provider, model, undefined)
       try {
         const response = await requestGateway({
           endpoint,
@@ -107,6 +111,7 @@ export async function executeBilledPassageVerification(
     citations: CitationEvidence[]
   },
 ): Promise<PassageVerificationResult> {
+  if (!validBatch(input)) return createResult(markNeedsReview(input.claims, new Date().toISOString()), input.provider, input.model, undefined)
   const billed = await executeBilledOperation(db, {
     operation: 'passage',
     execution: input.execution,
@@ -176,7 +181,16 @@ async function requestGateway(input: {
   }
 }
 
+function validBatch(input: PassageVerifierInput): boolean {
+  const ids = new Set(input.citations.map(c => c.id))
+  return input.claims.length <= MAX_CLAIMS && input.citations.length <= 100 && ids.size === input.citations.length
+    && new Set(input.claims.map(c => c.id)).size === input.claims.length
+    && input.claims.every(c => c.id.trim() && c.text.trim() && c.citationIds.every(id => ids.has(id))
+      && (c.support?.length ?? 0) <= MAX_SUPPORT_PER_CLAIM)
+}
+
 function passagePayload(input: PassageVerifierInput) {
+  if (!validBatch(input)) throw new Error('Invalid passage batch or unresolved source IDs')
   return { schemaVersion: 1, task: 'verify_claim_passages',
     citations: input.citations.slice(0, 100).map(publicCitation),
     claims: input.claims.slice(0, MAX_CLAIMS).map(publicClaim) }
@@ -224,6 +238,8 @@ function readGatewayPayload(value: unknown): { decisions: PassageDecision[]; usa
     const claimSupported = item.claimSupported
     if (typeof item.claimId !== 'string' || typeof item.citationId !== 'string' || typeof item.quote !== 'string') return []
     if (status !== 'verified' && status !== 'needs_review' && status !== 'blocked') return []
+    if (item.claimId.length > 200 || item.citationId.length > 200 || item.quote.length > 2000 ||
+        (typeof item.locator === 'string' && item.locator.length > 200)) return []
     const decision: PassageDecision = {
       claimId: item.claimId.trim().slice(0, 200),
       citationId: item.citationId.trim().slice(0, 200),
@@ -244,7 +260,7 @@ function createResult(claims: ClaimEvidence[], provider: string, model: string, 
   const supports = claims.flatMap((claim) => claim.support || [])
   const outcome = supports.some((support) => support.verification?.status === 'blocked')
     ? 'blocked'
-    : supports.length > 0 && supports.every((support) => support.verification?.status === 'verified')
+    : claims.length > 0 && claims.every(c => hasCompleteSupport(c.citationIds, c.support || []))
       ? 'verified'
       : 'needs_review'
   return { claims, provider, model, outcome, ...(usage ? { usage } : {}) }
@@ -254,9 +270,9 @@ function annotateClaims(claims: ClaimEvidence[], decisions: PassageDecision[], c
   return claims.map((claim) => ({
     ...claim,
     ...(claim.support ? {
-      support: claim.support.slice(0, MAX_SUPPORT_PER_CLAIM).map((support) => ({
+      support: claim.support.map((support) => ({
         ...support,
-        verification: decisionFor(claim.id, support, decisions, checkedAt),
+        verification: decisionFor(claim.id, claim.text, support, decisions, checkedAt),
       })),
     } : {}),
   }))
@@ -266,11 +282,17 @@ function markNeedsReview(claims: ClaimEvidence[], checkedAt: string): ClaimEvide
   return annotateClaims(claims, [], checkedAt)
 }
 
-function decisionFor(claimId: string, support: ClaimSupport, decisions: PassageDecision[], checkedAt: string) {
-  const decision = decisions.find((candidate) => candidate.claimId === claimId
+function decisionFor(claimId: string, text: string, support: ClaimSupport, decisions: PassageDecision[], checkedAt: string) {
+  const matches = decisions.filter((candidate) => candidate.claimId === claimId
     && candidate.citationId === support.citationId
     && normalizeText(candidate.quote) === normalizeText(support.quote)
     && normalizeLocator(candidate.locator) === normalizeLocator(support.locator))
+  const conflict = matches.find(d => d.status === 'blocked' || d.claimSupported === 'contradicted')
+  const matched = conflict ?? (matches.length === 1 && support.locator?.trim() && support.quote.trim() ? matches[0] : undefined)
+  const decision = matched?.status === 'verified' && matched.claimSupported === 'supported'
+    && (numericReasons(text, support.quote).length || paraphraseReasons(text, support.quote).length)
+    ? { ...matched, status: 'needs_review' as const, claimSupported: 'unclear' as const }
+    : matched
   return {
     status: decision?.status === 'blocked' || decision?.claimSupported === 'contradicted'
       ? 'blocked' as const
@@ -290,7 +312,7 @@ function normalizeLocator(value: string | undefined): string {
 }
 
 function normalizeText(value: string): string {
-  return value.normalize('NFKC').toLocaleLowerCase().replace(/\s+/gu, ' ').trim()
+  return value.normalize('NFC').replace(/\s+/gu, ' ').trim()
 }
 
 function clamp(value: number): number {

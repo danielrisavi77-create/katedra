@@ -18,6 +18,7 @@ import { aiStatementNeed, assembleBody, disciplineFor, pagesToWords, planChapter
 import type { ManuscriptAiAction } from '../../manuscript/context'
 import type { EvidenceSnapshot } from '../../manuscript/ai-task-contract'
 import type { ManuscriptV1 } from '../../manuscript/types'
+import { materialProblem } from './material-preflight'
 import { chapterEvidence } from '../../academic/evidence-coverage'
 import {
   buildAuditMessages, buildChapterInstruction, buildEnglishSummaryInstruction, buildFixInstruction, buildForeignSummaryInstruction, buildShortenInstruction, buildPlanMessages, dominantSources, partMaterialNote, reviewMaterialLine,
@@ -74,9 +75,12 @@ export function capabilityForTask(kind: WritingTaskKind): 'generate_large_sectio
 
 export class WritingTaskInputError extends Error {
   readonly status = 400
+  constructor(message: string, readonly reason?: string) { super(message) }
 }
 
 export interface EngineContext extends Omit<ParsedWritingTask, 'projectId' | 'task'> {
+  /** Supplied by production entrypoints only. Offline evaluation builds use trusted fixtures. */
+  projectUnitId?: string | null
   profile: DoctrineProfileHint | null
   overlay: FacultyOverlay | null
   discipline?: DisciplineId
@@ -455,9 +459,15 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
   const legalText = partFocus && legalIn.some((source) => ownActs.has(source.id))
     ? [...legalFor(legalIn.filter((source) => ownActs.has(source.id))), ...legalFor(legalIn.filter((source) => !ownActs.has(source.id)), CHAPTER_ACT_PASSAGES)]
     : legalFor(legalIn, partFocus ? PART_WITHOUT_ACT_PASSAGES : undefined)
+  const protectMaterial = ctx.projectUnitId !== undefined && GENERATION_TASKS.has(task.kind)
+      && [ctx.projectUnitId, overlay?.unitId, manuscript.meta.unitId, manuscript.meta.profileId].some(id => /^fpzg(?:-|$)/i.test(id?.trim() ?? ''))
+  if (protectMaterial) {
+    const problem = materialProblem(task, ctx, planned, legalText)
+    if (problem) throw new WritingTaskInputError(problem, 'source_material_required')
+  }
   const withActs = plannedFirst(withLegalText(partEvidence, legalText), planned, manuscript.sources)
   const evidenceIn = [...withActs, ...filler.filter((item) => !withActs.includes(item))]
-  const fullTextIds = new Set([...(ctx.fullTextIds ?? []), ...ctx.evidence.map((item) => item.sourceId)])
+  const fullTextIds = new Set([...(protectMaterial ? [] : ctx.fullTextIds ?? []), ...ctx.evidence.map((item) => item.sourceId)])
   const common = (limits: Readonly<ContextLimits>) => ({
     manuscript, sectionId, profile, overlay, discipline, limits,
     materialContext: ctx.materials,

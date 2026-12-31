@@ -1,0 +1,40 @@
+{
+  "id": "dabar-fpzg-2770",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:114:957495",
+    "urn": "urn:nbn:hr:114:957495"
+  },
+  "faculty": "FPZG",
+  "profileId": "fpzg-politologija-diplomski",
+  "programme": "FPZG · diplomska Politologija · diplomski rad",
+  "workType": "d",
+  "discipline": "drustvene",
+  "title": "Uloga Hrvatske u učinkovitom upravljanju vanjskim granicama EU",
+  "year": 2025,
+  "topic": "Hrvatska u sustavu nadzora granica Unije",
+  "researchQuestion": "Koji uvjeti određuju hrvatski doprinos upravljanju vanjskim granicama EU-a?",
+  "language": "hr",
+  "wordCount": {
+    "min": 10000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "Uloga Hrvatske u učinkovitom upravljanju vanjskim granicama EU",
+      "The role of Croatia in effective management of the EU's external borders"
+    ],
+    "authors": [
+      "Muratović, Alma"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:114:957495",
+      "fpzg:2770"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:114:957495",
+      "https://dabar.srce.hr/islandora/object/fpzg:2770"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:fpzg_2770. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}

@@ -105,3 +105,12 @@ describe('otkrivanje izvora: Hrcak za sve plan baze, kroz filter relevantnosti',
     expect(res.coverage.filter((r) => r.connector === 'hrcak').every((r) => r.hits === 0)).toBe(true)
   })
 })
+
+it('ranks a bilingual title with Croatian author and year before a later namesake', () => {
+  const article = records.find(r=>r.title.startsWith('Vojska Europske unije'))!
+  const other = { ...article, id:'888888', year:2026, authors:['Drugi, Marko'], title:'Istovjetan prijevod' }
+  const index = prepareIndex({ ...file, records:[other,article] })
+  const q = 'Grgic (2025). ' + article.titleAlt
+  expect(searchHrcakIndex(index,q,{limit:1,now:NOW})[0]?.title).toBe(article.title)
+  expect(searchHrcakIndex(index,q,{limit:1,now:NOW,yearFrom:2026})[0]?.title).not.toBe(article.title)
+})

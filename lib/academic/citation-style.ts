@@ -1,5 +1,5 @@
 // JEDAN izbor citatnog stila za pisca, provjeru, popis literature i Word izvoz. Prije su postojala tri: uputa modelu
-// (citation-choice), izvoz (document-format) i provjere poglavlja (autopilot-checks), pa je za 283 od 498 profila pisac citirao
+// (citation-choice), izvoz (document-format) i provjere poglavlja (autopilot-checks), pa je za 283 od tadašnjih 498 profila pisac citirao
 // brojevima ili fusnotama, a popis izlazio kao autor-godina. Bez doktrine i servera: uvozi ga i preglednik.
 import { detectDiscipline, DISCIPLINES, type DisciplineId } from './disciplines'
 import { pageLocatorPolicy, type PageLocatorPolicy } from './page-locator'
@@ -15,6 +15,7 @@ export const CITATION_LAYOUTS: Readonly<Record<string, Exclude<CitationLayout, '
   'apa-hr': 'autor-godina',
   efzg: 'autor-godina',
   apa: 'autor-godina',
+  apa6: 'autor-godina',
   apa7: 'autor-godina',
   harvard: 'autor-godina',
   'chicago-author': 'autor-godina',
@@ -34,7 +35,9 @@ export function knownCitationKey(value: string | null | undefined): string | nul
   if (Object.hasOwn(CITATION_LAYOUTS, key)) return key
   const norm = key.replace(/[^a-zčćđšž0-9]+/g, '')
   if (!norm) return null
-  if (norm.startsWith('apa')) return 'apa7'
+  if (/^apa(?:6|vi(?!i)|šest)/.test(norm)) return 'apa6'
+  if (/^apa(?:7|vii|sed)/.test(norm)) return 'apa7'
+  if (norm.startsWith('apa')) return /[0-9]/.test(norm) ? null : 'apa'
   if (norm.startsWith('harvard')) return 'harvard'
   if (norm.startsWith('vancouver')) return 'vancouver'
   if (norm.startsWith('ieee')) return 'ieee'
@@ -54,7 +57,7 @@ export function citationLayout(key: string | null | undefined): CitationLayout {
 export function checkerCitationStyle(key: string | null | undefined): 'autor-godina' | 'apa' | 'apa-hr' | 'harvard' | 'ieee' | 'vancouver' | 'legal-footnote' {
   const known = knownCitationKey(key)
   if (known === 'ieee' || known === 'vancouver' || known === 'harvard' || known === 'apa' || known === 'apa-hr') return known
-  if (known === 'apa7') return 'apa'
+  if (known === 'apa6' || known === 'apa7') return 'apa'
   if (known === 'efzg') return 'apa-hr'
   return known && CITATION_LAYOUTS[known] === 'biljeske' ? 'legal-footnote' : 'autor-godina'
 }

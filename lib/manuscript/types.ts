@@ -33,6 +33,8 @@ export interface ManuscriptSectionV1 {
 export type ManuscriptSourceOrigin = 'registry' | 'student'
 
 export interface ManuscriptSourceV1 {
+  /** Potpis javnih metapodataka i sažetka iz pretrage. */
+  sourceProof?: string
   id: string
   title: string
   /** "Prezime, Ime; Prezime, Ime" (registar) ili studentov zapis. */

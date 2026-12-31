@@ -110,7 +110,7 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
       type: 'article', doi: '10.1057/s41304-017-0141-8', url: 'https://doi.org/10.1057/s41304-017-0141-8', oaPdfUrl: null, abstract: 'Populism on Facebook pays off.',
       language: 'en', citedBy: 1, provider: ['openalex'], peerReviewed: true, retrievedAt: '',
     })
-    expect(source).toMatchObject({ origin: 'registry', verified: true, authors: 'Bobba, Giuliano' })
+    expect(source).toMatchObject({ origin: 'registry', verified: false, authors: 'Bobba, Giuliano' })
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
     expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['plan'])

@@ -59,3 +59,21 @@ These changes still require authenticated staging and physical deletion evidence
 - Prove shared billing/lease/entitlement/withdrawal contracts and RLS in staging.
 - ZIP output is now checked against actual bounded inflation. Cancellable extraction isolation remains open: a promise timeout does not terminate ongoing work. See `DOCX_RESOURCE_SAFETY.md`.
 - Keep the two independent product signals: Katedra process progress and Lekta technical findings.
+
+## Dopuna za ugovor s katedra-pkg 2.4.7
+
+Lokalni rukopis ostaje glavni zapis rada. Za tumačenje gornje tablice uzeti u obzir i sljedeće putove.
+
+| Put | Sadržaj | Trajanje i ograničenja |
+|---|---|---|
+| /api/state | Dopušteni metapodaci i stanje projekta | Poslužitelj uklanja tekst rukopisa |
+| /api/manuscripts i podređene rute | Dobrovoljna sinkronizacija rada | Odvojena zastavica KATEDRA_MANUSCRIPT_SYNC_ENABLED. Korisnik može obrisati kopije s računa. |
+| /api/parse-docx | Word učitan za čitanje teksta | Obrada u memoriji zahtjeva. Konačnu provjeru izvodi Lekta. |
+| AI i agentski poslovi | Kontekst zatražene radnje i zasebne privremene pohrane | Rok i brisanje ovise o spremištu i davatelju modela. Aktivaciju potvrditi zasebnim testom na stagingu. |
+| Privatni servis /v1/verify i /v1/build | Rukopis i privremene datoteke po zahtjevu | Brisanje u finally, ponovni pokušaj i zapis katedra_temp_cleanup_failed bez putanje. Web koristi wait=1. Red za wait=0 čuva završeni rezultat do 15 minuta. |
+
+Privremene datoteke na nasilno zaustavljenoj instanci nisu pokrivene blokom finally.
+Za radne mape koristiti prolazni volumen izoliran po instanci. Za trajni volumen
+prije aktivacije treba dokazati čišćenje nakon prekida procesa.
+
+Upute za nadogradnju i referentne radove nalaze se u [provjeri akademskih profila](../release/PROVJERA_PROFILA.md).

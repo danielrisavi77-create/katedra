@@ -84,3 +84,52 @@ describe('uljudan skupljac Hrcka', () => {
     expect(index.records.map((r) => r.id)).toEqual(['5', '777'])
   })
 })
+
+describe('ograničeno proširenje postojećeg indeksa', () => {
+  it('čuva stare zapise, označava nedovršeni skup i nastavlja od spremljenog tokena', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'hrcak-pages-'))
+    const statePath = path.join(dir, 'state.json')
+    const sets = { 'journal:176': 'Politička misao', 'journal:71': 'Društvena istraživanja' }
+    const base = { journals: { 'journal:17': 'Migracijske i etničke teme' }, records: [{ id: '98', title: 'Stariji rad', set: 'journal:17' }] }
+    try {
+      const first = setup(() => resp(page1))
+      const limited = await harvest({ sets, base, statePath, maxPages: 1, intervalMs: 13000, ...first.opts })
+      expect(first.calls).toHaveLength(1)
+      expect(limited.paused).toBe(true)
+      expect(limited.index.partialSets).toEqual(['journal:176'])
+      expect(limited.index.journals).not.toHaveProperty('journal:71')
+      expect(limited.index.records).toContainEqual(base.records[0])
+      const second = setup(() => resp(page2))
+      const resumed = await harvest({ sets, base: limited.index, statePath, maxPages: 2, intervalMs: 13000, ...second.opts })
+      expect(second.calls[0].url).toContain('resumptionToken=SINTETSKI-TOKEN-1')
+      expect(second.sleeps).toEqual([13000 - 5]) // mrežni odgovor traje 5 ms
+      expect(resumed.paused).toBe(false)
+      expect(resumed.index.partialSets).toBeUndefined()
+      expect(resumed.index.records).toContainEqual(base.records[0])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+  it('ne dopušta ubrzanje, neispravnu granicu ili prekid bez putanje', async () => {
+    const { opts, calls } = setup(() => resp(page2))
+    for (const bad of [{ intervalMs: 1 }, { maxPages: 0 }, { maxPages: 1 }]) {
+      await expect(harvest({ sets: { 'journal:17': 'Teme' }, ...opts, ...bad })).rejects.toBeInstanceOf(HarvestStop)
+    }
+    expect(calls).toHaveLength(0)
+  })
+})
+
+it('ograničena inkrementalna stranica ne pomiče datum za nastavak niti gubi starije skupove', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'hrcak-from-'))
+  const statePath = path.join(dir, 'state.json')
+  const base = { journals: { 'journal:17': 'Teme' }, records: [], harvestedAt: '2021-06-01T10:00:00Z' }
+  const sets = { 'journal:176': 'Politička misao' }
+  try {
+    const { opts } = setup(() => resp(page1))
+    const { index } = await harvest({ sets, base, statePath, maxPages: 1, from: '2021-06-01', ...opts })
+    expect(index.harvestedAt).toBe(base.harvestedAt)
+    expect(index.journals).toEqual({ ...base.journals, ...sets })
+    const next = setup(() => resp(page2))
+    const resumed = await harvest({ sets, base: index, statePath, from: index.harvestedAt.slice(0, 10), ...next.opts })
+    expect(next.calls[0].url).toContain('resumptionToken=SINTETSKI-TOKEN-1')
+    expect(resumed.index.partialSets).toEqual(['journal:176'])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

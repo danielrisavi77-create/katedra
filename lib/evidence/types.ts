@@ -33,6 +33,7 @@ export interface EvidenceHints {
 }
 
 export interface EvidenceSourceRecord {
+  materialProofs?: Record<string, string>
   sourceId: string
   fileName: string
   pageCount: number

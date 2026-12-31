@@ -1,3 +1,4 @@
+import { isFpzgPolitics } from './political-science'
 /**
  * Brief pisanja za jedan dio rada (F5 korak 1 u docs/product/KAKO_NASTAJE_RAD.md).
  * Čista funkcija: iz rukopisa, profila i struke sastavlja kratak hrvatski blok koji se stavlja
@@ -76,11 +77,11 @@ const DISCIPLINE_PROTOCOL: Partial<Record<DisciplineId, Partial<Record<SectionRo
     teorija: 'Pojam i pravni okvir: definicije i propisi koji se kasnije primjenjuju; svaki propis s točnom oznakom, nepotvrđeno nosi [PROVJERI ČL.] ili [PROVJERI NN BR.].',
   },
   tehnika: {
-    analiza: 'Evaluacija: postav mjerenja, metrika, rezultati s jedinicama, usporedba s postojećim rješenjem, ograničenja.',
+    analiza: 'Evaluacija: postav mjerenja, metrika, rezultati s jedinicama, usporedba s postojećim rješenjem, ograničenja. Odvoji mjerenje od simulacije. Provjeri fizičke granice i usporedivost uzoraka. Proturječan redak izdvoji uz lokator, bez prepravljanja.',
     razrada: 'Opis rješenja ili implementacije: zahtjevi, odluke i zašto ne alternativa, shema ili slika s natpisom i izvorom.',
   },
   ekonomija: {
-    analiza: 'Analiza s vlastitim izračunom: izvor podataka i razdoblje, postupak izračuna, vlastita tablica ili grafikon s oznakom "Izvor: autorov izračun prema ...", tumačenje s ogradom.',
+    analiza: 'Analiza s vlastitim izračunom: izvor podataka i razdoblje, postupak izračuna, vlastita tablica ili grafikon s oznakom "Izvor: autorov izračun prema ...", tumačenje s ogradom. Veži pojam uz seriju, jedinicu, nazivnik i učestalost. Praznina nije nula. Ponavljane rezultate sažmi u tablicu i protumači iznimke.',
   },
   humanistika: {
     razrada: 'Argument iz izvorne građe: primarni tekst citiran doslovno s lokatorom, pa tumačenje, pa sekundarna literatura; uz fusnotni dijalekt fusnote prvo puni pa skraćeni oblik.',
@@ -243,6 +244,17 @@ export function buildWritingBrief({
   const chosen = overlay?.sectionProtocol?.[role] ?? (languageStudy ? LANGUAGE_PROTOCOL[role] : undefined) ?? (branch === 'psihologija' && !theoretical ? PSYCHOLOGY_PROTOCOL[role] : undefined) ?? (role === 'metodologija' && disc === 'prirodne' && design === 'ispitanici' ? base : undefined) ?? DISCIPLINE_PROTOCOL[disc]?.[role] ?? base
   const protocol = foreign ? foreignAbstractProtocol(foreign) : role === 'uvod' && partOfSection && !(branch === 'psihologija' && !theoretical) ? INTRO_PART_PROTOCOL : legalReading ? overlay?.sectionProtocol?.[role] ?? LEGAL_PROTOCOL[role] ?? chosen : protocolForData(role, chosen, hasData, theoretical, design, disc === 'tehnika')
   lines.push(`PROTOKOL DIJELA: ${protocol}`)
+  const politicalScience = isFpzgPolitics(meta, overlay?.unitId, profile?.label)
+  if (write && drafting && politicalScience && ['analiza', 'razrada', 'teorija'].includes(role)) {
+    const subject = [manuscript.title, section.title].join(' ')
+    if (/film|kinematograf|govor[au]?\b|propagand/iu.test(subject)) {
+      lines.push('Usporedi prizore ili iskaze po istom kriteriju. Učinak na publiku traži podatke o recepciji.')
+    } else if (/anket|uzor[ak]|intervju|volontir|student|participativ|političk\S* znanj/iu.test(subject)) {
+      lines.push('Razdvoji uzorke po izvoru i godini, pozvane od analiziranih, samoprocjenu od testa. Bez podataka ne izvodi nalaz za populaciju.')
+    } else if (/ideolog|demokrac|nacionaliz|islamiz|polit[ič]|teorij|usporedb/iu.test(subject) || !manuscript.title?.trim()) {
+      lines.push('Usporedi datirane odlomke primarnih djela po istom kriteriju. Razlikuj propis, odluku i učinak. Označi posredni citat.')
+    }
+  }
 
   lines.push(levelBlock(DEFAULT_LEVEL[manuscript.workType], undefined, { compact: true }))
   const citation = resolveCitationChoice({ profile, student: manuscript.meta?.citationStyle, overlay: overlay?.citation, discipline: disc, unitId: overlay?.unitId || meta.unitId })

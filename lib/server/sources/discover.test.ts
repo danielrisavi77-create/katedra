@@ -12,6 +12,8 @@ import { testClient } from './testing'
 import type { WebHit } from '../../manuscript/source-web'
 
 const NOW = new Date('2026-12-11T10:00:00Z')
+// Keep mocked source pools independent of the operator's installed Hrčak catalogue.
+const noLocalIndex = { KATEDRA_HRCAK_INDEX: path.join(__dirname, '__fixtures__', 'absent-index.gz') }
 const fx = (name: string) => JSON.parse(readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8'))
 const TOPIC = 'Euroskepticizam u Hrvatskoj nakon pristupanja Europskoj uniji'
 const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'd', topic: TOPIC })
@@ -78,7 +80,7 @@ describe('bodovanje: engleski upiti iz plana', () => {
   const english = cand({ title: 'Education in schools', abstract: 'A study of education policy in primary schools.' })
   it('engleski rad mjeri se engleskim pojmovima plana i prolazi prag relevantnosti', async () => {
     expect(eduSpec.researchPlan.queries.en.length).toBeGreaterThan(0)
-    const res = await discoverSources({ spec: eduSpec, topic: EDU, now: NOW, http: undefined as never, env: {},
+    const res = await discoverSources({ spec: eduSpec, topic: EDU, now: NOW, http: undefined as never, env: noLocalIndex,
       connectors: Object.fromEntries((['openalex', 'crossref', 'semanticscholar', 'pubmed', 'europepmc', 'core', 'doaj'] as ProviderId[]).map((id) => [id, fake(id, id === 'openalex' ? [english] : [])])) })
     expect(res.candidates.map((c) => c.title)).toContain('Education in schools')
   })
@@ -135,7 +137,7 @@ describe('discoverSources', () => {
   const book = cand({ id: 'doi:10.1/b', doi: '10.1/b', title: 'Hrvatska i Europska unija: euroskepticizam', type: 'book', peerReviewed: false, year: 2021 })
 
   const run = (connectors: Partial<Record<ProviderId, SourceConnector>>, extra: Record<string, unknown> = {}) =>
-    discoverSources({ spec, topic: TOPIC, now: NOW, env: {}, http: undefined, connectors, limit: 5, ...extra })
+    discoverSources({ spec, topic: TOPIC, now: NOW, env: noLocalIndex, http: undefined, connectors, limit: 5, ...extra })
 
   it('redom ide po bazama plana, dedupe, filtrira i vraca zapis pretrage po bazi i upitu', async () => {
     const openalex = fake('openalex', [euro, old, offTopic, book])
@@ -185,7 +187,7 @@ describe('discoverSources', () => {
     const needsKey = fake('core', [euro], { requiresEnv: 'CORE_API_KEY' })
     const withDb = { ...spec, researchPlan: { ...spec.researchPlan, databases: [{ order: 1, name: 'CORE', role: 'recenzirani' as const, access: 'otvoreno' as const, note: '' }] } }
     const general = { openalex: fake('openalex', []), crossref: fake('crossref', []) }
-    const res = await discoverSources({ spec: withDb, topic: TOPIC, now: NOW, env: {}, connectors: { core: needsKey, ...general } })
+    const res = await discoverSources({ spec: withDb, topic: TOPIC, now: NOW, env: noLocalIndex, connectors: { core: needsKey, ...general } })
     expect(needsKey.calls).toEqual([])
     expect(res.coverage[0]).toMatchObject({ status: 'skipped', database: 'CORE' })
     expect(res.coverage[0].note).toContain('CORE_API_KEY')
@@ -214,7 +216,7 @@ describe('upiti iz teme (regresija: cijela recenica kao jedini upit)', () => {
 
   it('registri dobivaju kratke hrvatske i engleske upite, nikad samo cijelu recenicu', async () => {
     const openalex = fake('openalex', [pop])
-    const res = await discoverSources({ spec: longSpec, topic: LONG, now: NOW, env: {}, connectors: { openalex, crossref: fake('crossref', []) } })
+    const res = await discoverSources({ spec: longSpec, topic: LONG, now: NOW, env: noLocalIndex, connectors: { openalex, crossref: fake('crossref', []) } })
     expect(res.queries.length).toBeGreaterThanOrEqual(4)
     expect(res.queries).not.toContain(LONG)
     expect(openalex.calls.every((q) => q.split(/\s+/).length <= 5)).toBe(true)
@@ -223,20 +225,20 @@ describe('upiti iz teme (regresija: cijela recenica kao jedini upit)', () => {
   })
 
   it('engleski rad prolazi relevantnost zahvaljujuci engleskim upitima graditelja', async () => {
-    const res = await discoverSources({ spec: longSpec, topic: LONG, now: NOW, env: {}, connectors: { openalex: fake('openalex', [pop]), crossref: fake('crossref', []) } })
+    const res = await discoverSources({ spec: longSpec, topic: LONG, now: NOW, env: noLocalIndex, connectors: { openalex: fake('openalex', [pop]), crossref: fake('crossref', []) } })
     expect(res.candidates.map((c) => c.id)).toContain('doi:10.1/pop')
   })
 
   it('istrazivacko pitanje se predaje graditelju; model dopunjuje, ne zamjenjuje', async () => {
     const openalex = fake('openalex', [])
-    const res = await discoverSources({ spec: longSpec, topic: LONG, researchQuestion: 'Koliko je zastupljena retorika elite?', now: NOW, env: {}, connectors: { openalex, crossref: fake('crossref', []) }, expand: async () => ['Mudde populism ideational approach'] })
+    const res = await discoverSources({ spec: longSpec, topic: LONG, researchQuestion: 'Koliko je zastupljena retorika elite?', now: NOW, env: noLocalIndex, connectors: { openalex, crossref: fake('crossref', []) }, expand: async () => ['Mudde populism ideational approach'] })
     expect(res.queries).toContain('Mudde populism ideational approach')
     expect(res.queries.some((q) => /retorika/.test(q))).toBe(true)
   })
 
   it('negativna kontrola: tema bez pojmova ne salje cijelu recenicu', async () => {
     const openalex = fake('openalex', [])
-    const res = await discoverSources({ spec: longSpec, topic: 'u i na za', now: NOW, env: {}, connectors: { openalex, crossref: fake('crossref', []) } })
+    const res = await discoverSources({ spec: longSpec, topic: 'u i na za', now: NOW, env: noLocalIndex, connectors: { openalex, crossref: fake('crossref', []) } })
     expect(res.queries).not.toContain('u i na za')
     expect(res.queries.every((q) => !/\bna za\b/.test(q))).toBe(true)
   })
@@ -298,7 +300,7 @@ describe('hrvatski udio i upiti modela u relevantnosti', () => {
     const mudde = cand({ id: 'doi:10.1/m', doi: '10.1/m', title: 'Populism: An Ideational Approach', abstract: null })
     const onTopic = cand({ id: 'doi:10.1/sm', doi: '10.1/sm', title: 'Politicians on social media: communication strategies', abstract: null })
     const topic = 'Komunikacija političara na društvenim mrežama'
-    const run = (expand?: () => Promise<string[]>) => discoverSources({ spec: resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic }), topic, now: NOW, env: {}, limit: 5, connectors: { openalex: fake('openalex', [mudde, onTopic]), crossref: fake('crossref', []) }, expand })
+    const run = (expand?: () => Promise<string[]>) => discoverSources({ spec: resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic }), topic, now: NOW, env: noLocalIndex, limit: 5, connectors: { openalex: fake('openalex', [mudde, onTopic]), crossref: fake('crossref', []) }, expand })
     const withModel = await run(async () => ['populism ideational approach'])
     expect(withModel.candidates.map((c) => c.id)).not.toContain('doi:10.1/m')
     expect(withModel.maybe.map((c) => c.id)).not.toContain('doi:10.1/m')
@@ -312,7 +314,7 @@ describe('stroga presuda bez modela (produkcijska ruta)', () => {
   const popSpec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic })
   const withHead = cand({ id: 'doi:10.1/p', doi: '10.1/p', title: 'Populism and social media: how politicians communicate', abstract: null })
   const noHead = cand({ id: 'doi:10.1/n', doi: '10.1/n', title: 'Following politicians on social media: effects on political information', abstract: null })
-  const run = (screen?: import('./screen').ScreenFn) => discoverSources({ spec: popSpec, topic, now: NOW, env: {}, limit: 5, connectors: { openalex: fake('openalex', [withHead, noHead]), crossref: fake('crossref', []) }, screen })
+  const run = (screen?: import('./screen').ScreenFn) => discoverSources({ spec: popSpec, topic, now: NOW, env: noLocalIndex, limit: 5, connectors: { openalex: fake('openalex', [withHead, noHead]), crossref: fake('crossref', []) }, screen })
 
   it('bez ocjene modelom rad bez glavnog pojma teme ide na "mozda", s razlogom', async () => {
     const res = await run()
@@ -331,7 +333,7 @@ describe('AI kuke', () => {
   const a = cand({ id: 'doi:10.1/a', doi: '10.1/a', title: 'Euroskepticizam u Hrvatskoj A', abstract: 'Hrvatska' })
   const b = cand({ id: 'doi:10.1/b', doi: '10.1/b', title: 'Euroskepticizam u Hrvatskoj B', abstract: 'Hrvatska' })
   const connectors = { openalex: fake('openalex', [a, b]), crossref: fake('crossref', []) }
-  const base = { spec, topic: TOPIC, now: NOW, env: {}, connectors, limit: 5 }
+  const base = { spec, topic: TOPIC, now: NOW, env: noLocalIndex, connectors, limit: 5 }
 
   it('screener smije samo ocijeniti dane id-ove: izmisljeni id se odbacuje i ne postaje izvor; neocijenjen ide na "mozda"', async () => {
     const res = await discoverSources({ ...base, screen: async () => [{ id: 'doi:10.1/a', verdict: 'yes', reason: 'teorijski okvir' }, { id: 'doi:10.9/invented', verdict: 'yes', reason: 'x' }, { id: 'doi:10.1/b', verdict: 'banana' }, 'junk'] })
@@ -417,7 +419,7 @@ describe('zastita od curenja (popis izuzeca)', () => {
   const original = cand({ id: 'hr:orig', title: 'Euroskepticizam i povjerenje u institucije Europske unije u Hrvatskoj', authors: [{ family: 'Kovač', given: 'Ana' }], type: 'thesis', url: 'https://repozitorij.example.hr/islandora/object/fpzg:123', peerReviewed: false })
   const other = cand({ id: 'doi:10.1000/drugi', title: 'Euroskepticizam i izbori u Hrvatskoj', doi: '10.1000/drugi' })
   const run = (exclude?: import('./exclusion').SourceExclusion) => discoverSources({
-    spec, topic: TOPIC, now: NOW, env: {}, limit: 10, filters: { minRelevance: 0 },
+    spec, topic: TOPIC, now: NOW, env: noLocalIndex, limit: 10, filters: { minRelevance: 0 },
     connectors: { openalex: fake('openalex', [original, other]), crossref: fake('crossref', []) },
     exclude,
   })
@@ -445,7 +447,7 @@ describe('temeljno djelo i prozor godina (nalaz benchmarka 2026-12-12)', () => {
   // Isti pojmovi, ista godina, ali iz obicne pretrage (nije korak temeljnih radova): prozor godina vrijedi.
   const old = cand({ id: 'doi:10.1/old', doi: '10.1/old', title: 'Intergovernmentalism and the Common Foreign and Security Policy', year: 1993 })
   const run = (screen?: (r: { items: Array<{ id: string; foundational?: boolean }> }) => Promise<unknown>) => discoverSources({
-    spec: intergovSpec, topic: INTERGOV, now: NOW, env: {}, http, classics: true, limit: 25,
+    spec: intergovSpec, topic: INTERGOV, now: NOW, env: noLocalIndex, http, classics: true, limit: 25,
     connectors: { openalex: fake('openalex', [old]), crossref: fake('crossref', []) }, ...(screen ? { screen: screen as never } : {}),
   })
 
@@ -523,12 +525,12 @@ describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, k
 
   it('upiti za pravo nose pravni kvalifikator i idu ispred golog pojma; za druge struke ostaju kakvi jesu', async () => {
     const oa = fake('openalex', [])
-    await discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, limit: 5, proposedConcepts: proposal, connectors: { openalex: oa, crossref: fake('crossref', []) } })
+    await discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: noLocalIndex, limit: 5, proposedConcepts: proposal, connectors: { openalex: oa, crossref: fake('crossref', []) } })
     expect(oa.calls[0]).toMatch(/law$/)
     expect(oa.calls.slice(0, 3).join(' | ')).toMatch(/labour law/)
     expect(oa.calls).not.toContain('employee monitoring') // gol pojam vraca tehnicke naslove
     const other = fake('openalex', [])
-    await discoverSources({ spec, topic: TOPIC, now: NOW, env: {}, limit: 5, connectors: { openalex: other, crossref: fake('crossref', []) } })
+    await discoverSources({ spec, topic: TOPIC, now: NOW, env: noLocalIndex, limit: 5, connectors: { openalex: other, crossref: fake('crossref', []) } })
     expect(other.calls.some((q) => /\blaw\b/.test(q))).toBe(false)
   })
 
@@ -536,7 +538,7 @@ describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, k
     const { openalexSearch } = await import('./connectors/openalex')
     const log: Array<{ url: string; headers: Record<string, string> }> = []
     const http = testClient([{ match: 'api.openalex.org', body: { results: [] } }], {}, log)
-    const ctx = { http, env: {}, limit: 10, now: NOW }
+    const ctx = { http, env: noLocalIndex, limit: 10, now: NOW }
     await openalexSearch('employee monitoring law', ctx, { fields: [33] })
     await openalexSearch('employee monitoring law', ctx)
     expect(decodeURIComponent(log[0].url)).toContain('primary_topic.field.id:33')
@@ -546,7 +548,7 @@ describe('pravo: pravni upiti, filtar podrucja i web pogoci (nalaz 2026-12-20, k
   // Prije je pogodak bez razloga koji pogada pojam tiho otpadao; test 9 je pokazao da tako nestaju bas sluzbeni izvori (DZS, Europski parlament).
   it('web pogodak bez pojma teme u naslovu ide na "mozda" i bez razloga koji ga pogada; zabranjen jezik otpada, s razlogom u rezultatu', async () => {
     const mkHit = (why: string, language = 'hr'): WebHit => ({ url: 'https://repozitorij.example.hr/object/1', title: 'Smjernice radni odnosi', authors: [], year: 2023, venue: 'Agencija', doi: null, language, type: 'izvjestaj', why })
-    const run = (h: WebHit) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: {}, http: testClient([]), limit: 5, proposedConcepts: proposal, web: [h], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
+    const run = (h: WebHit) => discoverSources({ spec: lawSpec, topic: LAW_TOPIC, now: NOW, env: noLocalIndex, http: testClient([]), limit: 5, proposedConcepts: proposal, web: [h], connectors: { openalex: fake('openalex', []), crossref: fake('crossref', []) } })
     for (const why of ['Pravni temelji nadzora zaposlenika i videonadzor u radnim prostorijama.', '']) {
       const res = await run(mkHit(why))
       expect(res.maybe.map((c) => c.title)).toContain('Smjernice radni odnosi')

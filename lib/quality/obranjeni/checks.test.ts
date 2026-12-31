@@ -174,3 +174,12 @@ describe('runHardChecks: najmanji broj knjiga iz profila (nalaz testa 5: FPZG 0 
     expect(check([undefined, undefined], 3)).toBeUndefined()
   })
 })
+
+it('broji urlOrDoi i otkriva izuzeti URN i uz zaseban URL', () => {
+  const m = parse('# Uvod\nTekst.', [
+    { id: 'a', title: 'Prvi', urlOrDoi: '10.1234/5678' },
+    { id: 'b', title: 'Drugi', url: 'https://example.org', urlOrDoi: 'https://urn.nsk.hr/urn:nbn:hr:168:434704' },
+  ])
+  const r = runHardChecks(m, CASE, SPEC, { identifiers: ['urn:nbn:hr:168:434704'] })
+  expect(r.counts).toMatchObject({ sourcesWithLocator: 2, leakedSources: 1 })
+})

@@ -337,7 +337,7 @@ function checkMarkers(manuscript: QualityManuscript, words: number, findings: Ru
 
 const TREBA_IZVOR_RE = /\[TREBA IZVOR\]/
 const TREBA_IZVOR_AFTER = /^\s*[.,;]?\s*\[TREBA IZVOR\]/
-const AUTHOR_YEAR = /\(([^()]*?\d{4}[a-z]?[^()]*?)\)/g
+const AUTHOR_YEAR = /\(([^()]*?(?:\d{4}[a-z]?|b\.\s*g\.|n\.\s*d\.)[^()]*?)\)/g
 const FOOTNOTE = /\[\^(\d+)\]|\^(\d+)\b|[¹²³⁴⁵⁶⁷⁸⁹⁰]+/g
 
 interface CitationScan {
@@ -360,7 +360,16 @@ function scanCitations(text: string): CitationScan {
       const secondary = /\bprema\s+([\s\S]+)$/.exec(whole)
       const part = secondary && /\d{4}/.test(secondary[1]) ? secondary[1] : whole
       // Popis autora: "A i B", "A, B i C" (tri i više autora u hrvatskom zapisu), "A et al.", "A i sur."; prvi autor je ključ.
-      const found = /(\p{Lu}[\p{L}'’-]+)(?:(?:,\s+\p{Lu}[\p{L}'’-]+)*\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4})[a-z]?/u.exec(part.trim())
+      // U nedatiranom izvoru naslov odlomka može sadržavati godinu događaja.
+      // Vezu s popisom već provjerava citationUsage. Ne tumači lokator kao drugi navod.
+      const undated = /^([^:;]+?),?\s+(b\.\s*g\.|n\.\s*d\.)(?:\s*[:,]|$)/iu.exec(part.trim())
+      if (undated) {
+        const author = undated[1].trim()
+        if (!marked) pairs.push({ surname: fold(author), author, lead: fold(author), year: undated[2], raw: whole.trim() })
+        total += 1
+        continue
+      }
+      const found = /(\p{Lu}[\p{L}'’-]+)(?:(?:,\s+\p{Lu}[\p{L}'’-]+)*\s+(?:i|and|&)\s+\p{Lu}[\p{L}'’-]+|\s+et al\.?|\s+i sur\.?)?[,\s]+(\d{4}[a-z]?)/u.exec(part.trim())
       if (found) {
         const lead = /^(\p{Lu}[^\d]*?)[,\s]+(?:1[89]|20)\d{2}/u.exec(part.trim())?.[1] ?? found[1]
         if (!marked) pairs.push({ surname: fold(found[1]), author: found[1], lead: fold(lead), year: found[2], raw: whole.trim() })

@@ -88,6 +88,7 @@ export const CITATION_DIALECTS: Record<string, string> = {
   'pravo-fusnote': LEGAL_FOOTNOTE,
   'pravo-fusnota': LEGAL_FOOTNOTE,
   oscola: LEGAL_FOOTNOTE,
+  apa6: 'APA 6 autor-godina: u tekstu (Prezime, godina), uz doslovni navod i stranica (Prezime, godina, str. N). Za 3–5 autora pri prvom citiranju navedi sve, poslije prvog i et al. Za 6 ili više autora od početka koristi et al. Popis abecedno po prezimenu.',
   apa7: 'APA 7 autor-godina: u tekstu (Prezime, godina), a uz doslovni navod i stranica (Prezime, godina, str. N); popis abecedno po prezimenu.',
   'chicago-notes': `Chicago fusnote: prva bilješka puni oblik, kasnije skraćeni; "ibid." samo uz neposredno prethodnu bilješku; bibliografija abecedno. ${FOOTNOTE_SYNTAX}`,
   'chicago-author': 'Chicago autor-godina: u tekstu (Prezime godina, N); popis abecedno po prezimenu.',

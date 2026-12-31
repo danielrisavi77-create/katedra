@@ -1,3 +1,4 @@
+import { createHrcakConnector } from './connectors/hrcak'
 import { describe, it, expect, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -24,7 +25,7 @@ describe('Zajednička knjižnica',()=>{
     const candidate=baseCandidate('crossref','x',new Date(),{doi,title})
     expect(enqueueRegistry([{...candidate,provider:['web']}],env)).toBe(0)
     const spec=resolvePaperSpec({discipline:'drustvene',workType:'d',topic:title})
-    await discoverSources({spec,topic:title,env,http:testClient([]),connectors:{
+    await discoverSources({spec,topic:title,env,http:testClient([]),connectors: { hrcak: createHrcakConnector(() => null),
       openalex:{id:'openalex',label:'OpenAlex',async search(){return {candidates:[candidate]}}},
       crossref:{id:'crossref',label:'Crossref',async search(){return {candidates:[candidate]}}},
     }})
@@ -71,7 +72,7 @@ describe('Zajednička knjižnica',()=>{
        redirect:'error', body:expect.stringContaining('"collection":"PMC"'),
      }))
      const spec = resolvePaperSpec({discipline:'drustvene',workType:'d',topic})
-     const discovery = await discoverSources({spec,topic,env,http:testClient([]),filters:{languages:null,yearFrom:null},connectors:{
+     const discovery = await discoverSources({spec,topic,env,http:testClient([]),filters:{languages:null,yearFrom:null},connectors: { hrcak: createHrcakConnector(() => null),
        openalex:{id:'openalex',label:'OpenAlex',async search(){return {candidates:[]}}},
        crossref:{id:'crossref',label:'Crossref',async search(){return {candidates:[]}}},
      }})
@@ -123,7 +124,7 @@ describe('Puni tekst nakon spajanja s registrom', () => {
     })
     return discoverSources({
       spec, topic, env, http: testClient([]), filters: { yearFrom: 2020 },
-      connectors: {
+      connectors: { hrcak: createHrcakConnector(() => null),
         openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
         crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [article] } } },
       },
@@ -214,7 +215,7 @@ describe('Udaljena knjižnica', () => {
     try {
       const result = await discoverSources({
         spec, topic, env, http: testClient([]),
-        connectors: {
+        connectors: { hrcak: createHrcakConnector(() => null),
           openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
           crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [] } } },
         },
@@ -239,7 +240,7 @@ describe('Udaljena knjižnica', () => {
     try {
       const result = await discoverSources({
         spec, topic, env, http: testClient([]), filters: { languages: ['hr'] },
-        connectors: {
+        connectors: { hrcak: createHrcakConnector(() => null),
           openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
           crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [] } } },
         },
@@ -303,7 +304,7 @@ describe('Udaljena knjižnica', () => {
         spec, topic, env, http: testClient([]),
         // Zapis bez autora propuštamo kroz početni filtar kako bi ga isključilo pravilo probira.
         filters: { requireAuthor: false },
-        connectors: {
+        connectors: { hrcak: createHrcakConnector(() => null),
           openalex: { id: 'openalex', label: 'OpenAlex', async search() { return { candidates: [] } } },
           crossref: { id: 'crossref', label: 'Crossref', async search() { return { candidates: [] } } },
         },
@@ -327,7 +328,7 @@ describe('Udaljena knjižnica', () => {
     vi.stubGlobal('fetch',remote)
     try {
       const article = baseCandidate('crossref','42',new Date(),{doi:'10.1212/abc',title:row.title,type:'article',year:2024})
-      const discovery = await discoverSources({spec,topic,env,http:testClient([]),filters:{languages:null,yearFrom:null},connectors:{
+      const discovery = await discoverSources({spec,topic,env,http:testClient([]),filters:{languages:null,yearFrom:null},connectors: { hrcak: createHrcakConnector(() => null),
         openalex:{id:'openalex',label:'OpenAlex',async search(){return {candidates:[]}}},
         crossref:{id:'crossref',label:'Crossref',async search(){return {candidates:[article]}}},
       }})

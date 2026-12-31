@@ -617,7 +617,8 @@ export function buildCitedSourceBlock({ sources, cited, passages: given = [], pr
 
 /** Prve stranice članaka iz metapodataka izvora rada (ManuscriptSourceV1.firstPage), po id-u izvora. */
 export function firstPagesOf(sources: readonly ManuscriptSourceV1[]): Map<string, string> {
-  return new Map(sources.filter((source) => source.firstPage).map((source) => [source.id, source.firstPage as string]))
+  // The registry receipt binds the article range, not a quotation on its first page.
+  return new Map(sources.filter((source) => source.firstPage && !source.sourceProof).map((source) => [source.id, source.firstPage as string]))
 }
 
 /** Blok izvora za uputu: izvori s građom, zatim kratki retci izvora bez građe (buildSourceParts). */

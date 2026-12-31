@@ -41,6 +41,8 @@ describe('buildWritingBrief', () => {
     // Negativna kontrola: priloženi skup podataka vraća protokol s vlastitim izračunom.
     const data = withData(m)
     expect(brief(data, 'Analiza i rasprava', { discipline: 'ekonomija' })).toContain('Analiza s vlastitim izračunom')
+    expect(brief(data, 'Analiza i rasprava', { discipline: 'ekonomija' })).toContain('nazivnik i učestalost')
+    expect(brief(data, 'Analiza i rasprava', { discipline: 'tehnika' })).toContain('Proturječan redak izdvoji')
     expect(brief(data, 'Analiza i rasprava', { discipline: 'ekonomija' })).not.toContain('Analiza bez vlastitih podataka')
     // Uvod i literatura ne ovise o podacima.
     expect(brief(m, 'Uvod', { discipline: 'ekonomija' })).toContain('Šest elemenata')
@@ -163,4 +165,19 @@ describe('buildWritingBrief', () => {
     expect(brief(m, 'Sažetak')).not.toContain('Citatni dijalekt')
     expect(() => buildWritingBrief({ manuscript: m, sectionId: 'nema' })).toThrow()
   })
+})
+
+it('veže datirane primarne tekstove uz analizu politologije, bez povećanja upute drugim studijima', () => {
+  const m = createManuscript({ projectId: 'p', workType: 'd' })
+  const at = (program: string) => brief({ ...m, title: 'Teorija države', meta: { ...m.meta, program, unitId: 'fpzg' } }, 'Analiza i rasprava', { drafting: true })
+  expect(at('Politologija')).toContain('datirane odlomke')
+  expect(at('Novinarstvo')).not.toContain('datirane odlomke')
+})
+
+it('bira dokaz prema predmetu politologije i kad postoji samo oznaka profila', () => {
+  const m = createManuscript({ projectId: 'p', workType: 'd' })
+  const at = (title: string) => brief({ ...m, title, meta: { profileId: 'fpzg-politologija-diplomski' } }, 'Analiza i rasprava', { drafting: true })
+  expect(at('Hladni rat na filmu')).toContain('recepciji')
+  expect(at('Političko znanje studenata')).toContain('samoprocjenu od testa')
+  expect(at('Ideologija Nove desnice')).toContain('posredni citat')
 })

@@ -1,0 +1,40 @@
+{
+  "id": "dabar-mef-4500",
+  "repository": {
+    "name": "Dabar",
+    "url": "https://urn.nsk.hr/urn:nbn:hr:105:017492",
+    "urn": "urn:nbn:hr:105:017492"
+  },
+  "faculty": "MEF",
+  "profileId": "mef-diplomski",
+  "programme": "Medicinski fakultet, diplomski rad",
+  "workType": "d",
+  "discipline": "medicina",
+  "title": "Postupci medicinski pomognute oplodnje",
+  "year": 2021,
+  "topic": "Usporedba metoda liječenja neplodnosti",
+  "researchQuestion": "Prema kojim se kliničkim kriterijima odabire metoda potpomognute oplodnje?",
+  "language": "hr",
+  "wordCount": {
+    "min": 9000,
+    "max": 15000
+  },
+  "exclusion": {
+    "titles": [
+      "Postupci medicinski pomognute oplodnje",
+      "Methods of medically assisted reproduction"
+    ],
+    "authors": [
+      "Valenčić, Lea"
+    ],
+    "identifiers": [
+      "urn:nbn:hr:105:017492",
+      "mef:4500"
+    ],
+    "repositoryUrls": [
+      "https://urn.nsk.hr/urn:nbn:hr:105:017492",
+      "https://dabar.srce.hr/islandora/object/mef:4500"
+    ]
+  },
+  "notes": "Dabar OAI-PMH, oai:dabar.srce.hr:mef_4500. Tema i pitanje služe za simulaciju. Profil je odabran za usporedbu. Opseg je testni ulaz, a ne izmjereni broj riječi izvornika."
+}
