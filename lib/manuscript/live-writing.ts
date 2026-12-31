@@ -132,6 +132,8 @@ export type LiveAction =
   | { type: 'undo_source_repair'; taskId: string; repairId: string }
   | { type: 'source_repair_done'; taskId: string; base: string; text: string; findings: CitationFinding[]; uncitedSources: string[]; log: SourceRepairLog }
   | { type: 'set_checks'; taskId: string; checks: AutopilotChecksV1 }
+  /** Popravak nakon završnog pregleda: vrijedi samo za neodlučen i neuređen tekst nad kojim je napravljen. */
+  | { type: 'audit_fix_done'; taskId: string; base: string; text: string }
   | { type: 'fail_task'; taskId: string; message: string; kind?: LiveErrorKind }
   | { type: 'retry_task'; taskId: string }
   | { type: 'accept'; taskId: string }
@@ -297,6 +299,18 @@ export function liveReducer(session: LiveSession, action: LiveAction): LiveSessi
       return patchChapter(settled, action.taskId, {
         text: action.text, sourceRepair: action.log, ...(changed && chapter.checks ? { checksStale: true } : {}),
         citations: { ...chapter.citations, findings: action.findings, counts: countFindings(action.findings), uncitedSources: action.uncitedSources },
+      })
+    }
+    case 'audit_fix_done': {
+      const chapter = session.chapters[action.taskId]
+      if (!session.audit || !chapter || chapter.text !== action.base || chapter.edited || chapter.decision !== 'pending') return session
+      // Raniji popravak istog poglavlja zadržava izvorni tekst: vraćanje ide na stanje prije pregleda.
+      const earlier = session.audit.fixes?.find((item) => item.taskId === action.taskId)
+      const fixes = [...(session.audit.fixes ?? []).filter((item) => item.taskId !== action.taskId), { taskId: action.taskId, before: earlier?.before ?? action.base, after: action.text }]
+      return patchChapter({ ...session, audit: { ...session.audit, fixes } }, action.taskId, {
+        text: action.text,
+        ...(chapter.citations ? { citations: { ...chapter.citations, stale: true } } : {}),
+        ...(chapter.checks ? { checksStale: true } : {}),
       })
     }
     case 'fail_task': {

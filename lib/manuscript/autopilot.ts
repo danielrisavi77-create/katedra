@@ -605,6 +605,8 @@ export interface AuditResult {
   findings: AuditFinding[]
   summary?: string
   message?: string
+  /** Ciljani popravci nakon pregleda: tekst nacrta prije i poslije, da ga student može vratiti. */
+  fixes?: Array<{ taskId: string; before: string; after: string }>
 }
 
 export type AuditParseResult = { ok: true; findings: AuditFinding[]; summary: string } | { ok: false; reason: string }
