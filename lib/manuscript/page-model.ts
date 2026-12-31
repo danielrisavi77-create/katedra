@@ -11,7 +11,7 @@ import type { DiagramData } from './diagrams'
 import { displayColors, tableView, type DisplayContext, type TableView } from './display-look'
 import type { ColorsValue } from './palette'
 import { captionKind, generatedPartOf, isNumberedSection, stripHeadingNumber, stripRunsNumber, tocIndex, type ListKind, type TitlePageInfo } from './docx-document'
-import { manuscriptToExportModel, type ExportBlock, type ExportRun } from './docx-model'
+import { manuscriptToExportModel, runsOfText, type ExportBlock, type ExportRun } from './docx-model'
 import type { FigureData } from './figures'
 import { appendPlainText } from './model'
 import { withCitedReferences } from './reference-list'
@@ -31,7 +31,8 @@ export interface PageBlock {
   level?: number
   /** Broj naslova ("2.1.") ili oznaka stavke popisa. */
   label?: string
-  rows?: string[][]
+  /** Ćelije tablice kao odsječci, da fusnota u ćeliji dobije svoj broj. */
+  rows?: PageRun[][][]
   /** Samo tablica: boje i crte kao u izvozu. */
   table?: TableView
   chart?: ChartData
@@ -166,11 +167,12 @@ export function buildPageModel(
         const text = caption ? `${name} ${number}. ${caption}` : `${name} ${number}.`
         const captionBlock: PageBlock = { id: `${id}:natpis`, kind: 'natpis', runs: [{ text }], keepNext: true }
         captions[kind].push({ id: captionBlock.id, text })
+        const sourceRuns = toRuns(runsOfText(source))
         blocks.push(...(below ? [{ ...body, keepNext: true }, captionBlock] : [captionBlock, { ...body, keepNext: true }]))
-        blocks.push({ id: `${id}:izvor`, kind: 'izvor', runs: [{ text: source ? `${strings.source}: ${source}` : `${strings.source}: ` }] })
+        blocks.push({ id: `${id}:izvor`, kind: 'izvor', runs: [{ text: `${strings.source}: ` }, ...sourceRuns] })
       }
       if (block.type === 'table' && block.table) {
-        display('tablica', strings.table, ++tableNumber, block.table.caption, block.table.source, { id, kind: 'tablica', runs: [], rows: block.table.rows, table: tableView(block.table, look) }, format.tableCaption.value === 'below')
+        display('tablica', strings.table, ++tableNumber, block.table.caption, block.table.source, { id, kind: 'tablica', runs: [], rows: block.table.rows.map((row) => row.map((cell) => toRuns(runsOfText(cell)))), table: tableView(block.table, look) }, format.tableCaption.value === 'below')
         return
       }
       if (block.type === 'chart' && block.chart) {

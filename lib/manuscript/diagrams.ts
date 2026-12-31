@@ -68,7 +68,7 @@ export function diagramData(node: TiptapNode | null | undefined): DiagramData | 
   if (!rows.length) return null
   const alt = text(attrs.alt)
   const colors = parseColors(attrs.colors)
-  return { caption: text(attrs.caption), source: text(attrs.source), kind: attrs.kind, rows, ...(alt ? { alt } : {}), ...(colors ? { colors } : {}) }
+  return { caption: text(attrs.caption), source: text(attrs.source, TABLE_LIMITS.sourceChars), kind: attrs.kind, rows, ...(alt ? { alt } : {}), ...(colors ? { colors } : {}) }
 }
 
 export function diagramNode(data: DiagramData): TiptapNode {
@@ -111,7 +111,8 @@ export function isValidDiagramNode(value: Record<string, unknown>): boolean {
   const attrs = value.attrs as Record<string, unknown> | undefined
   if (!attrs || typeof attrs !== 'object' || !isKind(attrs.kind)) return false
   const { caption, source, rows, alt, colors } = attrs
-  if ([caption, source].some((item) => typeof item !== 'string' || item.length > TABLE_LIMITS.captionChars)) return false
+  if (typeof caption !== 'string' || caption.length > TABLE_LIMITS.captionChars) return false
+  if (typeof source !== 'string' || source.length > TABLE_LIMITS.sourceChars) return false
   if (alt !== undefined && alt !== null && (typeof alt !== 'string' || alt.length > TABLE_LIMITS.captionChars)) return false
   if (colors !== undefined && colors !== null && parseColors(colors) === null) return false
   if (!Array.isArray(rows) || !rows.length || rows.length > TABLE_LIMITS.rows) return false

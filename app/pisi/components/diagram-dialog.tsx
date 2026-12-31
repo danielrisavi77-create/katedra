@@ -108,7 +108,7 @@ export function DiagramDialog({ initial, style, rule, onSuggest, onSave, onClose
             {rows.length < spec.max && <button type="button" className="pis-text-button" onClick={() => setRows((current) => [...current, kind === 'hijerarhija' ? [current[current.length - 1]?.[0] ?? '1', ''] : ['', '']])}>Dodaj redak</button>}
           </div>
           <label>Natpis<input value={caption} maxLength={TABLE_LIMITS.captionChars} onChange={(event) => setCaption(event.target.value)} placeholder="npr. Tijek istraživanja" /></label>
-          <label>Izvor<input value={source} maxLength={TABLE_LIMITS.captionChars} onChange={(event) => setSource(event.target.value)} placeholder="npr. vlastita izrada prema Ivić (2020)" /></label>
+          <label>Izvor<input value={source} maxLength={TABLE_LIMITS.sourceChars} onChange={(event) => setSource(event.target.value)} placeholder="npr. vlastita izrada prema Ivić (2020)" /></label>
           <label>Opis za čitače zaslona (nije obvezno)<input value={alt} maxLength={TABLE_LIMITS.captionChars} onChange={(event) => setAlt(event.target.value)} placeholder={valid.length ? diagramAlt({ kind, rows: valid, caption: '', source: '' }).slice(0, 120) : ''} /></label>
           <OwnColorsField value={colors} workColors={style?.colors ?? LEGACY_COLORS} locked={rule?.mono ? rule.text : undefined} seen={style?.seen} onChange={setColors} />
           {/* eslint-disable-next-line @next/next/no-img-element */}

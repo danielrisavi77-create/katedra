@@ -32,7 +32,8 @@ import {
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
 import { partKeys, type CaptionPosition, type DocumentFormat, type PageNumberScheme, type PartKey, type TocPlacement } from '../academic/document-format'
 import { withCitedReferences } from './reference-list'
-import { manuscriptToExportModel, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
+import { withoutFootnotes } from './footnotes'
+import { manuscriptToExportModel, runsOfText, type ExportBlock, type ExportRun, type ManuscriptExportModel } from './docx-model'
 import type { TableData } from './tables'
 import { CHART_SIZE, chartAlt, chartSvg, chartText, parseNumber, type ChartData } from './charts'
 import { DIAGRAM_LABEL, diagramAlt, diagramSvg, diagramText, type DiagramData } from './diagrams'
@@ -181,7 +182,7 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext, position:
   const last = data.rows.length - 1
   // Prvi stupac su oznake redaka (npr. godine) i ostaje lijevo. Brojčani stupac poravnat je desno, da se znamenke mogu uspoređivati; dosadašnji izgled (mreža) ostaje kakav je bio.
   const numeric = Array.from({ length: width }, (_, column) => look !== 'mreza' && column > 0 && last > 0
-    && data.rows.slice(1).every((row) => !row[column] || parseNumber(row[column]) !== null) && data.rows.slice(1).some((row) => row[column]))
+    && data.rows.slice(1).every((row) => !row[column] || parseNumber(withoutFootnotes(row[column])) !== null) && data.rows.slice(1).some((row) => row[column]))
   const keep = (index: number) => (data.rows.length <= KEEP_TOGETHER_ROWS || index >= last - 1) && (index < last || !below || undefined)
   const rule = { style: BorderStyle.SINGLE, size: 8, color: (palette?.rule ?? INK).slice(1) }
   const none = { style: BorderStyle.NONE, size: 0, color: 'auto' }
@@ -197,7 +198,7 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext, position:
         keepNext: keep(index) || undefined,
         spacing: { line: 240, before: 40, after: 40 },
         alignment: numeric[column] ? AlignmentType.RIGHT : undefined,
-        children: [new TextRun({ text: row[column] ?? '', bold: index === 0 || undefined, color: palette && index === 0 ? palette.headerText.slice(1) : undefined })],
+        children: runsOfText(row[column] ?? '').flatMap((run) => run.footnote !== undefined ? runToChildren(run, ctx.notes) : [new TextRun({ text: run.text, bold: index === 0 || undefined, color: palette && index === 0 ? palette.headerText.slice(1) : undefined })]),
       })],
     })),
   }))
@@ -207,11 +208,16 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext, position:
   const table = new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE }, borders })
   return [
     ...(below ? [table, new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] })] : [head, table]),
-    new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `${text.source}: ${data.source}` : `${text.source}: `)] }),
+    sourceParagraph(text.source, data.source, ctx),
   ]
 }
 
 export const SOURCE_STYLE = 'IzvorPrikaza'
+
+/** Redak izvora ispod prikaza; zapis ^[...] u njemu je prava Wordova fusnota. */
+function sourceParagraph(label: string, source: string, ctx: BodyContext): Paragraph {
+  return new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(`${label}: `), ...runsOfText(source).flatMap((run) => runToChildren(run, ctx.notes))] })
+}
 
 /**
  * Odlomak sa slikom. Prored je izričito automatski: naslijeđen prored teksta LibreOffice čita kao fiksan, pa bi od slike
@@ -229,7 +235,7 @@ function figureBlock(data: FigureData, number: number, image: StoredImage | null
   const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
   const license = strings.license[data.license]
   const sourceText = [data.source, license].filter(Boolean).join(', ')
-  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(`${strings.source}: ${sourceText}`)] })
+  const source = sourceParagraph(strings.source, sourceText, ctx)
   const below = ctx.format.figureCaption.value === 'below'
   if (!image) {
     const note = new Paragraph({ keepNext: true, children: [new TextRun({ text: strings.figureMissing, italics: true })] })
@@ -270,10 +276,10 @@ function drawnBlock(data: Drawn, number: number, png: Uint8Array | null, ctx: Bo
   const label = data.label === 'Grafikon' ? strings.chart : strings.diagram
   const caption = data.caption ? `${label} ${number}. ${data.caption}` : `${label} ${number}.`
   const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
-  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `${strings.source}: ${data.source}` : `${strings.source}: `)] })
+  const source = sourceParagraph(strings.source, data.source, ctx)
   const below = ctx.format.figureCaption.value === 'below'
   if (!png) {
-    const [first, second] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows, colors: data.colors }, number, ctx, ctx.format.figureCaption.value)
+    const [first, second] = tableBlock({ caption: data.caption, source: '', rows: data.rows, colors: data.colors }, number, ctx, ctx.format.figureCaption.value)
     return below ? [first, head, source] : [head, second, source]
   }
   const image = new ImageRun({

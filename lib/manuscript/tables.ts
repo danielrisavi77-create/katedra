@@ -9,10 +9,12 @@
 //   Izvor: DZS (2024)
 // plainTextDocument ga vraća u blok, pa obilazak tekst > rukopis > tekst ne gubi tablicu.
 import { colorsLine, parseColors, takeColorsLine, type ColorsValue } from './palette'
+import { footnoteText, inlineFootnote, isFootnote, splitInlineFootnotes, withoutFootnotes } from './footnotes'
 import type { TiptapNode } from './types'
 
 export const TABLE_NODE = 'dataTable'
-export const TABLE_LIMITS = { rows: 200, columns: 20, cellChars: 500, captionChars: 500 } as const
+/** Ćelija i izvor mogu nositi fusnote kao zapis ^[puni navod], pa je granica šira od samog teksta. */
+export const TABLE_LIMITS = { rows: 200, columns: 20, cellChars: 2_000, captionChars: 500, sourceChars: 2_000 } as const
 
 export interface TableData {
   caption: string
@@ -51,7 +53,7 @@ export function tableData(node: TiptapNode | null | undefined): TableData | null
   const attrs = node?.attrs ?? {}
   const rows = Array.isArray(attrs.rows) ? normalizeRows(attrs.rows.filter(Array.isArray) as unknown[][]) : []
   if (!rows.length) return null
-  return { caption: cell(attrs.caption).slice(0, TABLE_LIMITS.captionChars), source: cell(attrs.source).slice(0, TABLE_LIMITS.captionChars), rows, ...colorsField(attrs.colors) }
+  return { caption: cell(attrs.caption).slice(0, TABLE_LIMITS.captionChars), source: cell(attrs.source).slice(0, TABLE_LIMITS.sourceChars), rows, ...colorsField(attrs.colors) }
 }
 
 export function tableNode(data: TableData): TiptapNode {
@@ -104,11 +106,11 @@ const PIPE_ROW = /^\|.*\|$/
 const SEPARATOR_ROW = /^\|(?:\s*:?-{2,}:?\s*\|)+$/
 const NUMBERED_CAPTION = /^(?:Tablica|Tabela|Table)\s+\d+(?:\.\d+)*\s*[.:]?(?:\s+(\S[^\n]*))?$/
 
-/** Odlomak samo od običnog teksta; null kad ima fusnotu, oznake ili poveznicu, koje ćelija ne bi sačuvala. */
+/** Odlomak od običnog teksta i fusnota (zapis ^[...]); null kad ima oznake ili poveznicu, koje ćelija ne bi sačuvala. */
 function plainParagraph(node: TiptapNode | undefined): string | null {
   if (node?.type !== 'paragraph' || !node.content?.length) return null
-  if (!node.content.every((child) => typeof child.text === 'string' && !child.marks?.length)) return null
-  return node.content.map((child) => child.text).join('').trim()
+  if (!node.content.every((child) => isFootnote(child) || (typeof child.text === 'string' && !child.marks?.length))) return null
+  return node.content.map((child) => (isFootnote(child) ? inlineFootnote(footnoteText(child)) : child.text)).join('').trim()
 }
 
 /** Ćelije markdown tablice; null kad odlomak to nije ili kad tablica prelazi granice, pa bi se tekst izgubio. */
@@ -132,13 +134,17 @@ export function withMarkdownTables(nodes: readonly TiptapNode[]): TiptapNode[] {
     const text = plainParagraph(nodes[index])
     const rows = text ? markdownRows(text) : null
     if (!rows) { out.push(nodes[index]); continue }
-    const caption = NUMBERED_CAPTION.exec(plainParagraph(out[out.length - 1]) ?? '')
+    const above = plainParagraph(out[out.length - 1]) ?? ''
+    const caption = NUMBERED_CAPTION.exec(withoutFootnotes(above).trim())
     const captionFits = caption !== null && (caption[1] ?? '').length <= TABLE_LIMITS.captionChars
     if (captionFits) out.pop()
+    // Fusnota u ćeliji ili uz izvor ostaje dio tablice; bez toga je tablica u Word išla kao okomite crte, a redak "Izvor:" dvaput (2026-12-31).
     const source = /^(?:Izvor|Source):\s*([^\n]*)$/.exec(plainParagraph(nodes[index + 1]) ?? '')
-    const sourceFits = source !== null && source[1].length <= TABLE_LIMITS.captionChars
+    const sourceFits = source !== null && source[1].length <= TABLE_LIMITS.sourceChars
     if (sourceFits) index += 1
-    out.push(tableNode({ caption: captionFits ? caption[1] ?? '' : '', source: sourceFits ? source[1] : '', rows }))
+    // Natpis ulazi u popis tablica i ne nosi fusnotu: njegova bilješka ide uz izvor.
+    const captionNotes = captionFits ? splitInlineFootnotes(above).flatMap((part) => (part.note !== undefined ? [inlineFootnote(part.note)] : [])).join('') : ''
+    out.push(tableNode({ caption: captionFits ? caption[1] ?? '' : '', source: `${sourceFits ? source[1] : ''}${captionNotes}`, rows }))
   }
   return out
 }
@@ -151,7 +157,7 @@ export function isValidTableNode(value: Record<string, unknown>): boolean {
   const { caption, source, rows, colors } = attrs as Record<string, unknown>
   if (colors !== undefined && colors !== null && parseColors(colors) === null) return false
   if (typeof caption !== 'string' || caption.length > TABLE_LIMITS.captionChars) return false
-  if (typeof source !== 'string' || source.length > TABLE_LIMITS.captionChars) return false
+  if (typeof source !== 'string' || source.length > TABLE_LIMITS.sourceChars) return false
   if (!Array.isArray(rows) || !rows.length || rows.length > TABLE_LIMITS.rows) return false
   return rows.every((row) => Array.isArray(row) && row.length > 0 && row.length <= TABLE_LIMITS.columns
     && row.every((item) => typeof item === 'string' && item.length <= TABLE_LIMITS.cellChars))

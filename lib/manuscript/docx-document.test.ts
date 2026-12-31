@@ -393,6 +393,18 @@ describe('Word po fakultetu: tablice', () => {
     // Tablica s natpisom ulazi u popis tablica.
     expect(summary.hasTableCaptions).toBe(true)
   })
+
+  it('fusnote u ćeliji i uz izvor prave su Wordove fusnote redom pojavljivanja', async () => {
+    const manuscript = sampleManuscript()
+    manuscript.sections[2].content = doc({ type: 'dataTable', attrs: { caption: 'Mjerila', source: 'izrada autora.^[Druga.]', rows: [['Mjerilo', 'Broj'], ['Svrha', '12^[Prva.]']] } })
+    const { document, summary } = buildManuscriptDocument(manuscript, resolveDocumentFormat(FPZG), TITLE)
+    const files = unzip(await Packer.toBuffer(document))
+    const body = xml(files, 'word/document.xml')
+    expect(summary.footnotes).toBe(2)
+    expect(all(all(body, 'tbl')[0], 'footnoteReference')).toHaveLength(1)
+    expect(all(xml(files, 'word/footnotes.xml'), 'footnote').filter((note) => Number(attr(note, 'id')) > 0).map((note) => textOf(note).trim())).toEqual(['Prva.', 'Druga.'])
+    expect(textOf(body as unknown as Element)).not.toContain('^[')
+  })
 })
 
 describe('Word po fakultetu: grafikoni', () => {

@@ -63,7 +63,7 @@ export function chartData(node: TiptapNode | null | undefined): ChartData | null
   const rows = Array.isArray(attrs.rows) ? normalizeRows(attrs.rows.filter(Array.isArray) as unknown[][]) : []
   if (!chartSeries(rows).series.length) return null
   const kind: ChartKind = attrs.kind === 'linija' ? 'linija' : 'stupci'
-  return { caption: text(attrs.caption, TABLE_LIMITS.captionChars), source: text(attrs.source, TABLE_LIMITS.captionChars), kind, rows, ...colorsField(attrs.colors) }
+  return { caption: text(attrs.caption, TABLE_LIMITS.captionChars), source: text(attrs.source, TABLE_LIMITS.sourceChars), kind, rows, ...colorsField(attrs.colors) }
 }
 
 export function chartNode(data: ChartData): TiptapNode {
@@ -96,7 +96,7 @@ export function isValidChartNode(value: Record<string, unknown>): boolean {
   const { caption, source, rows, colors } = attrs
   if (colors !== undefined && colors !== null && parseColors(colors) === null) return false
   if (typeof caption !== 'string' || caption.length > TABLE_LIMITS.captionChars) return false
-  if (typeof source !== 'string' || source.length > TABLE_LIMITS.captionChars) return false
+  if (typeof source !== 'string' || source.length > TABLE_LIMITS.sourceChars) return false
   if (!Array.isArray(rows) || rows.length < 2 || rows.length > TABLE_LIMITS.rows) return false
   return rows.every((row) => Array.isArray(row) && row.length > 0 && row.length <= TABLE_LIMITS.columns
     && row.every((item) => typeof item === 'string' && item.length <= TABLE_LIMITS.cellChars))
