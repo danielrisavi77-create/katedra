@@ -87,6 +87,12 @@ function Prose({ text, streaming, findings = [], context, notesFor, onDismiss, f
   const blocks = useMemo(() => text.trim() ? plainTextDocument(text).content ?? [] : [], [text])
   if (blocks.length === 0) return streaming ? <p className="lws-p"><AgentCursor agent="pisac" caret /></p> : null
   const footnotes: string[] = []
+  // Ćelija ili izvor prikaza: fusnota je nadredni broj, a njezin tekst ide na popis ispod poglavlja.
+  const noted = (value: string) => splitInlineFootnotes(value).map((part, index) => {
+    if (part.note === undefined) return <Fragment key={index}>{part.text}</Fragment>
+    footnotes.push(part.note)
+    return <sup className="lws-note-ref" key={index} aria-label={`Fusnota ${footnotes.length}`}>{footnotes.length}</sup>
+  })
   return (
     <>
       {blocks.map((block, index) => {
@@ -98,8 +104,8 @@ function Prose({ text, streaming, findings = [], context, notesFor, onDismiss, f
         if (table) { const view = tableView(table, look); const end = table.rows.length - 1; return (
           <figure className="lws-figure" key={index}>
             <figcaption>{table.caption || 'Tablica'}</figcaption>
-            <div className="lws-table-scroll"><table><thead><tr>{table.rows[0].map((cell, column) => <th key={column} scope="col" style={cellStyle(view, 0, column, end)}>{cell}</th>)}</tr></thead><tbody>{table.rows.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) => <td key={column} style={cellStyle(view, rowIndex + 1, column, end)}>{cell}</td>)}</tr>)}</tbody></table></div>
-            {table.source && <p>Izvor: {table.source}</p>}
+            <div className="lws-table-scroll"><table><thead><tr>{table.rows[0].map((cell, column) => <th key={column} scope="col" style={cellStyle(view, 0, column, end)}>{noted(cell)}</th>)}</tr></thead><tbody>{table.rows.slice(1).map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) => <td key={column} style={cellStyle(view, rowIndex + 1, column, end)}>{noted(cell)}</td>)}</tr>)}</tbody></table></div>
+            {table.source && <p>Izvor: {noted(table.source)}</p>}
           </figure>
         ) }
         if (chart) return (
@@ -108,7 +114,7 @@ function Prose({ text, streaming, findings = [], context, notesFor, onDismiss, f
             {/* SVG crta kod iz podataka u tekstu; kao slika ne može izvršiti ništa. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(chart, { font, colors: displayColors(chart.colors, look) }))}`} width={CHART_SIZE.width} height={CHART_SIZE.height} alt={chart.caption || 'Grafikon'} />
-            {chart.source && <p>Izvor: {chart.source}</p>}
+            {chart.source && <p>Izvor: {noted(chart.source)}</p>}
           </figure>
         )
         if (diagram) {
@@ -118,7 +124,7 @@ function Prose({ text, streaming, findings = [], context, notesFor, onDismiss, f
               <figcaption>{diagram.caption || 'Dijagram'}</figcaption>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`} width={drawn.width} height={drawn.height} alt={diagramAlt(diagram)} />
-              {diagram.source && <p>Izvor: {diagram.source}</p>}
+              {diagram.source && <p>Izvor: {noted(diagram.source)}</p>}
             </figure>
           )
         }

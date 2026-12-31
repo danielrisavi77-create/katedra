@@ -72,6 +72,9 @@ describe('prikazi', () => {
     expect(drawnKind('shema', 'dijelovi kotrljajućeg ležaja i mjesta oštećenja')).toBeNull()
     expect(drawnKind('shema', 'tijek ispitivanja s presjekom uređaja, crtež')).toBeNull()
     expect(drawnKind('slika', 'fotografija ležaja')).toBeNull()
+    // Proba 2026-12-31: "građa" su ovdje izvori rada, pa je shema u seminaru ostala prazan natpis.
+    expect(drawnKind('shema', 'vremenska crta građe (2001. do 2021. iz I2, 2022. iz I6)')).toBe('crta')
+    expect(drawnKind('shema', 'građa ventila')).toBeNull()
     // Opisi iz probnog seminara koji su ostali bez crteža.
     expect(drawnKind('shema', 'put od rasta cijena do potrošnje kućanstva')).toBe('tijek')
     expect(drawnKind('shema', 'usporedba dvaju pristupa mjerenju')).toBe('hijerarhija')

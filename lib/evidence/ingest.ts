@@ -1,4 +1,5 @@
 // Ekstrakcija dokaza u pregledniku (PDF, txt, md, docx). Bajtovi izvora ne napustaju uredaj.
+import { trimDoi } from '../academic/doi'
 import { acceptTrackedMoves } from '../docx/tracked-changes.mjs'
 import type { ManuscriptSourceV1 } from '../manuscript/types'
 import { EVIDENCE_LIMITS, EvidenceIngestError, type EvidenceHints, type EvidencePassage, type EvidenceSourceRecord, type PageKind } from './types'
@@ -58,7 +59,7 @@ export function extractHints(paragraphs: string[], meta?: { title?: string; auth
   const joined = head.join('\n')
   const hints: EvidenceHints = {}
   const doi = DOI_RE.exec(joined)
-  if (doi) hints.doi = doi[1].replace(/[.,;)\]]+$/, '')
+  if (doi) hints.doi = trimDoi(doi[1])
   const year = YEAR_RE.exec(joined)
   if (year) hints.year = year[1]
   const metaTitle = meta?.title?.trim()

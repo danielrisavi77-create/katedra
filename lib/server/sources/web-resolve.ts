@@ -9,6 +9,7 @@
 //   4. Inace kandidat ostaje "pronaden web pretragom" s naslovom i poveznicom iz rezultata pretrage, a autori i godina
 //      su modelov prijedlog uz vidljivu napomenu (provjeri na poveznici).
 // Svaki kandidat zatim prolazi isti filtar relevantnosti, izuzece i probir kao kandidati registara (discover.ts).
+import { trimDoi } from '../../academic/doi'
 import { crossref, crossrefLookupDoi } from './connectors/crossref'
 import { hrcakCandidate, loadHrcakIndex, type HrcakIndex, type HrcakIndexRecord } from './connectors/hrcak'
 import { openalexHeaders, openalexSearch } from './connectors/openalex'
@@ -90,7 +91,7 @@ export function hrcakPageUrl(url: string): string | null {
 export function doiFromUrl(url: string): string | null {
   const match = /(?:^|\/)(10\.\d{4,9}\/[^\s?#]+)/i.exec(decodeURIComponent(url.replace(/^https?:\/\/[^/]+/i, '')))
   // Poveznica na datoteku izdavača ("/content/pdf/10.1007/978-1-4899-0227-6_4.pdf"): nastavak nije dio DOI-ja.
-  return match ? match[1].replace(/\.(?:pdf|epub|html?)$/i, '').replace(/[.,;)\]]+$/, '').toLowerCase() : null
+  return match ? trimDoi(match[1].replace(/\.(?:pdf|epub|html?)$/i, '')).toLowerCase() : null
 }
 
 const agree = (a: string, b: string) => Math.min(titleAgreement(a, b), titleAgreement(b, a))

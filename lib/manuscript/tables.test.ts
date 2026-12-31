@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { manuscriptToExportModel } from './docx-model'
+import { collectFootnotes } from './footnotes'
 import { createManuscript, documentText, plainTextDocument, countDocumentWords } from './model'
 import { isValidTableNode, parsePastedTable, parseTableText, TABLE_LIMITS, tableData, tableNode, tableText, withMarkdownTables } from './tables'
 
@@ -67,8 +68,16 @@ describe('markdown tablica iz teksta modela (izvoz test rukopisa 2026-12-22)', (
     expect(manuscriptToExportModel(manuscript).sections[0].blocks).toEqual([{ type: 'table', runs: [], table: { caption: 'Plan', source: '', rows: ROWS } }])
   })
 
-  it('negativna kontrola: bez retka crtica, s fusnotom ili s predugom ćelijom tekst ostaje odlomak', () => {
-    for (const text of ['| a | b |\n| c | d |\n| e | f |', '| a | b |\n|---|---|\n| c^[Bilješka.] | d |', `| a | b |\n|---|---|\n| ${'x'.repeat(TABLE_LIMITS.cellChars + 1)} | d |`]) {
+  it('fusnota u ćeliji, uz izvor i u natpisu ostaje u tablici, a "Izvor:" se ne ispisuje dvaput', () => {
+    const text = 'Tablica 1. Mjerila^[Anić, Nadzor, 2020]\n\n| Mjerilo | Pitanje |\n|---|---|\n| Svrha | Zašto?^[Babić, Radno pravo, 2021, str. 5] |\n\nIzvor: izrada autora.^[Cvitić, Privatnost, 2022]'
+    const doc = plainTextDocument(text)
+    expect(doc.content).toEqual([tableNode({ caption: 'Mjerila', source: 'izrada autora.^[Cvitić, Privatnost, 2022]^[Anić, Nadzor, 2020]', rows: [['Mjerilo', 'Pitanje'], ['Svrha', 'Zašto?^[Babić, Radno pravo, 2021, str. 5]']] })])
+    expect(collectFootnotes(doc)).toEqual(['Babić, Radno pravo, 2021, str. 5', 'Cvitić, Privatnost, 2022', 'Anić, Nadzor, 2020'])
+    expect(plainTextDocument(documentText(doc))).toEqual(doc)
+  })
+
+  it('negativna kontrola: bez retka crtica ili s predugom ćelijom tekst ostaje odlomak', () => {
+    for (const text of ['| a | b |\n| c | d |\n| e | f |', `| a | b |\n|---|---|\n| ${'x'.repeat(TABLE_LIMITS.cellChars + 1)} | d |`]) {
       const nodes = plainTextDocument(text).content ?? []
       expect(nodes.map((node) => node.type), text.slice(0, 40)).toEqual(['paragraph'])
       expect(withMarkdownTables(nodes)).toEqual(nodes)

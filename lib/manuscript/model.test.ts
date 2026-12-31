@@ -7,6 +7,7 @@ import {
   createSection,
   documentText,
   moveSection,
+  plainTextDocument,
   removeSection,
 } from './model'
 
@@ -55,6 +56,13 @@ describe('manuscript model', () => {
   it('refuses to remove the last remaining section', () => {
     const only = createSection({ title: 'Uvod', order: 0, now: '2026-08-13T12:00:00.000Z' })
     expect(removeSection([only], only.id)).toEqual([only])
+  })
+
+  it('podnaslov koji završava godinom ostaje podnaslov, a rečenica ne postaje podnaslov', () => {
+    const types = (text: string) => plainTextDocument(text).content?.map((node) => node.type)
+    expect(types('3.1. Zakonski model nakon izmjena 2015.\n\nProza.')).toEqual(['heading', 'paragraph'])
+    expect(types('3.1. Ovo je obična rečenica.')).toEqual(['paragraph'])
+    expect(types('3.1. Uzorak je imao 12015.')).toEqual(['paragraph'])
   })
 
   it('imports plain text as paragraphs without discarding existing content', () => {

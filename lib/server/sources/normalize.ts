@@ -1,4 +1,5 @@
 // Pomocnici za normalizaciju metapodataka. Ciste funkcije.
+import { trimDoi } from '../../academic/doi'
 import { foldName, joinHyphens } from '../../academic/name-fold'
 import { sentenceCaseTitle } from '../../manuscript/reference-format-title'
 import type { ProviderId, SourceAuthor, SourceCandidate, SourceType } from './types'
@@ -7,7 +8,7 @@ export function cleanDoi(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const m = /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(raw.trim())
   if (!m) return null
-  return m[1].replace(/[.,;)\]]+$/, '').toLowerCase()
+  return trimDoi(m[1]).toLowerCase()
 }
 
 export function parseYear(raw: unknown): number | null {

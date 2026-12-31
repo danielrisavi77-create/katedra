@@ -58,10 +58,22 @@ export function splitInlineFootnotes(text: string): Array<{ text: string; note?:
   return inlineNodesWithFootnotes(text).map((node) => isFootnote(node) ? { note: footnoteText(node) } : { text: node.text || '' })
 }
 
+/** Tekst bez zapisa fusnota ^[...], npr. za prepoznavanje brojčanog stupca tablice. */
+export function withoutFootnotes(text: string): string {
+  return splitInlineFootnotes(text).map((chunk) => chunk.text ?? '').join('')
+}
+
+/** Bilješke u ćelijama i retku izvora prikaza (tablica, grafikon, dijagram, slika), gdje stoje kao zapis ^[...] u atributima. */
+function displayFootnotes(attrs: TiptapNode['attrs']): string[] {
+  const cells = Array.isArray(attrs?.rows) ? attrs.rows.flat() : []
+  return [...cells, attrs?.source].flatMap((value) => (typeof value === 'string' ? splitInlineFootnotes(value).flatMap((chunk) => (chunk.note !== undefined ? [chunk.note] : [])) : []))
+}
+
 /** Sve bilješke dokumenta redom kojim se pojavljuju. */
 export function collectFootnotes(node: TiptapNode | null | undefined): string[] {
   if (!node) return []
   if (isFootnote(node)) return [footnoteText(node)].filter(Boolean)
+  if (!node.content && typeof node.attrs?.source === 'string') return displayFootnotes(node.attrs)
   return (node.content || []).flatMap(collectFootnotes)
 }
 

@@ -47,7 +47,7 @@ export function isForeignLanguageSection(title: string): boolean {
 const isLimitationTitle = (title: string): boolean => /\bogranicenj|\blimitations?\b/.test(foldDiacritics(title).toLowerCase())
 
 /** Naslov, natpis ili izvor prikaza upisan kao običan redak: nije rečenica, a kvari ritam (kratka "rečenica" od 3 do 8 riječi). */
-const isLabelLine = (line: string): boolean => isDisplayLine(line) || (/^\d+(?:\.\d+)+\.?\s+\p{Lu}/u.test(line) && !/[.!?]$/.test(line))
+const isLabelLine = (line: string): boolean => isDisplayLine(line) || (/^\d+(?:\.\d+)+\.?\s+\p{Lu}/u.test(line) && !/(?:(?<!(?<!\d)(?:1[5-9]|20)\d{2})\.|[!?])$/.test(line))
 const withoutHeadings = (text: string): string => text.split('\n').filter((line) => !/^\s*(?:#{1,6}\s|\|)/.test(line)).join('\n')
 const withoutLabelLines = (text: string): string => text.split('\n').filter((line) => !isLabelLine(line.trim())).join('\n')
 

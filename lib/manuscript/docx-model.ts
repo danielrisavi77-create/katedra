@@ -1,5 +1,5 @@
 import type { ManuscriptSectionKind, ManuscriptV1, TiptapNode } from './types'
-import { footnoteText, isFootnote } from './footnotes'
+import { footnoteText, inlineNodesWithFootnotes, isFootnote } from './footnotes'
 import { tableData, withMarkdownTables, type TableData } from './tables'
 import { chartData, type ChartData } from './charts'
 import { diagramData, type DiagramData } from './diagrams'
@@ -76,6 +76,9 @@ function nodesToBlocks(nodes: TiptapNode[], listType?: 'bullet' | 'numbered'): E
   }
   return result
 }
+
+/** Ćelija ili izvor prikaza u odsječke izvoza: zapis ^[...] postaje prava fusnota. */
+export const runsOfText = (text: string): ExportRun[] => inlineRuns(inlineNodesWithFootnotes(text))
 
 function inlineRuns(nodes: TiptapNode[]): ExportRun[] {
   return nodes.flatMap((node): ExportRun[] => {

@@ -3,7 +3,7 @@
 import { mergeAttributes, Node } from '@tiptap/react'
 
 import { CHART_NODE, chartData, chartSvg } from '../../../lib/manuscript/charts'
-import { parseRows } from './table-extension'
+import { notedSpec, parseRows } from './table-extension'
 import { colorsAttribute, themedColors, themedNodeView, type DisplayExtensionOptions, type DisplayTheme } from './display-theme'
 
 const figure = (attrs: Record<string, unknown>, theme: DisplayTheme | null, html: Record<string, unknown> = {}) => {
@@ -14,7 +14,7 @@ const figure = (attrs: Record<string, unknown>, theme: DisplayTheme | null, html
     data
       ? ['img', { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chartSvg(data, { colors: themedColors(attrs.colors, theme) }))}`, alt: `Grafikon: ${caption}`, class: 'pis-chart-image' }]
       : ['p', { class: 'pis-chart-empty' }, 'Grafikon nema brojčanih podataka.'],
-    ['p', { class: 'pis-table-source' }, `Izvor: ${String(attrs.source || '')}`],
+    ['p', { class: 'pis-table-source' }, 'Izvor: ', ...notedSpec(String(attrs.source || ''))],
   ] as const
 }
 

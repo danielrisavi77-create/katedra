@@ -151,9 +151,12 @@ export function documentText(node: TiptapNode | null | undefined): string {
  */
 const SUBHEADING = /^(\d{1,2}(?:\.\d{1,2}){1,3})\.?\s+(\p{Lu}[^\n]{0,118})$/u
 
+/** Podnaslov smije završiti rednim brojem godine ("3.1. Zakonski model nakon izmjena 2015."); druga završna točka znači rečenicu. */
+const ENDS_AS_SENTENCE = /(?:(?<!(?<!\d)(?:1[5-9]|20)\d{2})\.|[!?:;])$/
+
 function subheadingNode(paragraph: string): TiptapNode | null {
   const match = SUBHEADING.exec(paragraph)
-  if (!match || /[.!?:;]$/.test(match[2].trim())) return null
+  if (!match || ENDS_AS_SENTENCE.test(match[2].trim())) return null
   const depth = match[1].split('.').length
   return { type: 'heading', attrs: { level: depth >= 3 ? 3 : 2 }, content: [{ type: 'text', text: paragraph }] }
 }

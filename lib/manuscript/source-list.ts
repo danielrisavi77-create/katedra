@@ -2,11 +2,12 @@
  * Spajanje popisa izvora rada: postojeći zapis ima prednost, a dolazni (npr. izvori iz registara
  * koje je autopilot dodao) ulazi samo ako ga nema po id-u ni po DOI-ju. Čisto, bez I/O.
  */
+import { trimDoi } from '../academic/doi'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
 
 export function sourceDoi(source: Pick<ManuscriptSourceV1, 'id' | 'urlOrDoi'>): string | null {
   const match = /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(source.urlOrDoi ?? '') ?? /^doi:(10\.\d{4,9}\/\S+)$/i.exec(source.id)
-  return match ? match[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null
+  return match ? trimDoi(match[1]).toLowerCase() : null
 }
 
 export function mergeSourceLists(current: readonly ManuscriptSourceV1[], incoming: readonly ManuscriptSourceV1[]): ManuscriptSourceV1[] {

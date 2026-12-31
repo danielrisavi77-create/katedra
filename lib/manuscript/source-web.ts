@@ -5,6 +5,7 @@
  * iz stvarnih rezultata alata web_search (server odbacuje svaku drugu); ostala polja su prijedlog modela dok ih
  * registar (Crossref, OpenAlex, Hrčak OAI) ne potvrdi u /api/sources/discover.
  */
+import { trimDoi } from '../academic/doi'
 
 export const WEB_HIT_TYPES = ['clanak', 'knjiga', 'poglavlje', 'pravni_akt', 'ocjenski_rad', 'izvjestaj', 'ostalo'] as const
 export type WebHitType = typeof WEB_HIT_TYPES[number]
@@ -53,7 +54,7 @@ const clean = cleanWebText
 export function webDoi(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const match = /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(raw.trim())
-  return match ? match[1].replace(/[.,;)\]]+$/, '').toLowerCase() : null
+  return match ? trimDoi(match[1]).toLowerCase() : null
 }
 
 /** Http(s) poveznica bez lozinke u adresi; null za sve ostalo. */

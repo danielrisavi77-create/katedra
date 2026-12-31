@@ -3,6 +3,7 @@
 // pa se brojke unose samo lijepljenjem iz studentove tablice.
 import { mergeAttributes, Node } from '@tiptap/react'
 
+import { splitInlineFootnotes } from '../../../lib/manuscript/footnotes'
 import { normalizeRows, TABLE_NODE } from '../../../lib/manuscript/tables'
 import { colorsAttribute, tableTheme, themedNodeView, type DisplayExtensionOptions, type DisplayTheme } from './display-theme'
 
@@ -17,15 +18,18 @@ export function parseRows(value: string | null): Rows {
   }
 }
 
+/** Fusnota u ćeliji ili izvoru: isti nadredni broj kao u odlomku (footnote-extension.ts). */
+export const notedSpec = (value: string) => splitInlineFootnotes(value).map((part) => part.note === undefined ? part.text : ['sup', { class: 'pis-footnote', title: part.note, 'aria-label': `Fusnota: ${part.note}` }] as const)
+
 const figure = (attrs: Record<string, unknown>, theme: DisplayTheme | null, html: Record<string, unknown> = {}) => {
   const [head, ...body] = normalizeRows((attrs.rows ?? []) as unknown[][])
   return ['figure', mergeAttributes(html, tableTheme(attrs.colors, theme), { 'data-table': '', class: 'pis-table' }),
     ['figcaption', `Tablica: ${String(attrs.caption || '')}`],
     ['table',
-      ['thead', ['tr', ...(head ?? []).map((cell) => ['th', cell])]],
-      ['tbody', ...body.map((row) => ['tr', ...row.map((cell) => ['td', cell])])],
+      ['thead', ['tr', ...(head ?? []).map((cell) => ['th', ...notedSpec(cell)])]],
+      ['tbody', ...body.map((row) => ['tr', ...row.map((cell) => ['td', ...notedSpec(cell)])])],
     ],
-    ['p', { class: 'pis-table-source' }, `Izvor: ${String(attrs.source || '')}`],
+    ['p', { class: 'pis-table-source' }, 'Izvor: ', ...notedSpec(String(attrs.source || ''))],
   ] as const
 }
 

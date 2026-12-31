@@ -2,6 +2,7 @@
 // `citation_pdf_url` (Highwire/Google Scholar) postoji upravo da je preuzimaju strojevi. Ovdje se samo cita
 // ta oznaka; ne ulazi se u skripte, forme ni prijavu.
 
+import { trimDoi } from '../../academic/doi'
 import { registryFirstPage, registryPages, registryVolume } from './normalize'
 
 const META = /<meta\b[^>]*>/gi
@@ -108,7 +109,7 @@ export function landingMetadata(html: string, base: string): LandingMetadata {
   const authors = [...new Set(metaValues(head, ['citation_author']).length ? metaValues(head, ['citation_author']) : metaValues(head, ['DC.creator', 'DC.Creator', 'dcterms.creator']))].slice(0, 20)
   const year = /\b(1[5-9]\d{2}|20\d{2})\b/.exec(first('citation_publication_date', 'citation_date', 'citation_online_date', 'DC.date', 'DC.Date', 'dcterms.issued', 'DC.date.issued') ?? '')?.[1]
   const doiRaw = first('citation_doi', 'DC.identifier.doi') ?? metaValues(head, ['DC.identifier', 'DC.Identifier']).find((v) => /10\.\d{4,9}\//.test(v)) ?? null
-  const doi = doiRaw ? /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(doiRaw)?.[1].replace(/[.,;)\]]+$/, '').toLowerCase() ?? null : null
+  const doi = trimDoi((doiRaw && /(10\.\d{4,9}\/[^\s"<>]+)/i.exec(doiRaw)?.[1]) || '').toLowerCase() || null
   return {
     title: first('citation_title', 'DC.title', 'DC.Title', 'dcterms.title'),
     authors,

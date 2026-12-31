@@ -324,6 +324,8 @@ describe('metadata-only sources, first page from the abstract and quality class 
     // negative control: other faculties and unknown unit keep the unchanged rules
     expect(sourceRules({ unitId: 'efzg', block: 'x' })).not.toContain('Tvrdnja o izvoru u cjelini')
     expect(sourceRules({ block: 'x' })).toBe(SOURCE_RULES)
+    // Proba 2026-12-31: "izvadak ne navodi" završio je u tablici i u prozi seminara.
+    expect(SOURCE_RULES).toContain('ne piši što izvadak ne navodi')
   })
 
   it('negative controls: another faculty, an unknown first page, a book or no abstract in the prompt keep the marker', () => {

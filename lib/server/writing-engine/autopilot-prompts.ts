@@ -401,12 +401,14 @@ const CONCEPT_KIND: ReadonlyArray<readonly [DiagramKind, RegExp]> = [
   ['hijerarhija', /hijerarh|podjel|vrst[ae]|razvrsta|klasifik|ustroj|organizacij|razin|hierarch|typolog|levels?\b/i],
   ['uzrok', /uzro|posljedic|utjec|odnos|vez[aeiu]\b|povezan|konceptual|model|cause|effect|relationship|conceptual/i],
 ]
+/** Vremenska crta i matrica uvijek su pojmovni prikazi; "vremenska crta građe" govori o izvorima, a ne o građi stroja. */
+const ALWAYS_CONCEPT = /vremensk\w* crt|kronolo|timeline|swot/i
 const CHART_DRAWN = /stupčast|stupac|stupc|linijsk|krivulj|\bbar chart|\bline (?:chart|graph)/i
 
 /** Vrsta prikaza koju Katedra crta iz redaka teksta, ili null kad prikaz daje student. */
 export function drawnKind(kind: string, description: string): DiagramKind | ChartKind | null {
   if (kind === 'grafikon' || (kind === 'slika' && CHART_DRAWN.test(description))) return /linijsk|krivulj|kroz (?:godin|vrijeme)|kretanj|line (?:chart|graph)|over time/i.test(description) ? 'linija' : 'stupci'
-  if ((kind !== 'shema' && kind !== 'dijagram') || TECHNICAL_DRAWING.test(description)) return null
+  if ((kind !== 'shema' && kind !== 'dijagram') || (TECHNICAL_DRAWING.test(description) && !ALWAYS_CONCEPT.test(description))) return null
   // Shema koja nije tehnički crtež ne smije ostati prazan natpis: usporedba se crta kao podjela, sve ostalo kao veze pojmova.
   return CONCEPT_KIND.find(([, pattern]) => pattern.test(description))?.[0] ?? (/usporedb|comparison/i.test(description) ? 'hijerarhija' : 'uzrok')
 }

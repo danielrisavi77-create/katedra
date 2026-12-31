@@ -56,7 +56,7 @@ export function TableDialog({ initial, chart = false, style, rule, onSave, onClo
           )}
           <label>Natpis<input value={caption} maxLength={TABLE_LIMITS.captionChars} onChange={(event) => setCaption(event.target.value)} placeholder="npr. Udio studenata po godinama studija" /></label>
           <label>Tablica<textarea value={pasted} rows={8} onChange={(event) => setPasted(event.target.value)} placeholder={'Godina\tUdio (%)\n2023\t12,5'} /></label>
-          <label>Izvor<input value={source} maxLength={TABLE_LIMITS.captionChars} onChange={(event) => setSource(event.target.value)} placeholder="npr. DZS (2024) ili izradio autor prema podacima istraživanja" /></label>
+          <label>Izvor<input value={source} maxLength={TABLE_LIMITS.sourceChars} onChange={(event) => setSource(event.target.value)} placeholder="npr. DZS (2024) ili izradio autor prema podacima istraživanja" /></label>
           <p className="pis-import-note" role="status">{rows.length ? `${rows.length} ${rows.length === 1 ? 'redak' : 'redaka'}, ${rows[0].length} ${rows[0].length === 1 ? 'stupac' : 'stupaca'}.` : 'Tablica je prazna.'}{missing.length ? ` Još: ${missing.join(', ')}.` : ''}</p>
           <OwnColorsField value={colors} workColors={style?.colors ?? LEGACY_COLORS} locked={rule?.mono ? rule.text : undefined} seen={style?.seen} onChange={setColors} />
           {/* eslint-disable-next-line @next/next/no-img-element */}

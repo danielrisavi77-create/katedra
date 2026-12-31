@@ -35,7 +35,7 @@ async function exported(manuscript: ManuscriptV1, facts: DocumentFacts, info: Pa
   return Array.from(xml.getElementsByTagNameNS(W, 'p')).map((p) => Array.from(p.getElementsByTagNameNS(W, 't')).map((t) => t.textContent).join('')).filter((text) => text.trim() && !text.startsWith('Ako se popis ne prikazuje'))
 }
 const shown = (model: PageModel): string[] => model.parts.flatMap((part) => part.blocks).filter((block) => block.kind !== 'stavka-sadrzaja' && !block.title?.hint)
-  .flatMap((block) => block.rows ? block.rows.flat() : [block.runs.map((run) => run.text).join('')]).filter((text) => text.trim())
+  .flatMap((block) => block.rows ? block.rows.flat().map((cell) => cell.map((run) => run.text).join('')) : [block.runs.map((run) => run.text).join('')]).filter((text) => text.trim())
 
 const TEXT = '1.1. Pojam rada\n\nPrvi odlomak s bilješkom.^[Tekst bilješke.] Kraj (Horvat, 2021).\n\nTablica: Udio po godinama\n| Godina | Udio |\n| 2020 | 12 |\nIzvor: DZS (2024)\n\nDrugi odlomak.'
 function sample(): ManuscriptV1 {
@@ -57,6 +57,18 @@ describe('model stranica i Word izvoz', () => {
     // Negativna kontrola: drugi rukopis ne prolazi istu usporedbu.
     const other = { ...manuscript, sections: manuscript.sections.map((section) => section.id === 's1' ? { ...section, content: plainTextDocument('Nešto drugo.') } : section) }
     expect(shown(buildPageModel(other, resolveDocumentFormat(facts), INFO))).not.toEqual(texts)
+  })
+
+  it('fusnota u ćeliji tablice i uz izvor ima svoj broj, a u tekstu nema zapisa ^[...]', async () => {
+    const base = sample()
+    const text = 'Uvod.^[Prva.]\n\nTablica 1. Mjerila\n\n| Mjerilo | Pitanje |\n|---|---|\n| Svrha | Zašto?^[Druga.] |\n\nIzvor: izrada autora.^[Treća.]\n\nKraj.^[Četvrta.]'
+    const manuscript = { ...base, sections: base.sections.map((section, index) => ({ ...section, content: plainTextDocument(index === 1 ? text : 'Tekst.') })) }
+    const model = buildPageModel(manuscript, resolveDocumentFormat({ profileFound: false }), INFO)
+    const texts = await exported(manuscript, { profileFound: false }, INFO)
+    expect(model.notes).toEqual(['Prva.', 'Druga.', 'Treća.', 'Četvrta.'])
+    expect(shown(model)).toEqual(texts)
+    expect(texts.filter((item) => item.startsWith('Izvor:'))).toEqual(['Izvor: izrada autora.'])
+    expect(texts.join('')).not.toContain('^[')
   })
 
   it('dijagram i grafikon stoje na istom mjestu, s istim natpisom i bojama kao u izvozu', async () => {

@@ -88,7 +88,7 @@ function StoredFigure({ figure, width, height }: { figure: FigureData; width: nu
   return url ? <img src={url} width={width} height={height} alt={figure.alt || figure.caption} /> : <span style={{ display: 'inline-block', width, height }} />
 }
 
-interface Slice { runs: readonly PageRun[]; rows?: string[][]; start: boolean; end: boolean; pageNumber?: string; top: boolean }
+interface Slice { runs: readonly PageRun[]; rows?: PageRun[][][]; start: boolean; end: boolean; pageNumber?: string; top: boolean }
 
 const BlockView = memo(function BlockView({ block, format, slice, width }: { block: PageBlock; format: DocumentFormat; slice?: Slice; width: number }) {
   const metrics = metricsOf(block, format)
@@ -103,7 +103,7 @@ const BlockView = memo(function BlockView({ block, format, slice, width }: { blo
     // Redni broj u cijeloj tablici: pruge i završna crta ne smiju krenuti ispočetka na novoj stranici.
     const first = Math.max(1, block.rows.indexOf(rows[0]))
     const cell = (index: number, column: number) => (block.table ? cellStyle(block.table, index, column, last) : undefined)
-    return <table {...common} style={style}><thead><tr>{block.rows[0].map((text, column) => <th key={column} scope="col" style={cell(0, column)}>{text}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((text, column) => <td key={column} style={cell(first + index, column)}>{text}</td>)}</tr>)}</tbody></table>
+    return <table {...common} style={style}><thead><tr>{block.rows[0].map((text, column) => <th key={column} scope="col" style={cell(0, column)}><Runs runs={text} /></th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((text, column) => <td key={column} style={cell(first + index, column)}><Runs runs={text} /></td>)}</tr>)}</tbody></table>
   }
   if (block.kind === 'grafikon' && block.chart) {
     const shown = Math.min(DISPLAY_WIDTH, width)
@@ -194,10 +194,10 @@ function measure(root: HTMLElement, blocks: readonly PageBlock[], format: Docume
     const height = element?.getBoundingClientRect().height ?? 0
     const base = { id: block.id, before: metrics.before, after: metrics.after, keepNext: block.keepNext, breakBefore: block.breakBefore }
     if (block.kind === 'tablica' && element) {
-      const rows = Array.from(element.querySelectorAll('tr')).map((row) => row.getBoundingClientRect().height)
-      const header = rows[0] ?? 0
+      const rows = Array.from(element.querySelectorAll('tr')).map((row) => ({ height: row.getBoundingClientRect().height, notes: Array.from(row.querySelectorAll<HTMLElement>('[data-note]')).map((sup) => Number(sup.dataset.note)) }))
+      const header = rows[0] ?? { height: 0, notes: [] }
       // Zaglavlje ide uz prvi redak, pa tablica nikad ne ostavi samo zaglavlje na dnu stranice.
-      return { ...base, minLines: 1, repeatHeader: header, lines: rows.slice(1).map((row, index) => ({ height: index === 0 ? row + header : row })) }
+      return { ...base, minLines: 1, repeatHeader: header.height, lines: rows.slice(1).map((row, index) => (index === 0 ? { height: row.height + header.height, notes: [...header.notes, ...row.notes] } : row)) }
     }
     if (block.kind === 'grafikon' || block.kind === 'dijagram' || block.kind === 'slika') return { ...base, minLines: 0, lines: [{ height }] }
     const line = metrics.size * metrics.line

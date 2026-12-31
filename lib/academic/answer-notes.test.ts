@@ -133,3 +133,17 @@ describe('interne oznake i markdown ne ulaze u tekst rada', () => {
     ]) expect(splitAnswerNotes(text).body).toBe(text)
   })
 })
+
+describe('napomena kao jedan dulji odlomak iza naslova (proba 2026-12-31)', () => {
+  const note = `U tekstu nema oznaka izvora. Prije predaje provjeri vrijednosti izvedene iz objavljenih brojki: ${'zbroj udjela 66,8 % (43,0 + 23,8), '.repeat(11)}i omjer.`
+
+  it('odvaja i kad je napomena dulja od kratkog retka', () => {
+    expect(note.length).toBeGreaterThan(400)
+    expect(splitAnswerNotes(`Proza rada.\n\n**RUČNO PROVJERI**\n\n${note}`)).toEqual({ body: 'Proza rada.', notes: [note] })
+  })
+
+  it('negativna kontrola: dulja proza rada iza istog naslova ostaje u tekstu', () => {
+    const prose = `Udio hrane pada s dohotkom. ${'Kućanstva nižeg dohotka troše veći dio proračuna na hranu. '.repeat(8)}`.trim()
+    expect(splitAnswerNotes(`Proza rada.\n\nRUČNO PROVJERI\n\n${prose}`).body).toContain(prose)
+  })
+})

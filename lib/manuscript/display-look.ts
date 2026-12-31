@@ -1,5 +1,6 @@
 // Izgled prikaza na zaslonu radnog stola: iste odluke o bojama i crtama kao u Word izvozu (docx-document.ts), kao podaci.
 import { parseNumber } from './charts'
+import { withoutFootnotes } from './footnotes'
 import { effectiveColors, effectiveTableLook, INK, seriesOf, tableColors, type ColorsValue, type DisplayRule, type DisplayStyleV1, type TableLook } from './palette'
 
 export interface DisplayContext { style?: DisplayStyleV1; rule?: DisplayRule }
@@ -27,7 +28,7 @@ export function tableView(data: { rows: readonly string[][]; colors?: ColorsValu
   return {
     look, rule: palette?.rule ?? INK, ...(palette ? { header: palette.header, headerText: palette.headerText, band: palette.band } : {}),
     numeric: Array.from({ length: width }, (_, column) => look !== 'mreza' && column > 0 && body.length > 0
-      && body.every((row) => !row[column] || parseNumber(row[column]) !== null) && body.some((row) => Boolean(row[column]))),
+      && body.every((row) => !row[column] || parseNumber(withoutFootnotes(row[column])) !== null) && body.some((row) => Boolean(row[column]))),
   }
 }
 
