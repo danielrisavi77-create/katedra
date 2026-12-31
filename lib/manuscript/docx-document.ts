@@ -2,6 +2,7 @@
 // Samo generira: naslovnica, polje sadržaja, numeracija naslova, brojevi stranica (PAGE),
 // popisi tablica i slika kao prava Word polja koja se ažuriraju pri otvaranju. Tekst studenta
 // ostaje kakav jest; Katedra ne provjerava je li dokument formalno ispravan, to radi Lekta.
+import { DOCUMENT_STRINGS, localTitle } from '../academic/work-language'
 import {
   AlignmentType,
   BorderStyle,
@@ -86,13 +87,8 @@ const LIST_NUMBERING = 'default-numbering'
 const TWIPS_PER_CM = 567
 const A4 = { width: 11906, height: 16838 }
 
-export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = {
-  s: 'Seminarski rad',
-  z: 'Završni rad',
-  d: 'Diplomski rad',
-  p: 'Specijalistički rad',
-  r: 'Doktorski rad',
-}
+export const WORK_TYPE_LABEL: Record<LegacyWorkType, string> = DOCUMENT_STRINGS.hr.workType
+const stringsOf = (format: DocumentFormat) => DOCUMENT_STRINGS[format.language ?? 'hr']
 
 const cm = (value: number): number => Math.round(value * TWIPS_PER_CM)
 const halfPoints = (pt: number): number => Math.round(pt * 2)
@@ -111,8 +107,8 @@ export function stripHeadingNumber(title: string): string {
 export function captionKind(text: string): keyof typeof CAPTION_STYLES | null {
   const value = text.trim()
   if (!value || value.length > 300) return null
-  if (/^(Tablica|Tabela)\s+\d+(\.\d+)*\.?(?=[\s:]|$)/.test(value)) return 'tablica'
-  if (/^(Slika|Grafikon|Grafički prikaz|Shema|Dijagram)\s+\d+(\.\d+)*\.?(?=[\s:]|$)/.test(value)) return 'slika'
+  if (/^(Tablica|Tabela|Table)\s+\d+(\.\d+)*\.?(?=[\s:]|$)/.test(value)) return 'tablica'
+  if (/^(Slika|Grafikon|Grafički prikaz|Shema|Dijagram|Figure|Chart|Diagram)\s+\d+(\.\d+)*\.?(?=[\s:]|$)/.test(value)) return 'slika'
   return null
 }
 
@@ -137,10 +133,12 @@ export type ListKind = keyof typeof CAPTION_STYLES
 /** Studentov dio koji je i sam popis (npr. iz ponovno uvezenog izvoza): zamjenjuje ga generirano polje. */
 export function generatedPartOf(title: string): { toc: true } | { lists: ListKind[] } | null {
   const t = normalizeSectionTitle(title)
-  if (/^(sadrzaj|kazalo)$/.test(t)) return { toc: true }
+  if (/^(sadrzaj|kazalo|contents|table of contents)$/.test(t)) return { toc: true }
   const lists: ListKind[] = []
   if (/^popis\b.*\b(tablica|tabela)\b/.test(t)) lists.push('tablica')
   if (/^popis\b.*\b(slika|ilustracija|grafikona|grafickih prikaza|slikovnih priloga)\b/.test(t)) lists.push('slika')
+  if (/^list of\b.*\btables\b/.test(t)) lists.push('tablica')
+  if (/^list of\b.*\b(figures|illustrations|charts)\b/.test(t)) lists.push('slika')
   return lists.length ? { lists } : null
 }
 
@@ -173,7 +171,8 @@ const KEEP_TOGETHER_ROWS = 15
  * zaglavljem koje se ponavlja na novoj stranici, i izvor ispod. Ćelije su studentov tekst, nepromijenjen.
  */
 function tableBlock(data: TableData, number: number, ctx: BodyContext, position: CaptionPosition = ctx.format.tableCaption.value): Array<Paragraph | Table> {
-  const caption = data.caption ? `Tablica ${number}. ${data.caption}` : `Tablica ${number}.`
+  const text = stringsOf(ctx.format)
+  const caption = data.caption ? `${text.table} ${number}. ${data.caption}` : `${text.table} ${number}.`
   const width = Math.max(1, ...data.rows.map((row) => row.length))
   const below = position === 'below'
   const colors = colorsFor(data.colors, ctx)
@@ -208,7 +207,7 @@ function tableBlock(data: TableData, number: number, ctx: BodyContext, position:
   const table = new Table({ rows, width: { size: 100, type: WidthType.PERCENTAGE }, borders })
   return [
     ...(below ? [table, new Paragraph({ style: CAPTION_STYLES.tablica, keepNext: true, children: [new TextRun(caption)] })] : [head, table]),
-    new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] }),
+    new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `${text.source}: ${data.source}` : `${text.source}: `)] }),
   ]
 }
 
@@ -225,14 +224,15 @@ const PICTURE = { keepNext: true, keepLines: true, alignment: AlignmentType.CENT
  * (slika je dodana na drugom uređaju) izvoz ne izmišlja sadržaj: ostaje natpis i vidljiva napomena.
  */
 function figureBlock(data: FigureData, number: number, image: StoredImage | null, ctx: BodyContext): Paragraph[] {
-  const caption = data.caption ? `Slika ${number}. ${data.caption}` : `Slika ${number}.`
+  const strings = stringsOf(ctx.format)
+  const caption = data.caption ? `${strings.figure} ${number}. ${data.caption}` : `${strings.figure} ${number}.`
   const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
-  const license = FIGURE_LICENSE_SHORT[data.license]
+  const license = strings.license[data.license]
   const sourceText = [data.source, license].filter(Boolean).join(', ')
-  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(`Izvor: ${sourceText}`)] })
+  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(`${strings.source}: ${sourceText}`)] })
   const below = ctx.format.figureCaption.value === 'below'
   if (!image) {
-    const note = new Paragraph({ keepNext: true, children: [new TextRun({ text: '[Slika nije na ovom uređaju: dodaj je u Katedri na uređaju na kojem je spremljena ili je umetni u Wordu.]', italics: true })] })
+    const note = new Paragraph({ keepNext: true, children: [new TextRun({ text: strings.figureMissing, italics: true })] })
     return below ? [note, head, source] : [head, note, source]
   }
   const width = Math.min(FIGURE_DOCX_WIDTH, data.width)
@@ -247,8 +247,6 @@ function figureBlock(data: FigureData, number: number, image: StoredImage | null
   return below ? [picture, head, source] : [head, picture, source]
 }
 
-/** Licencija u retku izvora; vlastito djelo i javno dobro ne traže oznaku licencije. */
-const FIGURE_LICENSE_SHORT: Record<FigureData['license'], string> = { vlastito: '', 'javno-dobro': 'javno dobro', cc0: 'CC0', 'cc-by': 'CC BY', 'cc-by-sa': 'CC BY-SA', dopustenje: 'uz dopuštenje nositelja prava' }
 const FIGURE_DOCX_WIDTH = 576
 
 /** Veličina grafikona u Wordu (piksela pri 96 dpi): oko 15 cm širine, omjer kao CHART_SIZE. */
@@ -259,15 +257,20 @@ const DIAGRAM_MAX_HEIGHT = 740
 
 interface Drawn { label: 'Grafikon' | 'Dijagram'; caption: string; source: string; svg: string; width: number; height: number; alt: string; rows: string[][]; colors?: ColorsValue }
 
+/** Zaglavlja pričuvne tablice dijagrama u radu na engleskom (DIAGRAM_LABEL.columns je hrvatski jer ga čita i sučelje). */
+const DIAGRAM_COLUMNS_EN: Record<DiagramData['kind'], readonly string[]> = { tijek: ['Step', 'Note'], hijerarhija: ['Level', 'Term'], uzrok: ['Cause', 'Effect'], crta: ['Period', 'Event'], matrica: ['Field', 'Content'] }
+
 /**
  * Grafikon ili dijagram: natpis u stilu natpisa slike (popis slika), slika i izvor ispod. Slika je SVG
  * koji crta kod uz PNG zamjenu za starije Wordove; bez PNG-a (npr. preglednik ga nije uspio iscrtati)
  * izvoz ne pogađa sliku nego daje tablicu istih podataka, a sažetak to broji.
  */
 function drawnBlock(data: Drawn, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
-  const caption = data.caption ? `${data.label} ${number}. ${data.caption}` : `${data.label} ${number}.`
+  const strings = stringsOf(ctx.format)
+  const label = data.label === 'Grafikon' ? strings.chart : strings.diagram
+  const caption = data.caption ? `${label} ${number}. ${data.caption}` : `${label} ${number}.`
   const head = new Paragraph({ style: CAPTION_STYLES.slika, keepNext: true, children: [new TextRun(caption)] })
-  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `Izvor: ${data.source}` : 'Izvor: ')] })
+  const source = new Paragraph({ style: SOURCE_STYLE, spacing: { line: ctx.line }, children: [new TextRun(data.source ? `${strings.source}: ${data.source}` : `${strings.source}: `)] })
   const below = ctx.format.figureCaption.value === 'below'
   if (!png) {
     const [first, second] = tableBlock({ caption: data.caption, source: data.source, rows: data.rows, colors: data.colors }, number, ctx, ctx.format.figureCaption.value)
@@ -285,16 +288,17 @@ function drawnBlock(data: Drawn, number: number, png: Uint8Array | null, ctx: Bo
 }
 
 function chartBlock(data: ChartData, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
-  const svg = chartSvg(data, { font: ctx.format.font.value, colors: colorsFor(data.colors, ctx) })
-  return drawnBlock({ label: 'Grafikon', ...data, ...CHART_DOCX, svg, alt: `${data.caption ? `${data.caption}. ` : ''}${chartAlt(data)}` }, number, png, ctx)
+  const svg = chartSvg(data, { font: ctx.format.font.value, colors: colorsFor(data.colors, ctx), language: ctx.format.language })
+  return drawnBlock({ label: 'Grafikon', ...data, ...CHART_DOCX, svg, alt: `${data.caption ? `${data.caption}. ` : ''}${chartAlt(data, ctx.format.language)}` }, number, png, ctx)
 }
 
 function diagramBlock(data: DiagramData, number: number, png: Uint8Array | null, ctx: BodyContext): Array<Paragraph | Table> {
   const drawn = diagramSvg(data, { font: ctx.format.font.value, colors: colorsFor(data.colors, ctx) })
   const scale = Math.min(FIGURE_DOCX_WIDTH / drawn.width, DIAGRAM_MAX_HEIGHT / drawn.height)
   // Bez slike ostaje tablica istih podataka sa zaglavljem značenja stupaca.
-  const rows = [DIAGRAM_LABEL[data.kind].columns.map((name) => name.replace(/\s*\(.*\)$/, '')), ...data.rows]
-  return drawnBlock({ label: 'Dijagram', ...data, rows, svg: drawn.svg, width: Math.round(drawn.width * scale), height: Math.round(drawn.height * scale), alt: diagramAlt(data) }, number, png, ctx)
+  const columns = ctx.format.language === 'en' ? DIAGRAM_COLUMNS_EN[data.kind] : DIAGRAM_LABEL[data.kind].columns
+  const rows = [columns.map((name) => name.replace(/\s*\(.*\)$/, '')), ...data.rows]
+  return drawnBlock({ label: 'Dijagram', ...data, rows, svg: drawn.svg, width: Math.round(drawn.width * scale), height: Math.round(drawn.height * scale), alt: diagramAlt(data, ctx.format.language) }, number, png, ctx)
 }
 
 function blockToParagraph(block: ExportBlock, ctx: BodyContext): Paragraph {
@@ -354,8 +358,8 @@ function titlePageChildren(model: ManuscriptExportModel, info: TitlePageInfo, wo
   if (info.program) out.push(line(info.program, social ? standard(base) : {}))
   out.push(line(info.author || '', { ...standard(base + 2), before: 2400 }))
   out.push(line(model.title, { size: social ? 16 : Math.max(base + 6, 16), bold: true, caps: social, before: 1200 }))
-  out.push(line(WORK_TYPE_LABEL[workType], { ...standard(base + 2), caps: true, before: 480 }))
-  if (info.mentor) out.push(line(`Mentor: ${info.mentor}`, { ...(social ? standard(base) : {}), before: 1800 }))
+  out.push(line(stringsOf(format).workType[workType], { ...standard(base + 2), caps: true, before: 480 }))
+  if (info.mentor) out.push(line(`${stringsOf(format).mentor}: ${info.mentor}`, { ...(social ? standard(base) : {}), before: 1800 }))
   const place = [info.city, info.year].filter(Boolean).join(', ')
   out.push(line(place ? `${place}.` : '', { ...(social ? standard(base) : {}), before: info.mentor ? 2400 : 4200 }))
   return out
@@ -387,8 +391,6 @@ export function tocIndex(sections: ReadonlyArray<{ keys: PartKey[] }>, placement
   return lastBefore + 1
 }
 
-const TOC_HINT = 'Ako se popis ne prikazuje, desnom tipkom klikni ovdje i odaberi Ažuriraj polje.'
-
 /**
  * Dokument za preuzimanje. Bez preglednika i bez mreže: isti ulaz daje isti dokument,
  * pa ga testovi raspakiraju i čitaju XML.
@@ -407,7 +409,8 @@ export function buildManuscriptDocument(
     abbreviations?: ReadonlyArray<{ abbreviation: string; expansion: string }>
   } = {},
 ): { document: Document; summary: ManuscriptDocumentSummary } {
-  const model = manuscriptToExportModel(withCitedReferences(manuscript, { style: format.citation.value.key, accessDate: format.accessDate.value }))
+  const strings = stringsOf(format)
+  const model = manuscriptToExportModel(withCitedReferences(manuscript, { style: format.citation.value.key, accessDate: format.accessDate.value, language: format.language }))
   const line = Math.round(240 * format.lineSpacing.value)
   const size = halfPoints(format.size.value)
   const font = format.font.value
@@ -421,7 +424,7 @@ export function buildManuscriptDocument(
   // ili slika postaje polje na istom mjestu kad rad ima natpise te vrste, inače ostaje kakav jest.
   const sections = model.sections
     .filter((section) => { const generated = generatedPartOf(section.title); return !(generated && 'toc' in generated) })
-    .map((section) => ({ ...section, numbered: isNumberedSection(section), keys: sectionKeys(section) }))
+    .map((section) => ({ ...section, title: localTitle(section.title, format.language ?? 'hr'), numbered: isNumberedSection(section), keys: sectionKeys(section) }))
   const removedSections = model.sections.length - sections.length
   const captionBlocks = sections
     .filter((section) => !generatedPartOf(section.title))
@@ -452,7 +455,7 @@ export function buildManuscriptDocument(
   let introAt: number | null = null
   const upper = format.chapterTitlesUppercase.value
   /** Naslov 1. razine; tiskana slova upisuju se u tekst, da ih i sadržaj i provjera vide jednako. */
-  const chapterTitle = (title: string): string => (upper ? title.toLocaleUpperCase('hr-HR') : title)
+  const chapterTitle = (title: string): string => (upper ? title.toLocaleUpperCase(strings.lang) : title)
   const sectionHeading = (title: string, numbered: boolean, breakBefore = !first): Paragraph => {
     const useNumber = numbered && format.headingNumbering.value
     const paragraph = new Paragraph({
@@ -466,21 +469,21 @@ export function buildManuscriptDocument(
     return paragraph
   }
   const pushToc = () => {
-    body.push(...tocBlock(chapterTitle('Sadržaj'), new TableOfContents('Sadržaj', {
+    body.push(...tocBlock(chapterTitle(strings.toc), new TableOfContents(strings.toc, {
       hyperlink: true,
       headingStyleRange: '1-3',
       useAppliedParagraphOutlineLevel: true,
       hideTabAndPageNumbersInWebView: true,
-      contentChildren: [new Paragraph(TOC_HINT)],
+      contentChildren: [new Paragraph(strings.tocHint)],
     }), !first))
     first = false
   }
-  const LIST_TITLE: Record<ListKind, string> = { tablica: 'Popis tablica', slika: 'Popis slika' }
+  const LIST_TITLE: Record<ListKind, string> = { tablica: strings.listTables, slika: strings.listFigures }
   const placedLists = new Set<ListKind>()
   const pushList = (kind: ListKind, title = LIST_TITLE[kind]) => {
     if (!hasCaptions[kind] || placedLists.has(kind)) return
     body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: chapterTitle(title), bold: true })] }))
-    body.push(new TableOfContents(title, { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES[kind], 1)], contentChildren: [new Paragraph(TOC_HINT)] }))
+    body.push(new TableOfContents(title, { hyperlink: true, hideTabAndPageNumbersInWebView: true, stylesWithLevels: [new StyleLevel(CAPTION_STYLES[kind], 1)], contentChildren: [new Paragraph(strings.tocHint)] }))
     placedLists.add(kind)
     first = false
   }
@@ -537,9 +540,9 @@ export function buildManuscriptDocument(
   if (tocAt >= sections.length) pushToc()
   pushLists()
   // Popis kratica: kratica, tabulator, puni naziv; studentov vlastiti "Popis kratica" ima prednost.
-  const studentAbbreviations = sections.some((section) => /^popis kratica/.test(normalizeSectionTitle(section.title)))
+  const studentAbbreviations = sections.some((section) => /^(popis kratica|list of abbreviations)/.test(normalizeSectionTitle(section.title)))
   if (options.abbreviations?.length && !studentAbbreviations) {
-    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: chapterTitle('Popis kratica'), bold: true })] }))
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, outlineLevel: 0, pageBreakBefore: !first, children: [new TextRun({ text: chapterTitle(strings.abbreviations), bold: true })] }))
     for (const item of options.abbreviations) {
       body.push(new Paragraph({ tabStops: [{ type: TabStopType.LEFT, position: cm(3) }], indent: { left: cm(3), hanging: cm(3) }, spacing: { after: 60, line }, children: [new TextRun({ text: item.abbreviation, bold: true }), new TextRun({ text: `\t${item.expansion}` })] }))
     }
@@ -568,7 +571,7 @@ export function buildManuscriptDocument(
     styles: {
       default: {
         document: {
-          run: { font, size, language: { value: 'hr-HR' } },
+          run: { font, size, language: { value: strings.lang } },
           paragraph: { spacing: { line } },
         },
         // Uz tiskana slova poglavlje je u veličini teksta (pravne upute: "font 12, TISKANA SLOVA"), inače 2 pt veće.

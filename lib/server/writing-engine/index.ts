@@ -44,7 +44,10 @@ import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import { buildSourceRepairPrompt, sourceRepairOutputTokens } from './source-repair'
 import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
 import type { ParsedWritingTask } from './request'
-import { buildSectionMessages, DRAFT_INSTRUCTION } from './section-prompt'
+import { buildSectionMessages, DRAFT_INSTRUCTION, ENGLISH_TYPOGRAPHY_PROMPT_LINE } from './section-prompt'
+import { TYPOGRAPHY_PROMPT_LINE } from '../../language/prompt-line'
+import { workLanguage } from '../../academic/work-language'
+import { CROATIAN_ABSTRACT_DIRECTIVE, ENGLISH_ADVICE_DIRECTIVE, ENGLISH_WORK_DIRECTIVE } from './english-work'
 import { buildConceptPrompt, buildScreenPrompt, CONCEPT_MAX_OUTPUT_TOKENS, screenMaxOutputTokens } from '../sources/screen-prompt'
 import { buildWebSearchPrompt, WEB_SEARCH_MAX_OUTPUT_TOKENS } from '../sources/web-search'
 
@@ -206,11 +209,38 @@ const TOO_LONG: Partial<Record<WritingTaskKind, string>> & { default: string } =
 export function buildTaskMessages(task: ParsedWritingTask['task'], ctx: EngineContext, cap: number = TASK_INPUT_CAP): TaskMessage[] {
   try {
     // Nikad iznad granice rute: manja granica služi samo mjerenju (npr. usporedba sa starom granicom u testovima).
-    return buildFitted(task, ctx, Math.min(cap, TASK_INPUT_CAP))
+    const language = languageDirective(task, ctx)
+    const limit = Math.min(cap, TASK_INPUT_CAP)
+    if (!language) return buildFitted(task, ctx, limit)
+    return withDirective(buildFitted(task, ctx, limit - language.text.length - 2), language)
   } catch (error) {
     if (error instanceof ContextTooLargeError) throw new WritingTaskInputError(TOO_LONG[task.kind] ?? TOO_LONG.default)
     throw error
   }
+}
+
+/** Zadaci čiji tekst ulazi u rad i zadaci koji studentu samo pomažu; ostali (izvori, provjere, prijepis) ne nose jezik rada. */
+const PAPER_TEXT_TASKS = new Set(['plan', 'plan_revision', 'chapter_draft', 'summary', 'summary_en', 'expand', 'improve', 'shorten', 'diagram', 'source_repair', 'ai_statement'])
+const ADVICE_TASKS = new Set(['question', 'mentor', 'coach', 'next', 'review_section', 'final_review'])
+
+interface LanguageDirective { text: string; typography: boolean }
+
+/** Uputa o jeziku za rad na engleskom (profil); hrvatski sažetak takvog rada izrijekom ostaje hrvatski. */
+function languageDirective(task: ParsedWritingTask['task'], ctx: EngineContext): LanguageDirective | null {
+  if (workLanguage(ctx.profile?.writing) !== 'en') return null
+  if (ADVICE_TASKS.has(task.kind)) return { text: ENGLISH_ADVICE_DIRECTIVE, typography: false }
+  if (!PAPER_TEXT_TASKS.has(task.kind)) return null
+  const section = ctx.manuscript.sections.find((item) => item.id === task.sectionId)
+  if (section && task.kind !== 'summary_en' && sectionRole(section.title, section.kind) === 'sazetak') return { text: CROATIAN_ABSTRACT_DIRECTIVE, typography: false }
+  return { text: ENGLISH_WORK_DIRECTIVE, typography: true }
+}
+
+function withDirective(messages: TaskMessage[], { text, typography }: LanguageDirective): TaskMessage[] {
+  return messages.map((message, index) => {
+    // Hrvatsku tipografsku uputu zamjenjuje engleska, da model ne dobije dva pravila za decimalni znak.
+    const content = typography ? message.content.replace(TYPOGRAPHY_PROMPT_LINE, ENGLISH_TYPOGRAPHY_PROMPT_LINE) : message.content
+    return { ...message, content: index === messages.length - 1 ? `${content}\n\n${text}` : content }
+  })
 }
 
 /** Specifikacija rada iz konteksta: zadana ili izračunata iz profila, struke i vrste rada. */
@@ -562,12 +592,12 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
     case 'diagram': {
       const text = task.selection?.trim() || documentText(section?.content)
       if (!section || !text.trim()) throw new WritingTaskInputError('Sekcija još nema teksta iz kojeg bi se složio dijagram.')
-      const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text })
+      const content = buildDiagramPrompt({ kind: task.diagramKind, sectionTitle: section.title, text, english: workLanguage(profile?.writing) === 'en' })
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'source_repair': {
       if (!section || !ctx.repairItems?.length) throw new WritingTaskInputError('Popravak izvora traži rečenice.')
-      const content = buildSourceRepairPrompt({ title: manuscript.title, sectionTitle: section.title, items: ctx.repairItems, sources: manuscript.sources, evidence: ctx.evidence })
+      const content = buildSourceRepairPrompt({ title: manuscript.title, sectionTitle: section.title, items: ctx.repairItems, sources: manuscript.sources, evidence: ctx.evidence, english: workLanguage(profile?.writing) === 'en' })
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'mentor_photo':
@@ -575,10 +605,12 @@ function buildFitted(task: ParsedWritingTask['task'], ctx: EngineContext, cap: n
       return fitToCap((): TaskMessage[] => [{ role: 'user', content: buildMentorPhotoPrompt(manuscript) }], [], cap)
     case 'ai_statement': {
       const { need, evidence } = aiStatementNeed(profile)
-      const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters })].join('\n')
+      const content = [`RAD: ${manuscript.title || 'rad bez konačnog naslova'}`, '', buildStatementInstruction({ need, evidence, draftedChapters: ctx.draftedChapters, total: ctx.totalChapters, english: workLanguage(profile?.writing) === 'en' })].join('\n')
       return fitToCap((): TaskMessage[] => [{ role: 'user', content }], [], cap)
     }
     case 'final_review': {
+      // Prolaz pregleda dugog rada: tekst je već podijeljen (lib/manuscript/final-review), pa se ne reže.
+      if (ctx.reviewScope) return fitToCap((): TaskMessage[] => buildAuditMessages({ manuscript, plan: ctx.plan, body: [], profile, overlay, pass: { scope: ctx.reviewScope!, text: ctx.chapterText } }), [], cap)
       const body = assembleBody(manuscript, ctx.proposed, { includeSummary: true })
       return fitToCap((limits) => buildAuditMessages({ manuscript, plan: ctx.plan, body, profile, overlay, bodyChars: limits.bodyChars }), ['bodyChars'], cap)
     }

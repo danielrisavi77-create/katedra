@@ -99,7 +99,7 @@ export function parseDiagramText(paragraph: string): TiptapNode | null {
   if (!head) return null
   const alt = /^Opis:\s*(.*)$/.exec(lines[lines.length - 1])?.[1]
   const rest = alt === undefined ? lines : lines.slice(0, -1)
-  const source = /^Izvor:\s*(.*)$/.exec(rest[rest.length - 1])
+  const source = /^(?:Izvor|Source):\s*(.*)$/.exec(rest[rest.length - 1])
   const body = rest.slice(1, -1)
   if (!source || !body.length || !body.every((line) => line.startsWith('|'))) return null
   const node = diagramNode({ caption: head[2], source: source[1], kind: head[1] as DiagramKind, rows: parsePastedTable(withoutHeaderRow(body).join('\n')), alt, colors: colors ?? undefined })
@@ -120,10 +120,19 @@ export function isValidDiagramNode(value: Record<string, unknown>): boolean {
 }
 
 /** Opis dijagrama riječima: studentov ako ga je napisao, inače svi podaci redom (za Word i čitače zaslona). */
-export function diagramAlt(data: DiagramData): string {
+export function diagramAlt(data: DiagramData, language?: 'en'): string {
   if (data.alt) return data.alt
   const pair = ([a, b]: string[]) => (b ? `${a}: ${b}` : a)
   const list = data.rows
+  if (language === 'en') {
+    switch (data.kind) {
+      case 'tijek': return `Flowchart. Steps in order: ${list.map((row, index) => `${index + 1}. ${pair(row)}`).join('; ')}.`
+      case 'hijerarhija': return `Hierarchy. ${list.map((row) => `Level ${row[0]}: ${row[1]}`).join('; ')}.`
+      case 'uzrok': return `Causes and effects. ${list.map((row) => `${row[0]} leads to: ${row[1]}`).join('; ')}.`
+      case 'crta': return `Timeline. ${list.map(pair).join('; ')}.`
+      case 'matrica': return `2 x 2 matrix. ${list.map(pair).join('. ')}.`
+    }
+  }
   switch (data.kind) {
     case 'tijek': return `Dijagram tijeka. Koraci redom: ${list.map((row, index) => `${index + 1}. ${pair(row)}`).join('; ')}.`
     case 'hijerarhija': return `Hijerarhija. ${list.map((row) => `Razina ${row[0]}: ${row[1]}`).join('; ')}.`

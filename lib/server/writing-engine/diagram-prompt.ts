@@ -13,10 +13,10 @@ export const DIAGRAM_SHAPE: Record<DiagramKind, string> = {
   matrica: 'točno četiri retka [naziv polja, "stavka; stavka"]: gore lijevo, gore desno, dolje lijevo, dolje desno',
 }
 
-export function buildDiagramPrompt(input: { kind?: DiagramKind; sectionTitle: string; text: string }): string {
+export function buildDiagramPrompt(input: { kind?: DiagramKind; sectionTitle: string; text: string; english?: boolean }): string {
   const kinds = input.kind ? [input.kind] : Object.keys(DIAGRAM_SHAPE) as DiagramKind[]
   return [
-    'Pripremaš podatke za dijagram u akademskom radu na hrvatskom jeziku. Ne pišeš tekst rada.',
+    `Pripremaš podatke za dijagram u akademskom radu na ${input.english ? 'engleskom' : 'hrvatskom'} jeziku. Ne pišeš tekst rada.`,
     DATA_RULE,
     DIAGRAM_TASK_LINE,
     'Koristi samo pojmove, brojke, godine i veze koje u tekstu pišu. Ništa ne dodaj iz vlastitog znanja i ne zaključuj o uzročnosti koju tekst ne tvrdi.',

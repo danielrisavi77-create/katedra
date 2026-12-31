@@ -9,6 +9,7 @@
  * preglednik (paper-spec u lib/server ne smije, vidi bundle-guard.test.ts).
  */
 
+import { workLanguage } from './work-language'
 import { citationLayout, manuscriptCitationStyle, type CitationLayout } from './citation-style'
 import type { DoctrineProfileHint } from './profile-hint'
 import { normalizeSectionTitle } from './section-roles'
@@ -122,6 +123,8 @@ export interface DocumentFormat {
   figureCaption: Sourced<CaptionPosition>
   /** Pravilo profila o bojama i izgledu prikaza; ima prednost pred izborom studenta. */
   displayRule?: DisplayRule
+  /** Samo za rad na engleskom (profil writing.language): stalni nizovi, zapisi literature i brojke na engleskom. */
+  language?: 'en'
 }
 
 /**
@@ -229,6 +232,7 @@ export function resolveDocumentFormat(facts: DocumentFacts, meta: { citationStyl
     tableCaption: fromProfile(facts.captions?.table, 'above'),
     figureCaption: fromProfile(facts.captions?.figure, 'above'),
     ...(facts.displayRule ? { displayRule: facts.displayRule } : {}),
+    ...(workLanguage(facts.hint?.writing) === 'en' ? { language: 'en' as const } : {}),
   }
 }
 

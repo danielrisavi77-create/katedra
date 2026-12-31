@@ -102,7 +102,7 @@ export function parseTableText(paragraph: string): TiptapNode | null {
 
 const PIPE_ROW = /^\|.*\|$/
 const SEPARATOR_ROW = /^\|(?:\s*:?-{2,}:?\s*\|)+$/
-const NUMBERED_CAPTION = /^(?:Tablica|Tabela)\s+\d+(?:\.\d+)*\s*[.:]?(?:\s+(\S[^\n]*))?$/
+const NUMBERED_CAPTION = /^(?:Tablica|Tabela|Table)\s+\d+(?:\.\d+)*\s*[.:]?(?:\s+(\S[^\n]*))?$/
 
 /** Odlomak samo od običnog teksta; null kad ima fusnotu, oznake ili poveznicu, koje ćelija ne bi sačuvala. */
 function plainParagraph(node: TiptapNode | undefined): string | null {
@@ -135,7 +135,7 @@ export function withMarkdownTables(nodes: readonly TiptapNode[]): TiptapNode[] {
     const caption = NUMBERED_CAPTION.exec(plainParagraph(out[out.length - 1]) ?? '')
     const captionFits = caption !== null && (caption[1] ?? '').length <= TABLE_LIMITS.captionChars
     if (captionFits) out.pop()
-    const source = /^Izvor:\s*([^\n]*)$/.exec(plainParagraph(nodes[index + 1]) ?? '')
+    const source = /^(?:Izvor|Source):\s*([^\n]*)$/.exec(plainParagraph(nodes[index + 1]) ?? '')
     const sourceFits = source !== null && source[1].length <= TABLE_LIMITS.captionChars
     if (sourceFits) index += 1
     out.push(tableNode({ caption: captionFits ? caption[1] ?? '' : '', source: sourceFits ? source[1] : '', rows }))

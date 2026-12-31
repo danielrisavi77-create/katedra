@@ -146,11 +146,17 @@ export function keyOrder(text: string, sources: readonly KeySource[]): number[] 
 /** Broj u popisu po indeksu izvora. */
 export const numbersFrom = (order: readonly number[]): Map<number, number> => new Map(order.map((index, position) => [index, position + 1]))
 
+/** Isto pravilo kao authorKey (lib/academic/source-names.ts), s engleskim veznikom i kraticom. */
+function englishAuthorKey(families: readonly string[]): string | null {
+  if (families.length >= 3) return `${families[0]} et al.`
+  return families.length ? families.join(' and ') : null
+}
+
 /**
  * Tekst za čitatelja: ključevi postaju brojevi brojčanog stila, a u autor-godina stilu (student je promijenio stil) "(Horvat, 2020)".
  * Zagrada s ključem kojeg nema među izvorima ostaje kakva jest: vidljiv nedostatak je bolji od krivog broja.
  */
-export function renderCitationKeys(text: string, sources: readonly KeySource[], numbers: ReadonlyMap<number, number>, style: string | null | undefined): string {
+export function renderCitationKeys(text: string, sources: readonly KeySource[], numbers: ReadonlyMap<number, number>, style: string | null | undefined, language?: 'en'): string {
   const family = numericFamily(style)
   const colon = /^(?:fpzg|autor-godina|pravo-social-author)$/.test(knownCitationKey(style) ?? 'fpzg')
   let out = ''
@@ -164,8 +170,10 @@ export function renderCitationKeys(text: string, sources: readonly KeySource[], 
         .join(group.items.some((item) => item.locator) ? '; ' : ', ')
       : group.items.map((item) => {
         const source = sources[item.index as number]
-        const head = [authorKey(familyNames(normalizeAuthorList(source.authors)), /^fpzg/i.test(style ?? '')) ?? source.title, source.year?.trim() || 'b.g.'].join(', ')
-        return item.locator ? `${head}${colon ? `: ${item.locator.replace(/^str\.\s*/i, '')}` : `, ${item.locator}`}` : head
+        const families = familyNames(normalizeAuthorList(source.authors))
+        const names = language === 'en' ? englishAuthorKey(families) : authorKey(families, /^fpzg/i.test(style ?? ''))
+        const head = [names ?? source.title, source.year?.trim() || (language === 'en' ? 'n.d.' : 'b.g.')].join(', ')
+        return item.locator ? `${head}${colon ? `: ${item.locator.replace(/^(?:str|pp?)\.\s*/i, '')}` : `, ${item.locator}`}` : head
       }).join('; ')
     out += text.slice(last, group.at) + (family === 'ieee' ? `[${inner}]` : `(${inner})`)
     last = group.at + group.raw.length
