@@ -1,8 +1,11 @@
+import { randomBytes } from 'node:crypto'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { screenedSource, TEST_SCREENING_ENV } from '../server/sources/__fixtures__/signed-screen'
 import { createManuscript, createSection, plainTextDocument } from '../manuscript/model'
-import type { AutopilotPlan } from '../manuscript/autopilot'
+import { parseAuditResponse, type AutopilotPlan } from '../manuscript/autopilot'
+import { getModelSpec } from '../server/ai/model-registry'
 import type { ManuscriptV1 } from '../manuscript/types'
 import { KATEDRA_SYSTEM_BOUNDARY } from '../server/writing-engine/system-boundary'
 import { MENTOR_ACK_STATEMENT_VERSION } from '../academic-suite/process-facts'
@@ -1805,5 +1808,104 @@ describe('odrezan odgovor modela na serveru', () => {
     const failure = await built.execute(analizaStep()).catch((error: unknown) => error)
     expect(failure).toMatchObject({ name: 'TruncatedAnswerError', billed: { output: '', provider: 'anthropic', usage: { inputTokens: 100, outputTokens: 200 } } })
     expect(JSON.stringify(failure)).not.toContain('Pola reče')
+  })
+})
+
+describe('autopilot: cijeli rad u jednom razgovoru (pipelineVersion 3)', () => {
+  const STARTED = '2026-09-08T17:59:00.000Z'
+  const spec3 = (m = manuscript7(), options: Parameters<typeof prepareAutopilotSpec>[2] = {}) => {
+    const prepared = prepareAutopilotSpec(approved(), m, { wholePaper: { startedAt: STARTED }, ...options })
+    if (prepared.ok === false) throw new Error(prepared.error)
+    return prepared.spec
+  }
+  const PAPER = {
+    schemaVersion: 1 as const, provider: 'anthropic', status: 'incomplete' as const, sourceIds: ['src-1'], sources: [], changes: [],
+    texts: [{ sectionId: 'sec-uvod', text: 'Uvod iz rada.' }, { sectionId: 'sec-analiza', text: 'Analiza iz rada.' }],
+    unchecked: [{ place: '', reason: 'Pisanje je prekinuto prije kraja.' }, { place: 'Udio je 40 %.', reason: 'Izvor nije dostupan.' }],
+  }
+  const first = (): AgentStepResultPayloadV1 => ({ ...delivered('sec-uvod', 5, 'Uvod iz rada.'), wholePaper: PAPER })
+  const run3 = (results: AgentStepResultPayloadV1[], over: Partial<AutopilotExecutorInput> = {}) => {
+    const fixture = executionRecoveryFixture()
+    const m = manuscript7()
+    return { fixture, ...executor({ db: fixture.db as never, manuscript: m, spec: spec3(m), results, ...over }) }
+  }
+
+  it('bira se samo kad je uključen i kad run piše cijeli rad', () => {
+    expect(spec3()).toMatchObject({ pipelineVersion: 3, startedAt: STARTED })
+    expect(spec7()).toMatchObject({ pipelineVersion: 2 })
+    expect(spec3(manuscript7(), { wholePaper: null }).pipelineVersion).toBe(2)
+    expect(spec3(manuscript7(), { excludeSectionIds: ['sec-uvod'] })).toMatchObject({ pipelineVersion: 2 })
+    // Rad s više vlastitih izvora nego što ih zapis rada prima odbija se prije trošenja, ne pri pohrani.
+    const full = manuscript7()
+    full.sources = Array.from({ length: 151 }, (_, n) => ({ ...full.sources[0], id: `izvor-${n}` }))
+    expect(spec3(full).pipelineVersion).toBe(2)
+  })
+
+  it('zamrznuti zapis čita se jednako, a krivotvoren trenutak ili tijek odbija', () => {
+    const m = manuscript7()
+    const stored = JSON.parse(JSON.stringify(spec3(m)))
+    expect(readAutopilotSpec(stored, m)).toEqual(stored)
+    expect(() => readAutopilotSpec({ ...stored, startedAt: 'jučer' }, m)).toThrow()
+    expect(() => readAutopilotSpec({ ...stored, pipelineVersion: 4 }, m)).toThrow()
+  })
+
+  it('ostala poglavlja uzimaju svoj tekst iz rada bez modela i naplate', async () => {
+    const { execute, allowUnbilledVerified, fixture, writer } = run3([first()])
+    const current = step({ agent: 'writing', order: 6, sectionId: 'sec-analiza' })
+    const result = await execute(current)
+    expect(result).toMatchObject({ output: 'Analiza iz rada.', provider: 'anthropic', usage: { inputTokens: 0, outputTokens: 0 } })
+    expect(allowUnbilledVerified(current, result)).toBe(true)
+    expectNothingStarted(fixture)
+    expect(writer.run).not.toHaveBeenCalled()
+  })
+
+  it('nenapisano poglavlje nije tekst rada, a završni pregled ga navodi uz nepotvrđena mjesta', async () => {
+    const { execute } = run3([first()])
+    expect(await execute(step({ agent: 'writing', order: 7, sectionId: 'sec-zakljucak' }))).toMatchObject({ provider: AUTOPILOT_PROVIDER })
+    const review = await execute(step({ agent: 'review', order: 10 }))
+    const audit = parseAuditResponse(String(review.output))
+    expect(audit).toMatchObject({ ok: true, findings: [{ severity: 'kriticno', place: '3. Zaključak' }, { place: 'Cijeli rad' }, { quote: 'Udio je 40 %.' }] })
+  })
+
+  it('pravila povučena usred leasea zaustavljaju sljedeći odsječak', async () => {
+    const usage = { inputTokens: 1000, outputTokens: 100, cachedInputTokens: 0, cacheWriteInputTokens: 0 }
+    // Dug nesažimljiv odgovor popuni odsječak, pa sljedeći potez traži novi.
+    const noise = randomBytes(600_000).toString('hex')
+    const turn = vi.fn(async () => ({ ok: true as const, stop: 'tool_use' as const, usage, searches: 0, content: [{ type: 'text', text: noise }, { type: 'tool_use', id: '1', name: 'predaj_dio', input: { naslov: 'Uvod', tekst: 'Uvodni tekst.' } }] }))
+    const loadGenerationPolicy = vi.fn(async () => (loadGenerationPolicy.mock.calls.length > 1 ? 'unavailable' as const : 'allowed' as const))
+    const { execute, fixture } = run3([], { loadGenerationPolicy, wholePaper: { model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '', turn, enabled: () => true } })
+    await expect(execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    expect(loadGenerationPolicy).toHaveBeenCalledTimes(2)
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('isključena zastavica ne pokreće ni ne naplaćuje pisanje', async () => {
+    const turn = vi.fn()
+    const { execute, fixture } = run3([], { wholePaper: { model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '', turn, enabled: () => false } })
+    await expect(execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))).rejects.toMatchObject({ code: 'provider_capability_unavailable' })
+    expect(turn).not.toHaveBeenCalled()
+    expectNothingStarted(fixture)
+  })
+
+  it('prvi korak predaje cijeli rad, a pisac dobiva studentove izvore i plan', async () => {
+    const hand = (id: string, naslov: string, tekst: string) => ({ type: 'tool_use', id, name: 'predaj_dio', input: { naslov, tekst } })
+    const usage = { inputTokens: 1000, outputTokens: 100, cachedInputTokens: 0, cacheWriteInputTokens: 0 }
+    const long = Array(6000).fill('riječ').join(' ')
+    const requests: string[] = []
+    const turns = [
+      { ok: true as const, stop: 'tool_use' as const, usage, searches: 0, content: [hand('1', 'Uvod', 'Uvodni tekst.'), hand('2', 'Analiza', long), hand('3', 'Zaključak', 'Zaključni tekst.')] },
+      { ok: true as const, stop: 'end_turn' as const, usage, searches: 0, content: [{ type: 'text', text: 'gotovo' }] },
+      { ok: true as const, stop: 'end_turn' as const, usage, searches: 0, content: [{ type: 'text', text: '{"neprovjereno":[]}' }] },
+    ]
+    const { execute, fixture } = run3([], { wholePaper: {
+      model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '', enabled: () => true,
+      turn: async (request) => { requests.push(JSON.stringify(request.messages[0])); return turns.shift()! },
+    } })
+    const result = await execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
+    expect(result).toMatchObject({ output: 'Uvodni tekst.', provider: 'anthropic', sectionId: 'sec-uvod', wholePaper: { status: 'checked', texts: [{}, { sectionId: 'sec-analiza' }, { sectionId: 'sec-zakljucak' }] } })
+    expect(requests[0]).toContain('Socijalna Europa i građani')
+    expect(requests[0]).toContain('Uvjetna potpora')
+    expect(fixture.debitCount()).toBe(1)
+    expect(verifyAutopilotResult({ ...result, agent: 'writing' }, { step: { agent: 'writing' } }).status).toBe('verified')
   })
 })

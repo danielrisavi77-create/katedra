@@ -145,6 +145,30 @@ isključen i studio piše iz preglednika kao i dosad.
   `CITATION_CHUNK_CHARS`) mijenja otisak koraka i broj dijelova provjere citata, a time i ključeve dijelova. Korak
   pokrenut prije takve objave i oporavljen poslije nje javlja sukob identiteta i ostaje u rekoncilijaciji. Prije
   objave takve promjene uz uključen `KATEDRA_SERVER_AUTOPILOT` runove u tijeku treba dovršiti ili otkazati.
+- **Cijeli rad u jednom razgovoru (`pipelineVersion: 3`).** Uključuje ga `KATEDRA_WHOLE_PAPER=true` uz server autopilot i
+  Anthropic ključ (`lib/server/writing-agent/availability.ts`); zadano je isključen. Server verziju bira pri pokretanju i
+  zamrzava je u kontekst zajedno s `startedAt`. Run koji preskače sekcije, već ima tekst poglavlja ili nosi vlastite podatke
+  studenta ostaje na verziji 2.
+  - Rad nastaje u prvom koraku `writing` (`lib/agents/whole-paper.ts`); ostali koraci poglavlja preuzimaju svoj tekst iz
+    `wholePaper` tog rezultata bez modela i bez naplate, a `review` iz njega slaže nalaze. Sažetak i izjava ostaju koraci modela.
+  - Razgovor je podijeljen na odsječke. Svaki ima svoj ključ (`run:step:attempt:rad:n`), rezervaciju, naplatu i spremljen
+    odgovor. Lease koji ne stigne do kraja vraća korak u red na istom pokušaju, a sljedeći nastavlja od zadnjeg odsječka.
+  - Otisak odsječka je samo njegova oznaka jer razgovor ovisi o odgovorima modela. Odsječak koji je počeo, a nema odgovora,
+    piše se ponovno pod zamjenskim ključem (`:r1`, `:r2`) i nije naplaćen. Zabilježen odgovor bez
+    potvrđene pohrane od svojeg pokretanja dobiva 20 min da se potvrdi. Nakon toga se trajno odbacuje (`recoverRecorded`), pa
+    svaki lease dolazi do iste zamjene i naplaćuje se samo ona. Prolazan kvar naplate čeka; pisanje zaustavlja samo
+    `insufficient_balance`.
+  - Pravila fakulteta i zastavica čitaju se prije svakog novog odsječka. Prekid nakon prvog predanog dijela isporučuje ono što
+    postoji (`status: 'incomplete'`), a prije njega blokira korak uz zapisanu potrošnju.
+  - Izvori koje je pisac našao u rezultatu su neprovjereni i bez presude o relevantnosti. Tvrdnja „provjereno” znači samo da je
+    pisac tekst usporedio s izvorima; tehničku provjeru dokumenta i dalje radi isključivo Lekta.
+  - Nečitljiv popis provjere znači `status: 'unchecked'`. Rad čiji zapis nije ispravan ne pohranjuje se kao uspjeh, a rad s više
+    od 150 vlastitih izvora ostaje na verziji 2.
+  - Otvoreno prije uključivanja: gašenje i ponovno paljenje zastavice usred runa i promjena modela usred runa nisu pokriveni
+    (plaćeni odsječci tada ne nastavljaju razgovor), a studio još ne prikazuje izvore i popis provjere iz `wholePaper`.
+  - Objava koja mijenja upute ili alate pisca usred runa može prekinuti razgovor: prije nje dovrši ili otkaži runove u tijeku.
+  - Trošak u probama bio je veći od sadašnjih proračuna Passa (Lekta, `katedra_pass_budgets`). Prije uključivanja treba odluka
+    vlasnika o proračunu i o pravilu fakulteta za završne i diplomske radove.
 - Rezultat koraka je privatni privremeni payload kao i drugi agent rezultati. Studio ga čita
   (`GET /api/agent-runs/[runId]`) i nudi kao prijedlog; sekcija koja u rukopisu već ima tekst ne
   nudi se ponovno. Zaustavljanje je `cancel`, pauza i nastavak koriste postojeće rute.

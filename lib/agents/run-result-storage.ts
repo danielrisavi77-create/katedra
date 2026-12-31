@@ -2,6 +2,7 @@ import { trackedPayloadUpload } from './tracked-upload'
 import { isAutopilotChecks, type AutopilotChecksV1 } from './autopilot-checks'
 import { isSourceRepairLog } from '../manuscript/source-repair/record'
 import type { SourceRepairLog } from '../manuscript/source-repair/types'
+import { isWholePaper, type WholePaperV1 } from '../manuscript/whole-paper'
 import { isAnswerNotes } from '../academic/answer-notes'
 import { isAgentId, type AgentCitationCheckV1, type AgentPolicyNoticeV1, type AgentResultV1, type CitationEvidence, type ClaimEvidence, type ClaimSupportVerification, type UsageRecord, type VerificationResultV1 } from './contracts'
 import type { AgentStepRecord } from './run-state'
@@ -50,6 +51,8 @@ export interface AgentStepResultPayloadV1 {
   answerNotes?: string[]
   /** Autopilot: popravci izvora (vidi AgentResultV1.sourceRepair). */
   sourceRepair?: SourceRepairLog
+  /** Autopilot: cijeli rad (vidi AgentResultV1.wholePaper). */
+  wholePaper?: WholePaperV1
   createdAt: string
   expiresAt: string
 }
@@ -138,9 +141,12 @@ export async function storeAgentStepResult(
     ...(isAutopilotChecks(input.result.autopilotChecks) ? { autopilotChecks: input.result.autopilotChecks } : {}),
     ...(isAnswerNotes(input.result.answerNotes) && input.result.answerNotes.length ? { answerNotes: input.result.answerNotes } : {}),
     ...(isSourceRepairLog(input.result.sourceRepair) ? { sourceRepair: input.result.sourceRepair } : {}),
+    ...(isWholePaper(input.result.wholePaper) ? { wholePaper: input.result.wholePaper } : {}),
     createdAt,
     expiresAt,
   }
+  // Ostala poglavlja nastaju iz ovog zapisa: odbačen bez greške ostavio bi plaćen rad nenapisanim.
+  if (input.result.wholePaper !== undefined && !payload.wholePaper) return { ok: false, error: 'Napisani rad nema ispravan oblik za pohranu.' }
   let body: Uint8Array = new TextEncoder().encode(JSON.stringify(payload))
   if (body.byteLength > MAX_RESULT_BYTES) return { ok: false, error: 'Rezultat agenta je prevelik za privremenu pohranu.' }
   const bucket = input.bucket || DEFAULT_BUCKET
@@ -264,6 +270,7 @@ function validatePayload(value: Record<string, unknown>, entry: RunPayloadManife
   if (value.autopilotChecks !== undefined && !isAutopilotChecks(value.autopilotChecks)) return null
   if (value.answerNotes !== undefined && !isAnswerNotes(value.answerNotes)) return null
   if (value.sourceRepair !== undefined && !isSourceRepairLog(value.sourceRepair)) return null
+  if (value.wholePaper !== undefined && !isWholePaper(value.wholePaper)) return null
   if (typeof value.createdAt !== 'string' || !isActiveTemporaryPayload(value.expiresAt, now)) return null
   return value as unknown as AgentStepResultPayloadV1
 }

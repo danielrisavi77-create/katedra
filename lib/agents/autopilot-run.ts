@@ -57,6 +57,7 @@ import {
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { repairServerChapter, type ServerRepair } from './autopilot-source-repair'
+import { CHAPTER_NOT_WRITTEN, deliveredPaper, paperAudit, paperChapter, validStartedAt, wholePaperBrief, wholePaperFits, WHOLE_PAPER_PIPELINE_VERSION } from './autopilot-whole-paper'
 import { AgentBillingReconciliationError } from './billing-errors'
 import { SERVER_AUTOPILOT_EVIDENCE_CHARS, SERVER_AUTOPILOT_PROVIDER } from '../manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../manuscript/types'
@@ -79,6 +80,7 @@ import type { ProviderExecutionContext } from './provider-execution-recovery.ser
 import type { AgentStepRecord } from './run-state'
 import type { AgentStepResultPayloadV1 } from './run-result-storage'
 import { AgentStepBlockedError, TruncatedAnswerError } from './step-errors'
+import { runWholePaper, WHOLE_PAPER_MAX_COST_USD, WHOLE_PAPER_TURN_MIN_MS, type WholePaperRun } from './whole-paper'
 
 export const AUTOPILOT_RUN_SCHEMA_VERSION = 1
 /**
@@ -132,8 +134,10 @@ export interface AutopilotRunSpecV1 {
    * ponovno naplatilo. Bez polja (stariji runovi) nista se ne preskace.
    */
   excludeSectionIds?: string[]
-  /** 2 = RP7 (pisanje po potpoglavlju i provjere). Bez polja stari tijek (jedan poziv po poglavlju, bez provjera). */
-  pipelineVersion?: 2
+  /** 2 = RP7 (pisanje po potpoglavlju i provjere), 3 = cijeli rad u jednom razgovoru. Bez polja stari tijek (jedan poziv po poglavlju, bez provjera). */
+  pipelineVersion?: 2 | 3
+  /** Samo uz 3: trenutak pokretanja sa servera (ISO); iz njega je datum pristupa izvorima, isti pri svakom nastavku. */
+  startedAt?: string
   /**
    * Odlomci punog teksta po poglavlju (sectionId -> odlomci), zamrznuti pri pokretanju: ulaze u nacrt, potpoglavlja i
    * provjeru citata tog poglavlja i u mjerenje pokrivenosti. Samo poglavlja koja run pise i samo izvori s popisa rada.
@@ -170,7 +174,7 @@ export function autopilotPlanRevision(manuscript: ManuscriptV1, plan: AutopilotP
  * Plan iz studija prolazi isti parser i iste granice kao kontekst zadatka u /api/chat. Sekcije za
  * pisanje racuna server iz rukopisa; klijent ih ne bira.
  */
-export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1, options: { excludeSectionIds?: unknown; evidence?: unknown; legacyPipeline?: boolean } = {}):
+export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1, options: { excludeSectionIds?: unknown; evidence?: unknown; legacyPipeline?: boolean; wholePaper?: { startedAt: string } | null } = {}):
   | { ok: true; spec: AutopilotRunSpecV1 }
   | { ok: false; status: 400 | 409 | 413; error: string } {
   const exclusion = parseExcludedSections(options.excludeSectionIds)
@@ -196,12 +200,13 @@ export function prepareAutopilotSpec(rawPlan: unknown, manuscript: ManuscriptV1,
   if (sectionIds.length > AUTOPILOT_MAX_SECTIONS) return { ok: false, status: 413, error: 'Rad ima previše praznih dijelova za jedno pokretanje.' }
   const evidence = parseAutopilotEvidence(options.evidence, manuscript, sectionIds)
   if (evidence.ok === false) return evidence
+  const whole = !options.legacyPipeline && options.wholePaper && wholePaperFits(manuscript, excluded.length, sectionIds.filter((id) => isChapterSection(manuscript, id))) ? options.wholePaper : null
   return {
     ok: true,
     spec: {
       schemaVersion: 1, kind: 'autopilot', plan, planRevision: autopilotPlanRevision(manuscript, plan), sectionIds,
       ...(excluded.length ? { excludeSectionIds: excluded } : {}),
-      ...(options.legacyPipeline ? {} : { pipelineVersion: AUTOPILOT_PIPELINE_VERSION }),
+      ...(whole ? { pipelineVersion: WHOLE_PAPER_PIPELINE_VERSION, startedAt: whole.startedAt } : options.legacyPipeline ? {} : { pipelineVersion: AUTOPILOT_PIPELINE_VERSION }),
       ...(evidence.value ? { evidence: evidence.value } : {}),
     },
   }
@@ -264,10 +269,12 @@ export function readAutopilotSpec(raw: unknown, manuscript: ManuscriptV1): Autop
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new AutopilotContextError('Kontekst autopilota nije valjan.')
   const value = raw as Record<string, unknown>
   if (value.schemaVersion !== AUTOPILOT_RUN_SCHEMA_VERSION || value.kind !== 'autopilot') throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
-  if (value.pipelineVersion !== undefined && value.pipelineVersion !== AUTOPILOT_PIPELINE_VERSION) throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
+  const whole = value.pipelineVersion === WHOLE_PAPER_PIPELINE_VERSION && validStartedAt(value.startedAt) ? { startedAt: value.startedAt } : null
+  if (value.pipelineVersion !== undefined && value.pipelineVersion !== AUTOPILOT_PIPELINE_VERSION && !whole) throw new AutopilotContextError('Kontekst autopilota nije podržane verzije.')
   const legacyPipeline = value.pipelineVersion === undefined
-  const prepared = prepareAutopilotSpec(value.plan, manuscript, { excludeSectionIds: value.excludeSectionIds, evidence: value.evidence, legacyPipeline })
+  const prepared = prepareAutopilotSpec(value.plan, manuscript, { excludeSectionIds: value.excludeSectionIds, evidence: value.evidence, legacyPipeline, wholePaper: whole })
   if (prepared.ok === false) throw new AutopilotContextError(prepared.status === 409 ? prepared.error : 'Plan u kontekstu autopilota nije valjan.')
+  if (value.pipelineVersion !== prepared.spec.pipelineVersion) throw new AutopilotContextError('Kontekst autopilota ne odgovara zamrznutom rukopisu.')
   if (value.planRevision !== prepared.spec.planRevision) throw new AutopilotContextError('Plan ili rukopis promijenili su se nakon pokretanja autopilota.')
   // Zamrznuti odlomci moraju biti upravo kanonski oblik (redoslijed, bez praznih): drugaciji zapis nije nastao ovdje.
   if (JSON.stringify(value.evidence ?? null) !== JSON.stringify(prepared.spec.evidence ?? null)) throw new AutopilotContextError('Odlomci izvora u kontekstu autopilota nisu valjani.')
@@ -284,7 +291,9 @@ export function readAutopilotSpec(raw: unknown, manuscript: ManuscriptV1): Autop
 }
 
 export type AutopilotStepPlan =
-  | { mode: 'deterministic'; output: string }
+  /** `provider`: korak bez poziva modela čiji je tekst model već napisao (poglavlje iz cijelog rada). */
+  | { mode: 'deterministic'; output: string; provider?: string }
+  | { mode: 'whole_paper'; chapterIds: string[] }
   | { mode: 'model'; task: WritingTask; context: Omit<WritingTaskContext, 'manuscript'>; maxOutputTokens: number; role: ModelRole; generation: boolean }
 
 interface DeliveredSection { sectionId: string; text: string; order: number }
@@ -325,6 +334,8 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
   const delivered = deliveredSections(input.results, { runId: input.runId, projectId: manuscript.projectId, beforeOrder: step.order })
   const proposed = proposedFrom(delivered)
   const chapterIds = spec.sectionIds.filter((id) => isChapterSection(manuscript, id))
+  const wholePaper = spec.pipelineVersion === WHOLE_PAPER_PIPELINE_VERSION
+  const written = wholePaper ? deliveredPaper(input.results, { runId: input.runId, projectId: manuscript.projectId }) : null
   switch (step.agent) {
     case 'intake': {
       const summaries = spec.sectionIds.length - chapterIds.length
@@ -334,19 +345,21 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
       const total = manuscript.sources.length
       const verified = manuscript.sources.filter((source) => source.verified).length
       const withPassages = Object.keys(spec.evidence ?? {}).length
+      const own = wholePaper ? 'Uz njih pisac sam traži i čita nove; svaki ostaje označen dok ga ne pregledaš.' : 'Ne dodajem izvore koje nemaš.'
       const passages = withPassages ? ` Odlomci punog teksta zamrznuti su za ${withPassages} od ${chapterIds.length} poglavlja.` : ''
-      return { mode: 'deterministic', output: total ? `${total} izvora na popisu, ${verified} tvoje provjereno. Ne dodajem izvore koje nemaš.${passages}` : 'Nema dodanih izvora. Uvod i zaključak pišem bez citata; poglavlja tijela trebaju izvore i bez njih staju prije pisanja.' }
+      return { mode: 'deterministic', output: total ? `${total} izvora na popisu, ${verified} tvoje provjereno. ${own}${passages}` : wholePaper ? 'Nema dodanih izvora. Pisac ih sam traži i čita tijekom pisanja.' : 'Nema dodanih izvora. Uvod i zaključak pišem bez citata; poglavlja tijela trebaju izvore i bez njih staju prije pisanja.' }
     }
     case 'structure': {
       const count = spec.plan.chapters.length
       // Procjena građe naspram opsega plana: student vidi razliku prije pisanja (savjetodavno, ne mijenja opseg).
-      const note = planEvidenceNote(planEvidenceEstimate(spec.plan, manuscript.sources, { passages: Object.values(spec.evidence ?? {}).flat() }))
+      const note = wholePaper ? '' : planEvidenceNote(planEvidenceEstimate(spec.plan, manuscript.sources, { passages: Object.values(spec.evidence ?? {}).flat() }))
       return { mode: 'deterministic', output: `${count} ${count === 1 ? 'dio' : 'dijelova'}, oko ${planTotalPages(spec.plan)} str. Struktura je postavljena prema planu prije pokretanja.${note ? ` ${note}` : ''}` }
     }
     case 'planning':
       return { mode: 'deterministic', output: `${PLAN_JSON_OPEN}${JSON.stringify(spec.plan)}${PLAN_JSON_CLOSE}` }
     case 'citation': {
       const chapters = delivered.filter((item) => isChapterSection(manuscript, item.sectionId)).length
+      if (wholePaper && chapters) return { mode: 'deterministic', output: `Napisano ${chapters} od ${chapterIds.length} poglavlja. ${written?.paper.status === 'checked' ? 'Pisac je tvrdnje i stranice provjerio prema izvorima' : 'Provjera prema izvorima nije dovršena'}; otvorena mjesta su u završnom pregledu.` }
       return { mode: 'deterministic', output: chapters ? `Napisano ${chapters} od ${chapterIds.length} poglavlja. Citate svakog poglavlja AI je provjerio odmah nakon pisanja; nalazi su uz poglavlje.` : 'Nijedno poglavlje nije napisano, nema citata za provjeru.' }
     }
     case 'writing': {
@@ -363,6 +376,11 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
         if (!assembleBody(manuscript, proposed).length) return { mode: 'deterministic', output: 'Nema poglavlja iz kojih bi se pisao sažetak.' }
         return model({ kind: 'summary', sectionId }, { plan: spec.plan, proposed }, true)
       }
+      if (wholePaper) {
+        if (sectionId === chapterIds[0]) return { mode: 'whole_paper', chapterIds }
+        const text = written ? paperChapter(written.paper, sectionId) : ''
+        return written && text ? { mode: 'deterministic', output: text, provider: written.provider } : { mode: 'deterministic', output: CHAPTER_NOT_WRITTEN }
+      }
       const previous = [...delivered].reverse().find((item) => item.sectionId !== sectionId && isChapterSection(manuscript, item.sectionId))
       const previousSection = previous ? manuscript.sections.find((item) => item.id === previous.sectionId) : undefined
       const evidence = autopilotEvidence(spec, sectionId)
@@ -377,6 +395,7 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
       }, true)
     }
     case 'review': {
+      if (written) return { mode: 'deterministic', output: paperAudit(written.paper, manuscript, chapterIds) }
       if (!assembleBody(manuscript, proposed, { includeSummary: true }).length) {
         return { mode: 'deterministic', output: AUDIT_EMPTY }
       }
@@ -468,6 +487,8 @@ export interface AutopilotExecutorInput {
    * revizija preuzima tekst potpoglavlja bez nalaza i nalaze potpoglavlja koja prepisuje. Bez polja piše se cijelo.
    */
   previousAttempts?: readonly AgentStepResultPayloadV1[]
+  /** Pisac cijelog rada (pipelineVersion 3); null kad za njega nema modela. `enabled` se čita prije svakog novog odsječka. */
+  wholePaper?: (WholePaperRun['writer'] & { enabled: () => boolean }) | null
 }
 
 function requestIdFor(candidate: string, prefix: string): string {
@@ -517,6 +538,11 @@ export function autopilotCitationReviewRequestId(runId: string, step: Pick<Agent
 /** Ključ jednog poziva popravka izvora (prijedlog ili ponovljena provjera), redom unutar koraka; vlastita naplata i oporavak. */
 export function autopilotSourceRepairRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, index: number): string {
   return requestIdFor(`${runId}:${step.id}:${step.attempt}:izvori:${index}`, 'katedra-izvori')
+}
+
+/** Ključ jednog odsječka pisanja cijelog rada (:rad:1..n, zamjenski :r1..); vlastita rezervacija, naplata i oporavak. */
+export function autopilotWholePaperRequestId(runId: string, step: Pick<AgentStepRecord, 'id' | 'attempt'>, chunk: string): string {
+  return requestIdFor(`${runId}:${step.id}:${step.attempt}:rad:${chunk}`, 'katedra-rad')
 }
 
 const CITATION_CHECK_UNAVAILABLE = 'AI provjera citata na serveru nije konfigurirana; prikazani su nalazi lokalne provjere.'
@@ -573,6 +599,8 @@ class FacultyRulesUnavailableError extends RetryableAgentProviderError {
  * odgovori (72 h) i kontekst runa ne isteknu i placeni tekst ostane neisporucen.
  */
 export const AUTOPILOT_RULES_DEFERRAL_MAX_MS = 30 * 60_000
+/** Isto za cijeli rad: unutar 72 h koliko se čuvaju plaćeni odsječci ostaje vremena za predaju. */
+export const WHOLE_PAPER_RULES_DEFERRAL_MAX_MS = 12 * 60 * 60_000
 const RULES_UNAVAILABLE_PARTIAL = 'Pravila fakulteta dulje vrijeme nije moguće provjeriti, pa je isporučeno ono što je napisano.'
 
 /** Odluka da se novo izvodenje ne pokrene; nikad ne vrijedi za odgovor koji vec postoji. */
@@ -1110,6 +1138,43 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     return { first: first as NonNullable<typeof first>, text, usage, started, interrupted: stopped || Boolean(unwritten), autopilotChecks, notes }
   }
 
+  /** Cijeli rad u prvom koraku pisanja (lib/agents/whole-paper): odsječci s vlastitim ključevima, isti pokušaj do kraja. */
+  const writeWholePaper = async (step: AgentStepRecord, chapterIds: string[], scope: { sectionId?: string; baseRevision?: string }): Promise<Omit<AgentResultV1, 'agent'>> => {
+    const writer = input.wholePaper
+    const { startedAt } = input.spec
+    if (!writer || !startedAt || !step.sectionId) throw new AgentStepBlockedError('provider_capability_unavailable', 'AI model za pisanje cijelog rada nije konfiguriran.')
+    const { enabled, ...model } = writer
+    const engine = await input.loadEngineProfile(input.manuscript)
+    const policy = policyReader()
+    const opened = now()
+    const remainingMs = () => stepBudgetMs(step, now()) ?? opened + AUTOPILOT_STEP_LEASE_MS - CITATION_CHECK_RESERVE_MS - now()
+    let started = false
+    const { paper, usage } = await runWholePaper({
+      db: input.billing.db, execution: executionFor(step), userId: input.userId, projectId: input.projectId, runId: input.runId, attempt: step.attempt,
+      requestId: (chunk) => autopilotWholePaperRequestId(input.runId, step, chunk),
+      brief: wholePaperBrief({ manuscript: input.manuscript, plan: input.spec.plan, evidence: input.spec.evidence, chapterIds, startedAt, ...engine }),
+      writer: model, maxCostUsd: WHOLE_PAPER_MAX_COST_USD[input.manuscript.workType], now, remainingMs,
+      authorize: async (last) => {
+        if (!serverWritingEnabled() || !enabled()) throw serverWritingOff()
+        // Svaki novi odsječak čita pravila iznova; lease traje više minuta.
+        const evaluation = await policyReader()()
+        if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
+        if (evaluation.state !== 'allowed') {
+          if (last === null) throw new FacultyRulesUnavailableError()
+          if (now() - Date.parse(last) < WHOLE_PAPER_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError()
+          throw new AgentStepBlockedError('provider_capability_unavailable', RULES_UNAVAILABLE_PARTIAL)
+        }
+        if (remainingMs() < WHOLE_PAPER_TURN_MIN_MS) throw new AutopilotStepDeferredError()
+        started = true
+      },
+      defer: () => new AutopilotStepDeferredError(),
+    })
+    const text = paperChapter(paper, step.sectionId)
+    const notice = !started && (await policy()).state === 'blocked' ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } } : {}
+    // Prekinut rad smije ostati bez prvog poglavlja; ostala su i dalje u `wholePaper`.
+    return { output: text || CHAPTER_NOT_WRITTEN, citations: [], provider: text ? paper.provider : AUTOPILOT_PROVIDER, usage, billingState: 'settled', ...scope, ...notice, wholePaper: paper }
+  }
+
   const execute = async (step: AgentStepRecord): Promise<Omit<AgentResultV1, 'agent'>> => {
     const plan = planAutopilotStep(step, { manuscript: input.manuscript, spec: input.spec, results: input.results, runId: input.runId })
     const section = step.sectionId ? input.manuscript.sections.find((item) => item.id === step.sectionId) : undefined
@@ -1117,10 +1182,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
     if (plan.mode === 'deterministic') {
       // Korak bez modela nema sto oporaviti; iskljucen prekidac zaustavlja run kao i prije.
       if (!serverWritingEnabled()) throw serverWritingOff()
-      const result = { output: plan.output, citations: [], provider: AUTOPILOT_PROVIDER, usage: { inputTokens: 0, outputTokens: 0 }, ...scope }
+      const result = { output: plan.output, citations: [], provider: plan.provider ?? AUTOPILOT_PROVIDER, usage: { inputTokens: 0, outputTokens: 0 }, ...scope }
       unbilled.add(result)
       return result
     }
+    if (plan.mode === 'whole_paper') return writeWholePaper(step, plan.chapterIds, scope)
     const provider = input.providerForRole(plan.role)
     if (!provider) throw new AgentStepBlockedError('provider_capability_unavailable', 'AI model za ovaj korak nije konfiguriran.')
     const engine = await input.loadEngineProfile(input.manuscript)

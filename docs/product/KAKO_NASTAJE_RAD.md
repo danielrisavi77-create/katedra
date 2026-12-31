@@ -76,6 +76,10 @@ Ciklus za svako potpoglavlje, istim redom:
 4. **Self-check:** nosi li tezu, razvija li argument, razina, generičke fraze, otvorene zamjerke mentora.
 5. **Odluka studenta:** prihvati, uredi ili odbaci. Prije prihvaćanja verzija rukopisa.
 
+**Cijeli rad u jednom razgovoru (ugrađeno, isključeno: `KATEDRA_WHOLE_PAPER`).** Pisac sam traži i čita izvore, piše cijeli
+rad i zatim ga provjerava prema izvorima. Kad je uključen, na serveru zamjenjuje ciklus po potpoglavlju; plan i dalje odobrava
+student. Ciklus po potpoglavlju ostaje za preglednik i za radove s vlastitim podacima studenta.
+
 Protokoli dijelova (iz katedra-lite; struka ih može zamijeniti):
 | Dio | Protokol |
 |---|---|

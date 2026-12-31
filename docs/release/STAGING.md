@@ -106,6 +106,10 @@ Za server autopilot dodatno (inače studio piše iz preglednika kroz `/api/chat`
 `KATEDRA_WORKER_APP_URL=https://staging--katedra.netlify.app` i Lekta Edge
 Function prema [AGENTIC_STAGING_DEPLOY.md](./AGENTIC_STAGING_DEPLOY.md).
 
+`KATEDRA_WHOLE_PAPER=true` uz to uključuje pisanje cijelog rada u jednom razgovoru. Traži stvaran `ANTHROPIC_API_KEY` i ne
+radi u simulaciji. Ne uključuj ga dok vlasnik ne odluči o proračunu Passa i pravilima fakulteta
+([ugovor](../architecture/AGENTIC_RUN_CONTRACT.md)).
+
 Provjeri i suprotan smjer: produkcijski `STRIPE_SECRET_KEY` i AI ključevi
 (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`) neka imaju vrijednost
 samo za kontekst Production, ne "All deploy contexts". Simulacija bi AI ključeve

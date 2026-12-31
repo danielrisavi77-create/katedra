@@ -11,6 +11,8 @@ import { packProfileHint } from '@/lib/agents/pack-profile.server'
 import { evaluateAgentGenerationPolicy } from '@/lib/agents/policy-gate'
 import { createAutopilotExecutor, readAutopilotSpec, verifyAutopilotResult } from '@/lib/agents/autopilot-run'
 import { resolveEngineProfile } from '@/lib/server/writing-engine'
+import { wholePaperEnabled, wholePaperModel } from '@/lib/server/writing-agent/availability'
+import { createSourceReader } from '@/lib/server/writing-agent/read-source'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { runAgentWorkerLoop } from '@/lib/agents/worker-loop'
 import { createSupabaseRunPayloadManifestStore, loadRunMaterialContexts } from '@/lib/agents/run-context-loader'
@@ -265,6 +267,7 @@ async function handlePost(req, requestId) {
   // autopilota pise upute iz stroja za pisanje. Plan je student potvrdio pokretanjem; worker samo
   // provjerava da je plan iz konteksta onaj s kojim je run pokrenut (revizija plana).
   let autopilotExecutor = null
+  const wholePaperWriter = wholePaperModel()
   const executeWithApproval = async (step) => {
     const { manuscript, artifacts, planApproval, results, contextRevision, autopilot } = await loadGateContext({ step })
     const spec = readAutopilotSpec(autopilot, manuscript)
@@ -286,6 +289,8 @@ async function handlePost(req, requestId) {
         billing: { db },
         serverWritingEnabled: () => process.env.KATEDRA_SERVER_AUTOPILOT === 'true',
         previousAttempts,
+        // Model se rješava i kad je zastavica isključena: plaćeni odsječci tada se predaju, a novi se ne pokreću.
+        wholePaper: wholePaperWriter ? { ...wholePaperWriter, read: createSourceReader(), enabled: () => wholePaperEnabled() } : null,
       })
       return autopilotExecutor.execute(step)
     }

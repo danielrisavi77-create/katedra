@@ -41,6 +41,11 @@ export interface RecoverableOperation<T> {
    * odbaciti ni ponovno naplatiti odgovor koji vec postoji. Greska prolazi do pozivatelja nepromijenjena.
    */
   authorizeStart?: () => Promise<void> | void
+  /**
+   * Smije li se zabilježen odgovor čija pohrana nije potvrđena još oporaviti i naplatiti. Pozivatelj koji ga nakon isteka
+   * roka zamjenjuje drugim ključem ovdje ga trajno odbacuje, inače bi kasniji oporavak naplatio i izvornik i zamjenu.
+   */
+  recoverRecorded?: (startedAt: number) => boolean
 }
 
 /** Omotac odbijenog pokretanja: razlikuje odluku pozivatelja od nesigurnog stanja naplate. */
@@ -50,7 +55,9 @@ class ProviderStartRefused {
 
 type Metadata = Record<string, unknown>
 const hash = (body: Uint8Array | string) => createHash('sha256').update(body).digest('hex')
-const pending = () => new AgentBillingReconciliationError('Original agent response requires reconciliation.', 'pending_reconciliation')
+/** Rok čuvanja izvornog odgovora u kanonskoj bazi (start_agent_provider_execution). */
+const CUSTODY_MS = 72 * 3600000
+const pending = (status?: unknown, facts?: { startedAt?: number; insufficientBalance?: boolean }) => new AgentBillingReconciliationError('Original agent response requires reconciliation.', 'pending_reconciliation', typeof status === 'string' ? status : undefined, facts)
 
 /** Canonical start authorization is consumed before any external provider call.
  * Only the original immutable response may subsequently settle or be replayed.
@@ -74,7 +81,14 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     }
     const owner = randomUUID()
     const claimed = await rpc(db, 'claim_agent_provider_execution', { p_identity: identity, p_owner: owner })
-    if (claimed.status !== 'claimed') return await recover<T>(db, claimed, identity)
+    if (claimed.status !== 'claimed') {
+      const started = Date.parse(String(claimed.expiresAt)) - CUSTODY_MS
+      const facts = Number.isFinite(started) ? { startedAt: started } : {}
+      if (claimed.status === 'response_recorded' && input.recoverRecorded && !(Number.isFinite(started) && input.recoverRecorded(started))) throw pending(claimed.status, facts)
+      try { return await recover<T>(db, claimed, identity) } catch (error) {
+        throw pending(claimed.status, { ...facts, insufficientBalance: error instanceof AgentBillingReconciliationError && error.insufficientBalance })
+      }
+    }
     if (input.authorizeStart) {
       try {
         await input.authorizeStart()
@@ -154,7 +168,7 @@ async function recover<T>(db: TrackedUploadClient, record: Metadata, identity: M
     || (envelope.usage?.inputTokens ?? null) !== record.inputTokens
     || (envelope.usage?.outputTokens ?? null) !== record.outputTokens) throw pending()
   const created = Date.parse(envelope.createdAt), expires = Date.parse(envelope.expiresAt)
-  if (!Number.isFinite(created) || expires <= created || expires - created > 72 * 3600000) throw pending()
+  if (!Number.isFinite(created) || expires <= created || expires - created > CUSTODY_MS) throw pending()
   const descriptor = encode(describe(envelope, body))
   if (descriptor.byteLength !== record.descriptorBytes || hash(descriptor) !== record.descriptorSha256) throw pending()
   if (record.status === 'response_recorded') {
@@ -179,6 +193,7 @@ async function publish(db: TrackedUploadClient, record: Metadata, body: Uint8Arr
 
 async function settle<T>(db: TrackedUploadClient, record: Metadata, envelope: Metadata) {
   const settled = await rpc(db, 'settle_agent_provider_execution', { p_execution: record.executionId })
+  if (settled.reason === 'insufficient_balance') throw pending(undefined, { insufficientBalance: true })
   const usage = normalizeUsage(envelope.usage as UsageRecord)
   if (!['settled', 'already_settled'].includes(String(settled.status)) || !usage
     || !Number.isSafeInteger(settled.charged) || Number(settled.charged) <= 0

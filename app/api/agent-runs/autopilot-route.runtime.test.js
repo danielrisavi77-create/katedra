@@ -107,6 +107,17 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
     expect(stored.autopilot.pipelineVersion).toBe(2)
   })
 
+  it('freezes the whole-paper flow with the server start time only while its own switch is on', async () => {
+    vi.stubEnv('KATEDRA_WHOLE_PAPER', 'true')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-ant-test-0123456789abcdef')
+    vi.stubEnv('KATEDRA_AI_SIMULATION', '')
+    const { POST } = await import('./route')
+    expect((await POST(request(startBody()))).status).toBe(200)
+    const { autopilot } = mocks.storeAgentRunContext.mock.calls[0][1]
+    expect(autopilot.pipelineVersion).toBe(3)
+    expect(Date.now() - Date.parse(autopilot.startedAt)).toBeLessThan(60_000)
+  })
+
   it('freezes the full-text passages of a chapter with the spec, and refuses passages of a source not on the list before creating a run', async () => {
     const withSource = { ...manuscript, sources: [screenedSource({ id: 'src-1', title: 'Izvor', authors: 'Horvat, Ana', year: '2020', verified: true }, 'Turizam', 'yes', { userId: 'user-1', projectId: PROJECT })] }
     const passage = { sourceId: 'src-1', pageLabel: '7', pageKind: 'printed', passage: 2, text: 'Odlomak punog teksta.' }
