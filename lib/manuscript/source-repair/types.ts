@@ -1,5 +1,5 @@
 // Samostalni popravak izvora nakon provjere citata (odluka vlasnika 2026-12-22): Katedra sama potvrdi stranicu, nađe bolji
-// odlomak ili izvor, a tvrdnju bez potpore ublaži ili ukloni. Zapis svakog popravka ide studentu pod "Popravljeno bez tebe".
+// odlomak ili izvor, a tvrdnju bez potpore suzi. Zapis svakog popravka ide studentu pod "Popravljeno bez tebe".
 // Sadržajna provjera i izmjena teksta: ne tvrdi ništa o ispravnosti oblika citata i ne zatvara nijedan Lektin nalaz.
 import type { CitationFinding, CitationProblem } from '../citation-check'
 import type { ManuscriptSourceV1 } from '../types'
@@ -13,8 +13,6 @@ export const REPAIR_LIMITS = {
   searchesPerWork: 4,
   itemsPerCall: 5,
   batchesPerChapter: 5,
-  /** Uklanjanje je zadnji izbor: više od ovoga u poglavlju ostaje studentu. */
-  removalsPerChapter: 3,
   passagesPerItem: 6,
   passageChars: 700,
   /** Sažetak je često sva građa izvora, pa smije biti dulji od odlomka; dulji daje nalaze i zaključak. */
@@ -32,6 +30,7 @@ export const REPAIR_LIMITS = {
  */
 export const REPAIR_TEXT_CHANGES = false
 
+/** 'uklonjeno' stoji samo u ranijim zapisima (vraćanje staroga): Katedra rečenice više ne uklanja. */
 export type RepairAction = 'stranica_potvrdena' | 'stranica_ispravljena' | 'stranica_uklonjena' | 'odlomak' | 'drugi_izvor' | 'citat_dodan' | 'novi_izvor' | 'ublazeno' | 'uklonjeno'
 
 export interface SourceRepair {

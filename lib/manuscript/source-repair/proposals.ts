@@ -13,10 +13,10 @@ import { disputedPiece, withoutNeedsSource, type RepairNeed } from './policy'
 import { HEDGES } from './guard'
 import type { RepairStyle } from './types'
 
-export type ProposalKind = 'podupire' | 'ublazi' | 'ukloni' | 'nista'
+export type ProposalKind = 'podupire' | 'ublazi' | 'nista'
 export interface Proposal { id: number; kind: ProposalKind; passage: string | null; sentence: string; /** Tvrdnja je činjenična i vrijedi za nju tražiti novi izvor. */ search: boolean }
 
-const KINDS: ReadonlySet<string> = new Set<ProposalKind>(['podupire', 'ublazi', 'ukloni', 'nista'])
+const KINDS: ReadonlySet<string> = new Set<ProposalKind>(['podupire', 'ublazi', 'nista'])
 
 /** Odgovor modela; null kad nije čitljiv. Redak bez poznate radnje ili s nepoznatim brojem ispada. */
 export function parseProposals(raw: string, count: number): Map<number, Proposal> | null {
@@ -112,6 +112,24 @@ function cite(sentence: string, finding: Pick<CitationFinding, 'problem' | 'sour
   return citedIds(text, sources).includes(source.id) ? { text, candidate, newCitation: true, ...(page ? { page } : {}) } : null
 }
 
+const root = (text: string): Set<string> => new Set(tokenize(text).map((token) => token.slice(0, 5)))
+/** Novi citat smije počivati samo na odlomku u kojem stoje riječi tvrdnje; izbor modela sam nije dokaz (mjerenje 2026-12-31). */
+function carriesClaim(claim: string, passage: string): boolean {
+  const wanted = [...root(claim)]
+  const own = root(passage)
+  return wanted.length > 0 && wanted.filter((token) => own.has(token)).length / wanted.length >= 0.5
+}
+/** Osporena fusnota navodi isto djelo s pogrešnim autorom: ista godina i barem dvije riječi naslova. */
+function sameWork(sentence: string, finding: Pick<CitationFinding, 'problem' | 'sourceKey' | 'origin'>, candidate: Candidate, sources: readonly ManuscriptSourceV1[]): boolean {
+  const source = sources.find((item) => item.id === candidate.sourceId)
+  const target = disputedPiece(sentence, finding, sources)
+  const piece = target?.group.pieces[target.index]
+  if (!source?.year || !piece || piece.sourceId) return false
+  const cited = sentence.slice(piece.start, piece.end)
+  const written = root(cited)
+  return cited.includes(source.year) && [...root(source.title)].filter((token) => written.has(token)).length >= 2
+}
+
 /** Odlomak nosi tvrdnju kakva jest: rečenica ostaje ista, mijenja se samo citat. */
 export function applySupport(sentence: string, finding: CitationFinding, candidate: Candidate, material: RepairMaterial, style: RepairStyle, offered: readonly Candidate[] = []): Applied | null {
   const claim = claimOf(sentence, material.sources)
@@ -120,6 +138,7 @@ export function applySupport(sentence: string, finding: CitationFinding, candida
   if (!applied) return null
   // Svaka brojka tvrdnje mora stajati u ponuđenoj građi istog izvora; model to ne može proglasiti. Uz novi citat samo u odabranom.
   const same = applied.newCitation ? [] : offered.filter((item) => item.sourceId === candidate.sourceId).map((item) => item.text)
+  if (applied.newCitation && !sameWork(base, finding, candidate, material.sources) && !carriesClaim(claim, candidate.text)) return null
   return numbersCovered(claim, [candidate.text, ...same]) ? applied : null
 }
 
@@ -162,6 +181,7 @@ export function applySoftened(sentence: string, finding: CitationFinding, propos
   const next = unmask(proposal.sentence, masked.marks).replace(/\s+/g, ' ').trim()
   const known = new Set(citationUsage(sentence, sources).unmatched)
   const result = candidate ? cite(next, finding, candidate, material, style) : { text: next, candidate: null, newCitation: false }
+  if (candidate && result?.newCitation && !carriesClaim(claimOf(next, sources), candidate.text)) return null
   if (!result || citationUsage(result.text, sources).unmatched.some((raw) => !known.has(raw))) return null
   // Samostalan odlomak bez ijednog citata ne smije postati "tvrdnja s izvorom" ni obrnuto: s odlomkom rečenica mora citirati.
   return candidate && !citedIds(result.text, sources).includes(candidate.sourceId) ? null : result

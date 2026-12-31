@@ -207,7 +207,7 @@ describe('potpora', () => {
   })
 })
 
-describe('ublažavanje i uklanjanje', () => {
+describe('ublažavanje', () => {
   const strong = 'Svi studenti koji planiraju učenje nikad ne odgađaju obveze (Kovač, 2021).'
   const base = { text: wrap(strong), findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2' })] }
   const soften = (recenica: string, tekst: string | undefined = 'redovito planiraju') => reply([{ radnja: 'ublazi', recenica, ...(tekst ? { tekst } : {}) }]) as RepairPorts['propose']
@@ -240,16 +240,11 @@ describe('ublažavanje i uklanjanje', () => {
     expect(added.text).toBe(input.text)
   })
 
-  it('uklanja tvrdnju kojoj izvor proturječi, ali ne kad se sljedeća rečenica na nju poziva', async () => {
-    const propose = reply([{ radnja: 'ukloni', tekst: 'redovito planiraju' }]) as RepairPorts['propose']
+  it('cijelu rečenicu nikad ne uklanja, ni kad citirani izvor proturječi: mjesto ostaje otvoreno', async () => {
     const against = { ...base, findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2', relation: 'contradicts' })] }
-    const out = await repairSources(setup(against, { propose }).input)
-    expect(out.text).toBe(`2.1. Pojam\n\n${LEAD} ${TAIL}\n\nDrugi odlomak ostaje isti,  i s dvostrukim razmakom.`)
-    expect(out.log.repairs).toMatchObject([{ action: 'uklonjeno', after: '' }])
-    const linked = `${LEAD} ${strong} Takav nalaz mijenja pristup nastavi.`
-    expect((await repairSources(setup({ ...against, text: linked }, { propose }).input)).text).toBe(linked)
-    // Negativna kontrola: izvor koji samo šuti o tvrdnji nije razlog za uklanjanje.
-    expect((await repairSources(setup(base, { propose }).input)).text).toBe(base.text)
+    const out = await repairSources(setup(against, { propose: reply([{ radnja: 'ukloni', tekst: 'redovito planiraju' }]) as RepairPorts['propose'] }).input)
+    expect(out.text).toBe(base.text)
+    expect(out.log).toMatchObject({ repairs: [], open: [{ quote: strong }] })
   })
 })
 
@@ -311,7 +306,6 @@ describe('ponovna provjera, granice i prekid', () => {
     const out = await repairSources(input)
     expect(out.log.calls).toBeLessThanOrEqual(REPAIR_LIMITS.callsPerChapter)
     expect(ports.propose.mock.calls.length + ports.check.mock.calls.length + (ports.search?.mock.calls.length ?? 0)).toBe(out.log.calls)
-    expect(out.log.repairs.filter((item) => item.action === 'uklonjeno').length).toBeLessThanOrEqual(REPAIR_LIMITS.removalsPerChapter)
     expect(out.log.open.length).toBeGreaterThan(0)
   })
 
@@ -389,7 +383,6 @@ describe('vraćanje staroga', () => {
 
   it.each([
     ['ublaženu', { radnja: 'ublazi', tekst: 'redovito planiraju', recenica: 'Studenti koji planiraju učenje rjeđe odgađaju obveze ⟦1⟧.' }],
-    ['uklonjenu', { radnja: 'ukloni', tekst: 'redovito planiraju' }],
   ])('vraća %s rečenicu na isto mjesto, znak po znak, i ne popravlja je ponovno', async (_name, row) => {
     const propose = reply([row]) as RepairPorts['propose']
     const out = await repairSources(setup(base, { propose }).input)
@@ -403,6 +396,11 @@ describe('vraćanje staroga', () => {
     // Tekst koji je student u međuvremenu promijenio ne prepisuje se.
     expect(undoRepair('Sasvim drugi tekst poglavlja.', repair)).toBeNull()
     expect(undoRepair(out.text, log.repairs[0])).toBeNull()
+  })
+
+  it('rečenicu uklonjenu u ranijem radu vraća na isto mjesto', () => {
+    const removed = { id: 'popravak-1', action: 'uklonjeno' as const, problem: 'izvor_ne_podupire' as const, before: strong, after: '', reason: 'Ranije uklonjeno.', model: true, beside: { sentence: LEAD, at: 'iza' as const } }
+    expect(undoRepair(base.text.replace(`${strong} `, ''), removed)).toBe(base.text)
   })
 })
 
@@ -459,23 +457,36 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
   })
 
   it('odbija izmjenu na koju se oslanja susjedna rečenica, a bez nje je pušta (negativna kontrola)', async () => {
-    const sentence = 'Stariji radovi zadržani su zbog ljestvica, jer noviji pregledi to pitanje preskaču.'
-    const over = { note: 'Sažetak pregleda I2 izrijekom govori o ljestvicama.' }
-    const run = async (tail: string) => repairSources(setup({ text: `${LEAD} ${sentence} ${tail}`, material, findings: [finding(sentence, 'bez_izvora', over)] }, { propose: soften('Stariji radovi zadržani su zbog ljestvica.') }).input)
+    const sentence = 'Stariji radovi zadržani su zbog ljestvica, jer noviji pregledi to pitanje preskaču (Horvat, 2020).'
+    const run = async (tail: string) => repairSources(setup({ text: `${LEAD} ${sentence} ${tail}`, material, findings: [finding(sentence, 'izvor_ne_podupire')] }, { propose: soften('Stariji radovi zadržani su zbog ljestvica ⟦1⟧.') }).input)
     expect((await run('Stoga taj izbor ne iznenađuje.')).log.repairs).toEqual([])
     expect((await run('Noviji pregledi ipak donose druge podatke.')).log.repairs).toEqual([])
-    expect((await run(TAIL)).text).toContain('zbog ljestvica. Završna')
+    expect((await run(TAIL)).text).toContain('zbog ljestvica (Horvat, 2020). Završna')
   })
 
-  it('ne uklanja autorov zaključak bez citata ni kad ga provjera ospori, a citiranu tvrdnju kojoj izvor proturječi uklanja', async () => {
-    const remove = reply([{ radnja: 'ukloni', tekst: 'nastavnici procjenjivali' }]) as RepairPorts['propose']
-    const own = 'Slabe veze sa zadovoljstvom opravdavaju pitanje postoji li blaži način nadzora.'
-    const cited = 'Nastavnici su motivaciju tijekom semestra procjenjivali anketom (Horvat, 2020).'
-    const run = (sentence: string, propose = remove) => repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose }).input)
-    expect((await run(own)).text).toBe(wrap(own))
-    // Negativna kontrola: bez odlomka drugoga poziva proturječje nije potvrđeno.
-    expect((await run(cited, reply([{ radnja: 'ukloni' }]) as RepairPorts['propose'])).text).toBe(wrap(cited))
-    expect((await run(cited)).log.repairs).toMatchObject([{ action: 'uklonjeno' }])
+  it('rečenici bez citata skida samo riječi opsega, a zaključak ostavlja i kad ga provjera ospori', async () => {
+    const own = 'Otvoreno ostaje pitanje planiranja učenja, premda su upravo navike uvijek bile najosjetljivije.'
+    const run = (next: string) => repairSources(setup({ text: wrap(own), findings: [finding(own, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose: soften(next) }).input)
+    expect((await run('Otvoreno ostaje pitanje planiranja učenja.')).text).toBe(wrap(own))
+    const scoped = own.replace('uvijek ', '')
+    expect((await run(scoped)).text).toBe(wrap(scoped))
+  })
+
+  it.each([
+    ['umetak iza zareza bez svoje imenice', 'Motivacija ulazi u ocjenu preko upitnika, skupa pitanja koja ispunjavaju nastavnici (Horvat, 2020).', 'Motivacija ulazi u ocjenu, skupa pitanja koja ispunjavaju nastavnici ⟦1⟧.'],
+    ['rečenicu bez početka', 'Trajanje semestra i motivaciju nastavnici procjenjuju prema istom mjerilu (Horvat, 2020).', 'motivaciju nastavnici procjenjuju prema istom mjerilu ⟦1⟧.'],
+  ])('odbija rez koji ostavlja %s', async (_name, sentence, next) => {
+    const out = await repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose: reply([{ radnja: 'ublazi', tekst: 'nastavnici procjenjivali', recenica: next }]) as RepairPorts['propose'] }).input)
+    expect(out.text).toBe(wrap(sentence))
+    expect(out.log.open[0].why).toContain('rez kvari rečenicu')
+  })
+
+  it('citat prebacuje samo na odlomak koji govori isto ili na isto djelo s pogrešnim autorom', async () => {
+    const NOTES: RepairStyle = { key: 'chicago', pages: 'navod', footnotes: true, numeric: false }
+    const wrongAuthor = (title: string) => `Ostaju i svrhe izvan učenja, poput zaštite ustanove i njezinih podataka.^[Student Istraživač, ${title}, 2021]`
+    const run = (sentence: string) => repairSources(setup({ text: wrap(sentence), style: NOTES, findings: [finding(sentence, 'izvor_nije_na_popisu', { origin: 'local' })] }, { propose: reply([{ radnja: 'podupire', tekst: 'redovito planiraju' }]) as RepairPorts['propose'] }).input)
+    expect((await run(wrongAuthor('Sasvim drugo djelo'))).log.repairs).toEqual([])
+    expect((await run(wrongAuthor('Samoregulacija učenja'))).log.repairs).toMatchObject([{ action: 'drugi_izvor', source: { id: 'k' } }])
   })
 
   it('pogrešna brojka smije ispasti samo kad odlomak citiranog izvora potvrdi proturječje', async () => {
