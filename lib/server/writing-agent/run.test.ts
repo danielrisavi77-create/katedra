@@ -4,16 +4,21 @@ import { getModelSpec } from '../ai/model-registry'
 import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
-import { applyFix, submitPart } from './paper-tools'
+import { applyFix, paperText, submitPart, type WriterSection } from './paper-tools'
 import { buildCheckTask, buildWriterTask, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
+import { submitSources } from './sources'
 
 const model = getModelSpec('claude-opus-5-6')!
 const topic = 'Uloga lokalnih medija u izbornoj kampanji'
+const sections: WriterSection[] = [
+  { id: 'u', title: '1. Uvod', number: '1' },
+  { id: 'm', title: '2. Mediji i kampanja', number: '2', words: 900, content: 'Kako mediji prate kampanju.', subchapters: [{ title: 'Lokalni radio', words: 400, content: 'Doseg radija.' }] },
+]
 const briefFor = (workType: 's' | 'z' | 'd', overlay: (typeof FACULTY_OVERLAYS)[number] | null = null, profile = null as Parameters<typeof specFromProfile>[0]['profile']): WriterBrief =>
-  ({ title: topic, spec: specFromProfile({ profile, overlay, discipline: 'drustvene', workType, topic }), overlay, today: '2026-12-31' })
+  ({ title: topic, spec: specFromProfile({ profile, overlay, discipline: 'drustvene', workType, topic }), sections, overlay, today: '2026-12-31' })
 const brief = briefFor('s')
-const paper = (count: number, word = 'riječ') => `# Uvod\n\n${Array(count).fill(word).join(' ')}`
+const paper = (count: number) => Array(count).fill('riječ').join(' ')
 const usage = { inputTokens: 1000, outputTokens: 100, cachedInputTokens: 0, cacheWriteInputTokens: 0 }
 const said = (content: Block[], stop: 'end_turn' | 'tool_use' | 'pause_turn' | 'max_tokens' = 'end_turn'): TurnResult => ({ ok: true, content, stop, usage, searches: 0 })
 const text = (value: string): Block => ({ type: 'text', text: value })
@@ -26,8 +31,12 @@ function harness(results: TurnResult[], extra: Partial<WriterDeps> = {}) {
   return { deps, requests, read }
 }
 const hand = (id: string, naslov: string, tekst: string): Block => ({ type: 'tool_use', id, name: 'predaj_dio', input: { naslov, tekst } })
+const cite = (id: string, ...izvori: object[]): Block => ({ type: 'tool_use', id, name: 'predaj_izvore', input: { izvori } })
+const anic = { autori: 'Anić, Ana', godina: '2018', naslov: 'Radio i izbori', vrsta: 'article', objavljeno: 'Medijske studije', svezak: '9', broj_casopisa: '2', stranice: '15-32' }
+const options = { at: '2026-12-31', citation: brief.spec.citation }
 const fix = (id: string, prije: string, poslije: string): Block => ({ type: 'tool_use', id, name: 'ispravi', input: { prije, poslije, zasto: 'izvor' } })
 const length = brief.spec.totalWords.target
+const whole = (id: string, last = '') => [hand(`${id}a`, 'Uvod', 'Uvodni odlomak.'), hand(`${id}b`, '2. Mediji i kampanja', `${paper(length)}${last}`)]
 
 describe('petlja pisca', () => {
   it('čita izvore, predaje rad po dijelovima i u novom razgovoru provodi samo ispravke', async () => {
@@ -35,27 +44,27 @@ describe('petlja pisca', () => {
     const calls = [thinking, call('1', { url: 'https://a.hr' }), call('2', { url: 'https://b.hr', stranice: '3-4', visak: 1 })]
     const { deps, requests, read } = harness([
       said(calls, 'tool_use'),
-      said([hand('3', '1. Uvod', `${paper(length)} Zakon je iz 2018.`), hand('4', 'Literatura', '# Literatura\n\nAnić, Ana (2019) Naslov.')], 'tool_use'),
+      said([cite('3', anic), ...whole('4', ' Slušanost raste (Anić, 2018: 17).')], 'tool_use'),
       said([text('gotovo')]),
-      said([fix('5', 'Zakon je iz 2018.', 'Zakon je iz 2019.'), fix('6', 'nema toga', 'x')], 'tool_use'),
+      said([cite('7', { ...anic, broj: 1, godina: '2019' }), fix('5', '(Anić, 2018: 17)', '(Anić, 2019: 18)'), fix('6', 'nema toga', 'x')], 'tool_use'),
       said([text('{"neprovjereno":[{"mjesto":"m","razlog":"r"}]}')]),
     ])
     const done = await advanceWriter(startWriter(brief), brief, deps)
-    expect(done).toMatchObject({ phase: 'done', turns: 5, checkFailed: null, messages: [], report: { promjene: [{ prije: 'Zakon je iz 2018.', poslije: 'Zakon je iz 2019.', zasto: 'izvor' }], neprovjereno: [{ mjesto: 'm', razlog: 'r' }] } })
-    expect(done.paper).toBe(done.draft!.replace('2018.', '2019.'))
-    expect(done.paper).toMatch(/^# Uvod[^]*# Literatura/)
+    expect(done).toMatchObject({ phase: 'done', turns: 5, checkFailed: null, messages: [], report: { promjene: [{ prije: '(Anić, 2018: 17)', poslije: '(Anić, 2019: 18)', zasto: 'izvor' }], neprovjereno: [{ mjesto: 'm', razlog: 'r' }] } })
+    expect(paperText(done.parts, sections)).toMatch(/^# 1\. Uvod\n\nUvodni odlomak\.\n\n# 2\. Mediji i kampanja\n\nriječ[^]*\(Anić, 2019: 18\)\.$/)
+    expect(done.sources).toMatchObject([{ id: done.draft!.sources[0]!.id, year: '2019' }])
     expect(read.mock.calls.map(([request]) => request)).toEqual([{ url: 'https://a.hr' }, { url: 'https://b.hr', stranice: '3-4' }])
     expect(requests[1].messages.slice(1)).toEqual([
       { role: 'assistant', content: calls },
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: '1', content: 'sadržaj https://a.hr' }, { type: 'tool_result', tool_use_id: '2', content: 'sadržaj https://b.hr' }] },
     ])
     expect(requests[3].messages).toHaveLength(1)
-    expect((requests[4].messages.at(-1)!.content as Block[]).map((block) => Boolean(block.is_error))).toEqual([false, true])
+    expect((requests[4].messages.at(-1)!.content as Block[]).map((block) => Boolean(block.is_error))).toEqual([false, false, true])
     expect(done.costUsd).toBeCloseTo(5 * (1000 * 4 + 100 * 20) / 1e6)
   })
 
   it('nastavlja iz spremljenog stanja, a pauzu providera nastavlja bez nove poruke', async () => {
-    const first = harness([said([hand('1', 'Uvod', paper(length))], 'tool_use'), said([text('tražim')], 'pause_turn')], { deadline: 5, clock: vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(1).mockReturnValue(9) })
+    const first = harness([said(whole('1'), 'tool_use'), said([text('tražim')], 'pause_turn')], { deadline: 5, clock: vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(1).mockReturnValue(9) })
     const saved: WriterState[] = []
     await advanceWriter(startWriter(brief), brief, first.deps, async (state) => { saved.push(state) })
     expect(saved).toHaveLength(2)
@@ -72,9 +81,9 @@ describe('petlja pisca', () => {
 
   it('prekid mreže ponavlja s istom poviješću, a trajni kvar i odbijanje zaustavljaju rad', async () => {
     const lost: TurnResult = { ok: false, code: 'network', retry: true, usage: null }
-    const { deps, requests } = harness([lost, said([hand('1', 'Uvod', paper(length))], 'tool_use')])
+    const { deps, requests } = harness([lost, said(whole('1'), 'tool_use')])
     const after = await stepWriter(await stepWriter(startWriter(brief), brief, deps), brief, deps)
-    expect(after).toMatchObject({ phase: 'write', retries: 0, parts: [{ naslov: 'Uvod' }] })
+    expect(after).toMatchObject({ phase: 'write', retries: 0, parts: [{ id: 'u' }, { id: 'm' }] })
     expect(requests[1].messages).toEqual(requests[0].messages)
     expect(await advanceWriter(startWriter(brief), brief, harness(Array(9).fill(lost)).deps)).toMatchObject({ phase: 'failed', failure: 'model', turns: 5 })
     expect(await advanceWriter(startWriter(brief), brief, harness([{ ok: false, code: 'refused', retry: false, usage }]).deps)).toMatchObject({ phase: 'failed', failure: 'refused' })
@@ -84,32 +93,63 @@ describe('petlja pisca', () => {
     expect((await advanceWriter(startWriter(brief), brief, harness([said([hand('1', 'Uvod', 'odre')], 'max_tokens')]).deps)).failure).toBe('truncated')
     const short = harness([said([text('gotovo')]), said([text('gotovo')])])
     expect(await advanceWriter(startWriter(brief), brief, short.deps)).toMatchObject({ failure: 'too_short', turns: 2 })
-    expect(short.requests[1].messages.at(-1)!.content).toContain(`najmanji opseg je ${brief.spec.totalWords.min}`)
+    expect(short.requests[1].messages.at(-1)!.content).toMatch(new RegExp(`Nisu predani dijelovi: 1\\. Uvod; 2\\. Mediji i kampanja\\.[^]*najmanji opseg je ${brief.spec.totalWords.min}`))
     const limited = harness([said([call('1', { url: 'https://a.hr' })], 'tool_use')], { maxCostUsd: 0.001 })
     expect(await advanceWriter(startWriter(brief), brief, limited.deps)).toMatchObject({ phase: 'failed', failure: 'cost_limit', turns: 1 })
   })
 
   it('prekinuta provjera predaje rad s dosadašnjim ispravcima, a provjera koja briše rad se odbacuje', async () => {
-    const written = [said([hand('1', 'Uvod', `${paper(length)} kraj`)], 'tool_use'), said([text('gotovo')])]
+    const written = [said(whole('1', ' kraj'), 'tool_use'), said([text('gotovo')])]
     const cut = await advanceWriter(startWriter(brief), brief, harness([...written, said([fix('2', ' kraj', ' konac')], 'tool_use'), { ok: false, code: 'http', retry: false, usage: null }]).deps)
     expect(cut).toMatchObject({ phase: 'done', checkFailed: 'model', report: { promjene: [{ poslije: ' konac' }] } })
-    expect(cut.paper).toMatch(/konac$/)
+    expect(cut.parts[1].tekst).toMatch(/konac$/)
     const erased = await advanceWriter(startWriter(brief), brief, harness([...written, said([fix('2', `${paper(length)} kraj`, 'x')], 'tool_use'), said([text('{"neprovjereno":[]}')])]).deps)
     expect(erased).toMatchObject({ phase: 'done', checkFailed: 'too_short', report: null })
-    expect(erased.paper).toBe(erased.draft)
+    expect(erased.parts).toBe(erased.draft!.parts)
   })
 })
 
 describe('predaja i ispravci', () => {
-  it('ponovna predaja zamjenjuje dio na istom mjestu', () => {
-    const first = submitPart([{ naslov: 'Uvod', tekst: 'a' }, { naslov: 'Kraj', tekst: 'b' }], { naslov: 'uvod ', tekst: 'novo' })
-    expect(first.ok && first.value.map((part) => part.tekst)).toEqual(['novo', 'b'])
-    expect(submitPart([], { INVALID_JSON: '{' }).ok).toBe(false)
+  it('citat bez djela u literaturi vraća piscu jednom, a poslije ga javlja studentu', async () => {
+    const { deps, requests } = harness([said(whole('1', ' Radio je važan (Babić, 2020: 4).'), 'tool_use'), said([text('gotovo')]), said([text('gotovo')]), said([text('{"neprovjereno":[]}')])])
+    const done = await advanceWriter(startWriter(brief), brief, deps)
+    expect(requests[2].messages.at(-1)!.content).toMatch(/nemaju djelo u literaturi: [^]*Babić, 2020/)
+    expect(done.report?.neprovjereno).toEqual([{ mjesto: expect.stringContaining('Babić, 2020'), razlog: 'Citat nema djelo u literaturi rada.' }])
   })
-  it('ispravak traži jedno doslovno mjesto i ne tumači posebne znakove zamjene', () => {
-    expect(applyFix('a a', { prije: 'a', poslije: 'b', zasto: '' }).ok).toBe(false)
-    const done = applyFix('cijena x.', { prije: 'x', poslije: '$& $1', zasto: '' })
-    expect(done.ok && done.value.paper).toBe('cijena $& $1.')
+
+  it('dio ide na mjesto iz plana: nastavak se dodaje, ponovna predaja zamjenjuje, nepoznat naslov se odbija', () => {
+    const send = (parts: Parameters<typeof submitPart>[0], input: object) => submitPart(parts, input, sections)
+    const first = send([], { naslov: 'mediji i kampanja', tekst: '# 2. Mediji i kampanja\n\nA **b**.\n\n## Lokalni radio\nC.' })
+    expect(first.ok && first.value).toEqual([{ id: 'm', tekst: 'A b.\n\n2.1. Lokalni radio\n\nC.' }])
+    const more = send(first.ok ? first.value : [], { naslov: '2. Mediji i kampanja', tekst: '## Portali\n\nD.', nastavak: true })
+    expect(more.ok && more.value[0].tekst).toBe('A b.\n\n2.1. Lokalni radio\n\nC.\n\n2.2. Portali\n\nD.')
+    expect(send(more.ok ? more.value : [], { naslov: 'Mediji i kampanja', tekst: 'E.' })).toMatchObject({ value: [{ tekst: 'E.' }] })
+    expect(send([], { naslov: 'Literatura', tekst: 'x' })).toMatchObject({ ok: false, message: expect.stringContaining('1. Uvod; 2. Mediji i kampanja') })
+    expect(send([], { INVALID_JSON: '{' }).ok).toBe(false)
+  })
+
+  it('ispravak traži jedno doslovno mjesto u cijelom radu i ne tumači posebne znakove zamjene', () => {
+    const parts = [{ id: 'u', tekst: 'cijena x. a' }, { id: 'm', tekst: 'a' }]
+    expect(applyFix(parts, { prije: 'a', poslije: 'b', zasto: '' }).ok).toBe(false)
+    const done = applyFix(parts, { prije: 'x', poslije: '$& $1', zasto: '' })
+    expect(done.ok && done.value.parts.map((part) => part.tekst)).toEqual(['cijena $& $1. a', 'a'])
+  })
+})
+
+describe('literatura', () => {
+  it('djelo upisuje kao podatke, ispravlja i briše po broju, a isto djelo ne upisuje dvaput', () => {
+    const first = submitSources([], { izvori: [anic, { naslov: '' }, { naslov: 'Zakon o medijima', vrsta: 'legal', objavljeno: 'Narodne novine 59/04', godina: '2004' }] }, options)
+    if (!first.ok) throw new Error(first.message)
+    expect(first.value).toMatchObject([{ title: 'Radio i izbori', authors: 'Anić, Ana', year: '2018', venue: 'Medijske studije', volume: '9', issue: '2', pages: '15-32', type: 'article', origin: 'registry', verified: false }, { type: 'legal' }])
+    expect(first.message).toMatch(/^1\. Anić, Ana[^]*Nije upisano[^]*2\. Zakon o medijima \(2004\)/)
+    const again = submitSources(first.value, { izvori: [anic, { broj: 2, ukloni: true }, { broj: 1, ...anic, naslov: 'Radio i kampanje' }] }, options)
+    expect(again.ok && again.value).toMatchObject([{ id: first.value[0]!.id, title: 'Radio i kampanje' }, null])
+    expect(submitSources([], { izvori: [{ broj: 7, naslov: 'x' }] }, options).ok).toBe(false)
+  })
+
+  it('u brojčanom stilu vraća ključ kojim se djelo citira', () => {
+    const done = submitSources([], { izvori: [anic] }, { ...options, citation: { ...options.citation, key: 'ieee' } })
+    expect(done.message).toMatch(/^1\. \[@anic2018-[a-z0-9]{5}\] /)
   })
 })
 
@@ -164,7 +204,13 @@ describe('upute piscu', () => {
 
   it('upute imenuju alate kojima se rad predaje i ispravlja', () => {
     expect(buildWriterTask(brief)).toContain('predaj_dio')
-    expect(buildCheckTask(brief, 'tekst rada')).toMatch(/alatom ispravi[^]*tekst rada/)
+    expect(buildWriterTask(brief)).toMatch(/predaj_izvore/)
+    const { value } = submitSources([], { izvori: [anic] }, options) as { value: Parameters<typeof buildCheckTask>[2] }
+    expect(buildCheckTask(brief, [{ id: 'u', tekst: 'tekst rada' }], value)).toMatch(/alatom ispravi[^]*# 1\. Uvod\n\ntekst rada[^]*1\. Anić, Ana/)
+  })
+
+  it('piše dijelove iz odobrenog plana', () => {
+    expect(buildWriterTask(brief)).toMatch(/- 2\. Mediji i kampanja \(oko 900 riječi\): Kako mediji prate kampanju\.\n {2}- 2\.1\. Lokalni radio \(oko 400 riječi\): Doseg radija\./)
   })
 
   it('zadatak studenta je ograđen kao podatak', () => {
