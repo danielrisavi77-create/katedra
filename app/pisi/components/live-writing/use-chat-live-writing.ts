@@ -34,11 +34,11 @@ import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
-import { writeCheckedChapter } from './checked-chapter'
+import { writeCheckedRounds } from './checked-chapter'
 import { repairChapterSources } from './source-repair-step'
 import { useLiveSessionKeeper } from './use-live-session-keeper'
 import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
-import { MAX_CHECK_ATTEMPTS, priorChapterText, worstCategory, type AutopilotChecksV1 } from '../../../../lib/agents/autopilot-checks'
+import { MAX_CHECK_ATTEMPTS, priorChapterText } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
 /** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
@@ -597,58 +597,51 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           const done = sessionRef.current.chapters[task.id]?.parts?.filter((part) => part.basis === basis)
           const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
           let delivered = false
-          // Dio B: krug nakon blokirajućeg nalaza prepisuje samo potpoglavlja s nalazom (ostala ostaju iz prošlog kruga).
-          let lastRound: { attempt: number; text: string; checks: AutopilotChecksV1 } | null = null
           try {
-            for (let round = 1; round <= MAX_CHECK_ATTEMPTS; round += 1) {
-              apply({ type: 'start_task', taskId: task.id, proposalId, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` })
-              const result = await writeCheckedChapter({
-                section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, previous: lastRound,
-                priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-                priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-                proposed: sessionDrafts(sessionRef.current, task.id),
-                discipline: disciplineFor(manuscript, profile),
-                done: round === 1 ? done : undefined,
-                onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
-                show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
-                stream: (request, context, onText) => streamAiTask({
-                  manuscript, task: request, context, signal,
-                  onResponse: (response) => { trackResponse(response); attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')) },
-                  onText,
-                }),
-              })
-              if (result.kind === 'needs_author') {
-                // Pokrivenost bez ikakve građe: nijedan poziv modela nije pokrenut, ništa nije naplaćeno.
-                apply({ type: 'set_checks', taskId: task.id, checks: result.checks })
-                await fail(task.id, new Error(`Treba autora: ${result.checks.questions.join(' ')}`))
-                return
-              }
-              if (result.kind === 'partial') {
-                // Plaćeni dijelovi ostaju vidljivi; poglavlje je prekinuto i čeka studentovu odluku ili novi pokušaj.
-                apply({ type: 'set_text', taskId: task.id, text: result.text })
-                apply({ type: 'set_notes', taskId: task.id, notes: result.notes })
-                attempt.complete()
-                delivered = true
-                apply({ type: 'finish_chapter', taskId: task.id, interrupted: true })
-                if (aborted(result.error)) return
-                await fail(task.id, result.error)
-                return
-              }
-              if (!result.text) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
-              apply({ type: 'set_text', taskId: task.id, text: result.text })
+            const result = await writeCheckedRounds({
+              section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, done,
+              priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
+              priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
+              proposed: sessionDrafts(sessionRef.current, task.id),
+              discipline: disciplineFor(manuscript, profile),
+              onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
+              show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
+              stream: (request, context, onText) => streamAiTask({
+                manuscript, task: request, context, signal,
+                onResponse: (response) => { trackResponse(response); attempt.setResponseIdentity(response.headers.get('x-katedra-model'), response.headers.get('x-request-id')) },
+                onText,
+              }),
+            }, {
+              onRound: (round) => apply({ type: 'start_task', taskId: task.id, proposalId, activity: round === 1 ? `Pišem ${task.title}…` : `Pišem ${task.title} ponovno (pokušaj ${round} od ${MAX_CHECK_ATTEMPTS}) zbog blokirajućeg nalaza…` }),
+              onDone: (done) => {
+                apply({ type: 'set_text', taskId: task.id, text: done.text })
+                apply({ type: 'set_checks', taskId: task.id, checks: done.checks })
+                apply({ type: 'set_notes', taskId: task.id, notes: done.notes })
+              },
+            })
+            if (result.kind === 'needs_author') {
+              // Pokrivenost bez ikakve građe: nijedan poziv modela nije pokrenut, ništa nije naplaćeno.
               apply({ type: 'set_checks', taskId: task.id, checks: result.checks })
+              await fail(task.id, new Error(`Treba autora: ${result.checks.questions.join(' ')}`))
+              return
+            }
+            if (result.kind === 'partial') {
+              // Plaćeni dijelovi ostaju vidljivi; poglavlje je prekinuto i čeka studentovu odluku ili novi pokušaj.
+              apply({ type: 'set_text', taskId: task.id, text: result.text })
               apply({ type: 'set_notes', taskId: task.id, notes: result.notes })
-              const worst = worstCategory(result.checks.hard)
-              if (!worst) break
-              lastRound = { attempt: round, text: result.text, checks: result.checks }
-              if (worst === 'treba_autora' || round === MAX_CHECK_ATTEMPTS) {
-                attempt.complete()
-                delivered = true
-                apply({ type: 'finish_chapter', taskId: task.id })
-                const why = worst === 'treba_autora' ? `Treba autora: ${result.checks.questions.join(' ')}` : `Blokirajući nalaz ostao je i nakon ${MAX_CHECK_ATTEMPTS} pokušaja: ${result.checks.hard[0]?.message ?? 'nepoznat nalaz'}. Pisanje staje; pogledaj nalaz uz poglavlje.`
-                await fail(task.id, new Error(why))
-                return
-              }
+              attempt.complete()
+              delivered = true
+              apply({ type: 'finish_chapter', taskId: task.id, interrupted: true })
+              if (aborted(result.error)) return
+              await fail(task.id, result.error)
+              return
+            }
+            if (result.blocked) {
+              attempt.complete()
+              delivered = true
+              apply({ type: 'finish_chapter', taskId: task.id })
+              await fail(task.id, new Error(result.blocked))
+              return
             }
             attempt.complete()
             delivered = true

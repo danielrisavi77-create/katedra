@@ -8,7 +8,7 @@
 // Bez popisa izvora (stariji pozivatelj) pokrivenost ostaje "nije izmjerena", nikad "prošla".
 import {
   acceptFix, acceptRevision, coverageBlocks, draftParts, revisionPlan, revisionRemainder, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
-  summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
+  summarizeChecks, worstCategory, MAX_CHECK_ATTEMPTS, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from '../../../../lib/agents/autopilot-checks'
 import { mergeAnswerNotes, splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import type { DisciplineId } from '../../../../lib/academic/disciplines'
@@ -142,4 +142,33 @@ export async function writeCheckedChapter(input: CheckedChapterInput): Promise<C
     }
   }
   return { kind: 'done', text, checks: summarizeChecks({ text, run: checked, coverage, parts: written, fix, ...(revisionTrace ? { revision: revisionTrace } : {}) }), notes }
+}
+
+export type ChapterRoundsResult =
+  | Exclude<CheckedChapterResult, { kind: 'done' }>
+  /** `blocked`: razlog zbog kojeg pisanje staje (treba autora ili nalaz i nakon zadnjeg pokušaja); null kad poglavlje prolazi. */
+  | (Extract<CheckedChapterResult, { kind: 'done' }> & { blocked: string | null })
+
+/**
+ * Krugovi jednog poglavlja kao u studiju (i u probi radova): blokirajući nalaz traži novi nacrt, najviše
+ * MAX_CHECK_ATTEMPTS pokušaja (deadlock guard); "treba autora" staje odmah. `done` vrijedi samo za prvi krug.
+ */
+export async function writeCheckedRounds(
+  input: Omit<CheckedChapterInput, 'previous'>,
+  hooks: { onRound: (round: number) => void; onDone: (result: Extract<CheckedChapterResult, { kind: 'done' }>) => void },
+): Promise<ChapterRoundsResult> {
+  // Dio B: krug nakon blokirajućeg nalaza prepisuje samo potpoglavlja s nalazom (ostala ostaju iz prošlog kruga).
+  let previous: CheckedChapterInput['previous'] = null
+  for (let round = 1; ; round += 1) {
+    hooks.onRound(round)
+    const result = await writeCheckedChapter({ ...input, previous, done: round === 1 ? input.done : undefined })
+    if (result.kind !== 'done') return result
+    if (!result.text) throw new Error('Katedra nije vratila tekst. Pokušaj ponovno.')
+    hooks.onDone(result)
+    const worst = worstCategory(result.checks.hard)
+    if (!worst) return { ...result, blocked: null }
+    previous = { attempt: round, text: result.text, checks: result.checks }
+    if (worst === 'treba_autora') return { ...result, blocked: `Treba autora: ${result.checks.questions.join(' ')}` }
+    if (round >= MAX_CHECK_ATTEMPTS) return { ...result, blocked: `Blokirajući nalaz ostao je i nakon ${MAX_CHECK_ATTEMPTS} pokušaja: ${result.checks.hard[0]?.message ?? 'nepoznat nalaz'}. Pisanje staje; pogledaj nalaz uz poglavlje.` }
+  }
 }

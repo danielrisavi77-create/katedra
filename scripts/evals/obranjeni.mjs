@@ -16,8 +16,8 @@
 // umjesto vlastite veze na javne adrese (safe-fetch.ts); provjera adrese (assertPublicUrl) i robots.txt ostaju. Produkcija ne koristi ovo.
 // --provider=datoteke: bez API ključeva. Svaki korak modela zapisuje <out>/zahtjevi/<slučaj>/<korak>.json (uloga, model po routeru, system i
 // user poruke iz pravog writing-enginea, granica izlaza) i staje; odgovor dolazi u <out>/odgovori/<slučaj>/<korak>.txt (+ <korak>.usage.json).
-// Tijek je produkcijski (lib/quality/obranjeni/pipeline.ts): plan, PLAN GATE (neuspio plan ide u plan-popravak s razlozima, najviše
-// MAX_PLAN_REVISIONS iz studija), simulirano odobrenje (označeno u izvješću), poglavlja po potpoglavlju (poglavlje-NN-dio-M), provjere
+// Tijek je put preglednika (lib/quality/obranjeni/pipeline.ts, writeCheckedRounds; Word u <out>/rukopisi/<slučaj>.docx): plan, PLAN GATE (neuspio plan ide u plan-popravak s razlozima, najviše
+// MAX_PLAN_REVISIONS iz studija), simulirano odobrenje (označeno u izvješću), poglavlja po potpoglavlju (poglavlje-NN[-pokusaj-K]-dio-M; blokirajući nalaz daje novi pokušaj, pa stajanje), provjere
 // lib/agents/autopilot-checks, najviše jedan popravak (poglavlje-NN-popravak) koji verify-rewrite mora prihvatiti, provjera citata po
 // dijelovima, popravak izvora (popravak-izvora-NN-K, bez ciljane pretrage), sazetak i summary, pa sud. Izvješće po poglavlju: isporučeno ili provjereno, HARD i SIGNAL, popravak, pokrivenost.
 // Ponovno pokretanje nastavlja. Trošak je "procjena po cjeniku API-ja"; sudac istog davatelja označen je u izvješću.
@@ -26,8 +26,7 @@
 import { build } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { compareBody, prepareOriginalPdf } from './obranjeni-pdf.mjs'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -38,10 +37,17 @@ const flag = (name) => args.includes(`--${name}`)
 const list = (v) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : undefined)
 
 async function loadLib() {
-  const dir = mkdtempSync(join(tmpdir(), 'katedra-obranjeni-'))
+  // Uz node_modules, da se vanjski paketi (docx) razriješe iz repozitorija.
+  const cache = join(ROOT, 'node_modules', '.cache')
+  mkdirSync(cache, { recursive: true })
+  const dir = mkdtempSync(join(cache, 'katedra-obranjeni-'))
   const outfile = join(dir, 'lib.mjs')
-  await build({ entryPoints: [join(ROOT, 'lib/quality/obranjeni/index.ts')], bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile, logLevel: 'silent', tsconfig: join(ROOT, 'tsconfig.json') })
-  return import(pathToFileURL(outfile).href)
+  // Word graditelj (paket docx) samo ovdje, ne u index.ts: ostale skripte index.ts pakiraju izvan repozitorija.
+  const contents = "export * from './lib/quality/obranjeni/index.ts'; export { paperDocx } from './lib/quality/obranjeni/docx.ts'"
+  await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile, logLevel: 'silent', tsconfig: join(ROOT, 'tsconfig.json') })
+  const lib = await import(pathToFileURL(outfile).href)
+  rmSync(dir, { recursive: true, force: true })
+  return lib
 }
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'))
@@ -310,12 +316,11 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const sources = kept.map((s) => lib.pipelineSourceFromCandidate(s))
     // Upiti u uputi za plan: graditelj + odgovor modela (isti kao u otkrivanju).
     const stored = existsSync(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) ? readJson(join(outDir, 'izvori', `${c.id}.pokrivenost.json`)) : null
-    const planSpec = lib.withModelQueries(spec, { hr: [], en: [] })
     // Otvoreni puni tekst odabranih izvora (predmemorija po slucaju); odlomci idu u upute poglavlja kao u produkciji.
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
     const queries = found.result?.queries ?? stored?.queries ?? []
-    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, planSpec, sources, { records: fullText.records, queries }, { maxPlanRevisions, repairTextChanges: flag('popravak-teksta') })
+    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', profileId: c.profileId, institution: c.faculty, program: c.programme, citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, sources, { records: fullText.records, queries }, { maxPlanRevisions, repairTextChanges: flag('popravak-teksta') })
     entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     // Tijek kao u produkciji: PLAN GATE, (simulirano) odobrenje, poglavlja s provjerama i popravkom.
     entry.plan = paper.plan
@@ -334,6 +339,15 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     if (paper.status === 'plan-odbijen') {
       const last = paper.plan.rounds[paper.plan.rounds.length - 1]
       return { entry: { ...entry, status: 'plan-odbijen', reason: `plan ne prolazi PLAN GATE ni nakon ${paper.plan.revisions} promjena (granica studija ${paper.plan.maxRevisions}); pisanje ne počinje`, hard: { ok: false, failed: [`PLAN GATE (${last?.reasons.join('; ') ?? 'nema plana'})`], counts: {} } } }
+    }
+    // Word nastaje iz istog rukopisa i kad je studio stao (ono što bi student tada imao).
+    if (paper.accepted) {
+      mkdirSync(join(outDir, 'rukopisi'), { recursive: true })
+      writeFileSync(join(outDir, 'rukopisi', `${c.id}.docx`), await lib.paperDocx(paper.accepted))
+    }
+    if (paper.status === 'stalo') {
+      const reason = `pisanje stalo kod "${paper.stopped.chapter}": ${paper.stopped.reason}`
+      return { entry: { ...entry, status: 'stalo', reason, hard: { ok: false, failed: [reason], counts: {} } } }
     }
     katedra = paper.manuscript
     extras = { plan: paper.approvedPlan, passages: paper.passages, chapterPassages: paper.chapterPassages, citationStyle: paper.citationStyle, chapters: paper.chapters, citationChecks: paper.citationChecks }

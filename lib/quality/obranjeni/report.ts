@@ -51,7 +51,7 @@ export function chapterEntry(report: ChapterReport): ChapterEntry {
 export interface CaseEntry {
   id: string
   profileId: string
-  status: 'izmjereno' | 'preskoceno' | 'predlozak' | 'zaustavljeno' | 'ceka' | 'plan-odbijen'
+  status: 'izmjereno' | 'preskoceno' | 'predlozak' | 'zaustavljeno' | 'ceka' | 'plan-odbijen' | 'stalo'
   reason?: string
   hard?: { ok: boolean; failed: string[]; counts: Record<string, number>; signals?: Array<{ source: string; id: string; message: string }>; band?: string; skipped?: string[]; coverage?: Array<{ title: string; verdict: string }> }
   abstractComparison?: ReturnType<typeof import('./similarity').compareAbstract>
