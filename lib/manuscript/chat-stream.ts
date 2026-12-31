@@ -53,6 +53,12 @@ export function readBudgetHeaders(response: Pick<Response, 'headers'>): { scope:
 }
 
 /** Vrsta istraživanja kojom je server izgradio plan, s obrazloženjem; null kad zaglavlja nema ili su nevaljana. */
+/** Najmanji broj izvora rada uz odgovor plana; null kad ga server nije poslao. */
+export function readMinSourcesHeader(response: Pick<Response, 'headers'>): number | null {
+  const value = Number(response.headers.get('x-katedra-min-sources'))
+  return Number.isInteger(value) && value > 0 ? value : null
+}
+
 export function readResearchHeaders(response: Pick<Response, 'headers'>): { kind: 'empirijski' | 'teorijski'; basis: string } | null {
   const kind = response.headers.get('x-katedra-research-kind')
   if (kind !== 'empirijski' && kind !== 'teorijski') return null

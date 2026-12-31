@@ -240,6 +240,7 @@ export function buildPlanMessages(input: PlanMessageInput): Array<{ role: 'user'
     sourceList,
     ...(passages.length ? ['Uz izvor s punim tekstom ovdje stoji jedan odlomak; pisanje poglavlja dobiva ih više, pa takav izvor smije nositi potpoglavlje.'] : []),
     ...(metadataOnly.length ? [`IZVORI SAMO S METAPODACIMA (${metadataOnly.join(', ')}): ne planiraj ih kao nosače tvrdnji ni definicija u "sources" potpoglavlja ili poglavlja; smiju stajati samo kao [D] u "additionalSources" (izvadak ili puni tekst tek treba pribaviti) ili u opisu kao "vidi i", bez tvrdnje što u njima piše.`] : []),
+    ...(manuscript.sources.length ? ['Svako potpoglavlje koje govori o literaturi ima u "sources" barem jedan ključ s popisa; "additionalSources" ga ne zamjenjuje. Kad mu nijedan izvor ne odgovara, spoji ga sa srodnim.'] : []),
     '',
     ...allocationLines(manuscript, passages, input.spec?.minSources.total),
     PLAN_SCOPE[manuscript.workType],
@@ -449,8 +450,10 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
   const specLines = spec ? formatSpecForSection(spec, section, sections) : []
   if (plan) {
     const psychology = spec?.branch === 'psihologija' && spec.method?.kind === 'empirijski'
-    if (plan.thesis) parts.push(psychology ? `GLAVNO OČEKIVANJE RADA (iz plana; u tekstu je to hipoteza uz problem, nikad "teza"): ${planThesis(plan.thesis)}` : `TEZA RADA (iz plana, provlači se kroz poglavlja): ${planThesis(plan.thesis)}`)
-    if (plan.question) parts.push(`ISTRAŽIVAČKO PITANJE: ${plan.question}`)
+    // Teza iz uvoda rukopisa već stoji u briefu i ona vrijedi: druga formulacija iz plana dala bi modelu dvije teze.
+    const introThesis = base.includes('TEZA I PITANJE (iz uvoda rukopisa')
+    if (plan.thesis && !introThesis) parts.push(psychology ? `GLAVNO OČEKIVANJE RADA (iz plana; u tekstu je to hipoteza uz problem, nikad "teza"): ${planThesis(plan.thesis)}` : `TEZA RADA (iz plana, provlači se kroz poglavlja): ${planThesis(plan.thesis)}`)
+    if (plan.question && !(introThesis && base.includes(plan.question))) parts.push(`ISTRAŽIVAČKO PITANJE: ${plan.question}`)
     const outline = outlineLabels(plan.chapters.map((item) => item.title), plan.chapters.map((item) => item.role)).join('; ')
     if (outline && limits.planChars > 0) parts.push(`PLAN POGLAVLJA: ${clip(outline, limits.planChars)}`)
     const chapter = planChapterFor(plan, section)

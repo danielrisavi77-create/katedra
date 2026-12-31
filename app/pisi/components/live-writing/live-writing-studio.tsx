@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
-import { evaluatePlanGate } from '../../../../lib/academic/plan-gate'
+import { approvalBlocks } from '../../../../lib/academic/plan-gate'
 import { isChapterTask, liveProgress, undecidedChapterIds, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { createManuscript } from '../../../../lib/manuscript/model'
 import type { ManuscriptV1, TiptapNode } from '../../../../lib/manuscript/types'
@@ -148,7 +148,7 @@ export function LiveWritingStudio(props: LiveWritingStudioProps) {
   const plan = session.plan?.plan ?? null
   const planToApprove = Boolean(props.planAwaitingApproval && props.onApprovePlan && plan && !session.plan?.streaming && !plan.approval)
   const canRevisePlan = Boolean(props.onRevisePlan && session.plan && !session.plan.streaming && planTask?.status === 'running' && !chapterStarted)
-  const planBlocks = useMemo(() => planToApprove && plan && manuscript ? evaluatePlanGate(plan, manuscript.workType).reasons : [], [planToApprove, plan, manuscript])
+  const planBlocks = useMemo(() => planToApprove && plan && manuscript ? approvalBlocks(plan, manuscript.workType) : [], [planToApprove, plan, manuscript])
   const sourcesOpen = planToApprove || session.tasks.some((task) => task.kind === 'sources' && (task.status === 'running' || task.status === 'error'))
 
   const steps = studioSteps(session)

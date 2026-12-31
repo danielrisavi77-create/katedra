@@ -298,6 +298,7 @@ export function usesAbstractFirstPage(unitId: string | null | undefined): boolea
 const NO_PAGES_RULE = `- Odlomak s oznakom "${NO_PAGES_TAG}": izvor nema stranica, pa se citira bez stranice i bez oznake ${MARKERS.checkPage}, i uz doslovni navod (ovo ima prednost pred pravilom o izvoru bez paginacije).`
 
 /** Pravila koja idu uz blok izvora (izvan ograde, jer su uputa, ne podaci). */
+const FIRST_MARK_ONLY = ' Izvor bez paginacije nosi oznaku samo uz svoj prvi citat u ovom dijelu, a ostali citati istog izvora idu bez stranice.'
 const PAGE_RULE = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi samo iz oznake "str." uz odlomak; za brojku, navod ili određeno mjesto iz odlomka sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice. Tvrdnja iz izvatka sažetka govori o djelu u cjelini: citira se bez stranice i bez te oznake. Izvor bez paginacije nosi oznaku samo uz svoj prvi citat u ovom dijelu, a ostali citati istog izvora idu bez stranice.`
 const PAGE_RULE_FPZG = `- Citiraj u citatnom dijalektu ovog rada. Stranicu uzmi iz oznake "str." uz odlomak. Tvrdnja koja stoji u izvatku sažetka članka s oznakom "prva str. N" citira stranicu N (sažetak je na prvoj stranici članka), a šira interpretacija ide u sljedeću rečenicu bez stranice. Za tvrdnju iz sažetka bez te oznake, iz odlomka bez paginacije ili sa stranicom za provjeru stavi ${MARKERS.checkPage} umjesto stranice.`
 /** FPZG kućni stil: "bez stranice samo kad se upućuje na djelo u cjelini". Sprječava preplavu oznaka uz izvore bez paginacije (benchmark runda 3: 26 oznaka na 5 500 riječi). */
@@ -364,7 +365,8 @@ export function sourceRules(options: { unitId?: string | null; withQualityClass?
   let rules = SOURCE_RULES
   if (options.pages === 'navod') rules = rules.replace(PAGE_RULE, PAGE_RULE_QUOTE)
   if (usesAbstractFirstPage(options.unitId) && (options.block === undefined || options.block.includes(FIRST_PAGE_TAG))) rules = rules.replace(PAGE_RULE, PAGE_RULE_FPZG)
-  if (usesAbstractFirstPage(options.unitId)) rules = `${rules}\n${WHOLE_WORK_RULE_FPZG}`
+  // Pravilo o djelu u cjelini traži oznaku uz svaki određeni navod, pa "samo uz prvi citat" uz njega ne vrijedi.
+  if (usesAbstractFirstPage(options.unitId)) rules = `${rules.replace(FIRST_MARK_ONLY, '')}\n${WHOLE_WORK_RULE_FPZG}`
   if (options.block?.includes(LEGAL_LOCATOR_TAG)) rules = `${rules}\n${options.footnotes ? LEGAL_RULE_FOOTNOTES : LEGAL_RULE}`
   if (options.block?.includes(AMENDED_TAG)) rules = `${rules}\n${AMENDED_RULE}`
   if (options.block?.includes(JUDGMENT_LOCATOR_TAG)) rules = `${rules}\n${judgmentRule(Boolean(options.footnotes))}`

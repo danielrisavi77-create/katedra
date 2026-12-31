@@ -5,6 +5,7 @@
 // 2. Isti sadržaj u dva poglavlja (FPZG: "Očekivane implikacije" u Analizi i "Uvjetne preporuke" u Zaključku).
 // 3. Zaključak s izvorom kojeg nijedno ranije poglavlje ne planira ("bez novih izvora").
 // Čista funkcija, bez modela i bez I/O.
+import { citationUsage } from '../manuscript/citation-check'
 import { hasStudentData } from '../empirical/data/student-data'
 import type { AutopilotPlan, PlanChapter, PlanSubchapter } from '../manuscript/autopilot'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
@@ -78,14 +79,14 @@ export function planConsistency(plan: Pick<AutopilotPlan, 'chapters'> & Partial<
   const thinDefinition: string[] = []
   for (const unit of units) {
     const title = foldTitle(unit.sub.title)
-    if (NO_SOURCE_ROLES.has(unit.chapter.role) || NO_SOURCE_TITLE.test(title) || unit.sub.content.includes(MARKERS.needsSource)) continue
+    if (NO_SOURCE_ROLES.has(unit.chapter.role) || NO_SOURCE_TITLE.test(title) || (unit.sub.content.includes(MARKERS.needsSource) && unit.sub.sources.length)) continue
     // Rezultati opisuju vlastiti rad (isti izuzetak kao procjena građe plana): bez planiranih izvora ne traže nosača.
     if (unit.chapter.role === 'rezultati' && !unit.sub.sources.length) continue
     const found = unit.sub.sources.map((item) => levels.get(keyOf(item)) ?? 'metapodaci')
     if (!found.some((level) => level !== 'metapodaci')) noCarrier.push(label(unit))
     else if (anyFullText && DEFINITION_TITLE.test(title) && !found.includes('odlomci')) thinDefinition.push(`${label(unit)} (${unit.sub.sources.join(', ')})`)
   }
-  if (noCarrier.length) reasons.push(`potpoglavlja bez ijednog nosača s tekstom (sažetak ili puni tekst): ${noCarrier.join('; ')}. Dodijeli im izvor s tekstom ili ih spoji sa srodnim; ako ostaju, u opis upiši ${MARKERS.needsSource} i smanji im opseg.`)
+  if (noCarrier.length) reasons.push(`potpoglavlja bez ijednog nosača s tekstom (sažetak ili puni tekst): ${noCarrier.join('; ')}. Dodijeli im izvor s tekstom s popisa ili ih spoji sa srodnim; dio bez ijednog izvora ne ostaje u planu.`)
   if (thinDefinition.length) reasons.push(`definicije počivaju samo na sažetku: ${thinDefinition.join('; ')}. Dodijeli izvor s punim tekstom ako postoji; inače u opis upiši ${MARKERS.needsSource} i smanji opseg.`)
 
   // Bez priloženih podataka (izvor vrste dataset, kao hasStudentData) implikacije su uvjetne i smiju stajati samo na jednom mjestu.
@@ -156,4 +157,14 @@ const chapterKeys = (chapter: PlanChapter): string[] => [...(chapter.sources ?? 
 export function newConclusionSources(plan: Pick<AutopilotPlan, 'chapters'>): string[] {
   const earlier = new Set(plan.chapters.filter((chapter) => chapter.role !== 'zakljucak').flatMap(chapterKeys))
   return [...new Set(plan.chapters.filter((chapter) => chapter.role === 'zakljucak').flatMap(chapterKeys))].filter((key) => key && !earlier.has(key))
+}
+
+/** Nakon pisanja: koliko izvora s popisa tekst doista citira naspram najmanjeg broja; null kad je dosta ili minimum nije poznat. */
+export function citedShortfall(bodyText: string, sources: readonly ManuscriptSourceV1[], minCited: number | null | undefined): string | null {
+  if (!minCited || !bodyText.trim()) return null
+  const cited = new Set(citationUsage(bodyText, sources).cited)
+  if (cited.size >= minCited) return null
+  const unused = sources.flatMap((source, index) => (cited.has(index) ? [] : [source.title || source.authors || `I${index + 1}`]))
+  const listed = unused.slice(0, 5).join('; ') + (unused.length > 5 ? ` i još ${unused.length - 5}` : '')
+  return `Tekst citira ${cited.size} izvora, a rad traži najmanje ${minCited}.${unused.length ? ` Necitirani s popisa: ${listed}.` : ''}`
 }
