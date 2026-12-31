@@ -176,8 +176,21 @@ export function formatSpecForSection(spec: PaperSpec, section: { title: string; 
     `SPECIFIKACIJA ZA OVAJ DIO (vrijedi ispred opsega iz plana): cilj oko ${match.wordTarget} riječi, raspon ${match.wordMin} do ${match.wordMax}; ukupni rad oko ${spec.totalWords.target} riječi.`,
     `Citiranje: ${spec.citation.key}${dialect ? ` (${dialect})` : ''}. Rad kao cjelina traži najmanje ${spec.minSources.total} izvora${spec.minSources.books ? `, od toga ${spec.minSources.books} knjige` : ''}; ne izmišljaj izvore da bi se ispunio broj.`,
     ...methodLine,
-    ...writingLine(spec, match.role),
+    ...specProfileLines(spec, match.role),
   ]
+}
+
+/** Lektina pravila pisanja i napomene: vrijede i za poglavlje čiji naslov iz plana nema svoj dio u specifikaciji. */
+export function specProfileLines(spec: PaperSpec, role: string): string[] {
+  return [...writingLine(spec, role), ...profileNoteLines(spec, role)]
+}
+
+const ABSTRACT_NOTE = /sažet|ključne riječi/iu
+/** Napomene iz Lekte za ovaj dio: sažetak dobiva svoje, ostali dijelovi sve druge. */
+export function profileNoteLines(spec: PaperSpec, role: string): string[] {
+  const abstract = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
+  const notes = (spec.profileNotes ?? []).filter((note) => ABSTRACT_NOTE.test(note) === abstract)
+  return notes.length ? [`NAPOMENE PROFILA IZ LEKTE (imaju prednost pred kućnim stilom i pravilima struke): ${notes.join(' | ')}`] : []
 }
 
 /** Pravila pisanja iz profila koja vrijede za ovaj dio: sažetak i Summary svoja, ostali dijelovi pravila teksta. */

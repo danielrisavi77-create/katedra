@@ -136,8 +136,10 @@ function profileBlock(profile?: DoctrineProfileHint | null): string {
     if (draft.sections?.length && !profile.sections?.length) parts.push(`dijelovi: ${draft.sections.join(', ')}`)
     if (parts.length) lines.push(`- iz uputa fakulteta, nacrt nepotvrđen u Lekti (student potvrđuje): ${parts.join('; ')}`)
   }
-  if (profile.manualChecks?.length) lines.push(`- ono što student mora ručno provjeriti u uputama: ${profile.manualChecks.slice(0, 6).join(' | ')}`)
-  if (profile.submissionFacts?.length) lines.push(`- predaja: ${profile.submissionFacts.slice(0, 4).join(' | ')}`)
+  // Bez rezanja popisa: sedma napomena je na FPZG-u najmanji broj knjiga, odnosno izvora (lekta-prednost.test.ts).
+  if (profile.manualChecks?.length) lines.push(`- napomene profila (što se tiče teksta, vrijedi pri pisanju; ostalo student ručno provjerava u uputama): ${profile.manualChecks.join(' | ')}`)
+  if (profile.submissionFacts?.length) lines.push(`- predaja: ${profile.submissionFacts.join(' | ')}`)
+  lines.push('Kad se napomena ustanove, kućni stil ili pravilo struke razlikuje od ovog profila, vrijedi profil.')
   lines.push('Ako profil ima status "partial", tehnički zahtjevi su djelomično potvrđeni: sadržajno radi po njima, ali svaki takav zahtjev u izlazu označi kao "za potvrdu u službenim uputama".')
   return lines.join('\n')
 }

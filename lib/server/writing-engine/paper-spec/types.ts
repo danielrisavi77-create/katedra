@@ -87,6 +87,10 @@ export interface PaperSpec {
   topicScope?: string
   citation: { key: string; known: boolean; confirmed: boolean }
   minSources: { total: number; books: number | null; mixCounts: { primary: number; peerReviewed: number; books: number; other: number } }
+  /** Oblik sažetka iz napomena Lektina profila; nedostaje kad ga profil ne propisuje. */
+  abstract?: { singleParagraph: boolean; keywords: boolean }
+  /** Napomene Lektina profila (manualChecks) koje se tiču teksta rada, doslovno; oblikovanje dokumenta ostaje Lekti. */
+  profileNotes?: string[]
   sourceMix: SourceMix
   /** Napomena uz omjer vrsta izvora kad struka (lingvistika) drukčije shvaća primarnu građu. */
   sourceMixNote?: string

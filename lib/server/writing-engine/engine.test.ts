@@ -176,9 +176,11 @@ describe('faculty overlay', () => {
     const plan = prompt({ kind: 'plan' }, {}, {}, resolved)
     expect(plan).not.toContain('REDOSLIJED DIJELOVA NA OVOJ USTANOVI')
     expect(plan).toContain('[sloj fakulteta')
-    expect(plan).toContain('Sažetak i Summary idu na kraj rada')
+    // Mjesto sažetka određuje profil, a ne sloj (doktorski rad ga ima na početku).
+    expect(plan).toContain('Mjesto sažetka i Summaryja određuje redoslijed dijelova')
+    expect(plan).toContain('vrijedi Lekta.')
     expect(prompt({ kind: 'final_review' }, { proposed: { analiza: 'Tekst.' } }, {}, resolved)).toContain('KUĆNI STIL USTANOVE')
-    expect(prompt({ kind: 'summary', sectionId: 'sazetak' }, { proposed: { analiza: 'Tekst.' } }, {}, resolved)).toContain('ide na kraj rada iza priloga')
+    expect(prompt({ kind: 'summary', sectionId: 'sazetak' }, { proposed: { analiza: 'Tekst.' } }, {}, resolved)).toContain('jedan odlomak bez citatnica, ključne riječi odmah uz njega')
   })
 
   it('negative control: without an overlay none of the FPZG layer appears', () => {

@@ -29,17 +29,20 @@ import { isLegalReading, isTheoreticalWork, legalChapterLines, LEGAL_PLAN_LINE, 
 import { NO_DATA_DRAFT_ROLES, NO_OWN_RESEARCH_LINE, NOT_CONDUCTED_LINE, noDataChapterLines, noDataPlanLine, THEORETICAL_PLAN_LINE, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
 import { DIAGRAM_SHAPE } from './diagram-prompt'
 import { DATA_RULE, fenceData } from './fence'
-import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, specSectionFor, type PaperSpec } from './paper-spec'
+import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, profileNoteLines, specProfileLines, specSectionFor, type PaperSpec } from './paper-spec'
 import { MAX_PART_WORDS } from './output-cap'
 import { formatSourceSection, FULL_TEXT_LABEL, METADATA_ONLY } from './source-context'
 import { foreignAbstractLanguage } from './foreign-abstract'
 import { visualsByPart } from '../../evidence/snapshot'
 import type { StudyLanguage } from '../sources/study-language'
 
+/** Sloj samo dopunjuje profil: prednost je u uputi, a proturječja hvata faculties/lekta-prednost.test.ts. */
+const LEKTA_FIRST = 'Gdje se razlikuje od profila iz Lekte, vrijedi Lekta.'
+
 /** Linije sloja fakulteta za plan: redoslijed dijelova, napomene, kućni stil i očekivanja mentora. */
 export function overlayPlanLines(overlay: FacultyOverlay | null | undefined, workType: ManuscriptV1['workType'], options: { skipStructure?: boolean; hasData?: boolean } = {}): string[] {
   if (!overlay) return []
-  const lines = [`SLOJ FAKULTETA: ${overlay.label} (${overlay.source}).`]
+  const lines = [`SLOJ FAKULTETA: ${overlay.label} (${overlay.source}). ${LEKTA_FIRST}`]
   const order = overlay.structure?.[workType]
   if (order?.length && !options.skipStructure) lines.push(`REDOSLIJED DIJELOVA NA OVOJ USTANOVI: ${order.join(', ')}.`)
   const notes = [...(overlay.structureNotes ?? []), ...(options.hasData === false ? overlay.dataNotes?.withoutData ?? [] : overlay.dataNotes?.withData ?? [])]
@@ -65,6 +68,7 @@ export function planProfileLines(profile?: DoctrineProfileHint | null): string[]
   if (profile.minReferences) scope.push(`najmanje ${profile.minReferences} bibliografskih jedinica`)
   if (scope.length) lines.push(`OPSEG PO PROFILU: ${scope.join(', ')}`)
   if (profile.sections?.length) lines.push(`OBVEZNI DIJELOVI PO PROFILU: ${profile.sections.join(', ')}`)
+  if (profile.manualChecks?.length) lines.push(`NAPOMENE PROFILA IZ LEKTE (sadržaj i struktura prate ih; oblikovanje dokumenta provjerava Lekta): ${profile.manualChecks.join(' | ')}`)
   if (profile.status === 'partial') lines.push('Profil je djelomično potvrđen: formalne zahtjeve označi kao "za potvrdu u službenim uputama".')
   return lines
 }
@@ -481,7 +485,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
       if (chapter.pages > 0 && !chapter.subchapters?.length) parts.push(`ČVRSTA GRANICA OPSEGA: najviše ${chapterHardCap(chapter.pages, spec, section, sections)} riječi proze; tekst iznad granice se skraćuje.`)
     }
   }
-  parts.push(...specLines)
+  parts.push(...(spec && !specLines.length ? specProfileLines(spec, sectionRole(section.title, section.kind, spec.discipline)) : specLines))
   // Uvjet NACRT BEZ PODATAKA vrijedi i pri pisanju poglavlja, ne samo u planu (UNIZD: poglavlja su pisala kao da nalazi postoje).
   const chapterRole = planChapterFor(plan, section)?.role
   const theoretical = nonDraft ?? spec?.method?.kind === 'teorijski'
@@ -650,7 +654,12 @@ function keywordsRequirement(spec: PaperSpec | null | undefined): string | null 
   if (range && (range.min || range.max)) {
     return range.min && range.max ? (range.min === range.max ? `${range.min}` : `${range.min} do ${range.max}`) : range.min ? `najmanje ${range.min}` : `najviše ${range.max}`
   }
-  return spec?.sections.some((item) => item.role === 'kljucne_rijeci') ? '' : null
+  return spec?.abstract?.keywords || spec?.sections.some((item) => item.role === 'kljucne_rijeci') ? '' : null
+}
+
+/** Broj odlomaka sažetka: profil iz Lekte ima prednost pred općim pravilom. */
+function abstractParagraphs(spec: PaperSpec | null | undefined): string {
+  return spec?.abstract?.singleParagraph ? 'točno jedan odlomak' : 'jedan do dva odlomka'
 }
 
 /** Uputa za sažetak: piše se zadnji, samo iz gotovih poglavlja. */
@@ -667,8 +676,9 @@ export function buildSummaryInstruction({ plan, body, spec, bodyChars = FULL_LIM
     ? 'Piši samo tekst sažetka, bez naslova i bez ključnih riječi.'
     : `Iza teksta sažetka, u zasebnom retku, navedi ključne riječi (${keywords ? `${keywords}, ` : ''}odvojene zarezom, u retku koji počinje "Ključne riječi:"); ključne riječi ne ulaze u opseg sažetka. Inače piši samo tekst sažetka, bez naslova.`
   return [
-    `Napiši sažetak rada (${size}, jedan do dva odlomka, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. ${summaryContentLine(hasData, technical, { review, hypotheses })} Ako nešto nije u poglavljima, ne dodaj to. ${keywordsLine}`,
+    `Napiši sažetak rada (${size}, ${abstractParagraphs(spec)}, bez citata i bez novih tvrdnji) isključivo iz poglavlja ispod. ${summaryContentLine(hasData, technical, { review, hypotheses })} Ako nešto nije u poglavljima, ne dodaj to. ${keywordsLine}`,
     `Rad ima ${body.length} ${body.length === 1 ? 'poglavlje' : 'poglavlja'} (${clip(body.map((item) => item.title).join('; '), 2_000)}); sažetak ne smije tvrditi ništa što tijelo rada ne nosi. Literatura nije poglavlje koje se piše: popis se generira iz citiranih izvora, pa je ne ubrajaj ni ne opisuj.`,
+    ...(spec ? profileNoteLines(spec, 'sazetak') : []),
     ...(plan?.thesis ? [`${hypotheses ? 'GLAVNO OČEKIVANJE IZ PLANA (u tekstu je to hipoteza)' : 'TEZA IZ PLANA'}: ${planThesis(plan.thesis)}`] : []),
     ...(plan?.question ? [`ISTRAŽIVAČKO PITANJE IZ PLANA: ${plan.question}`] : []),
     ...(results ? [`GLAVNI REZULTATI RADA (kod ih je doslovno prepisao iz poglavlja): vrijednosti, kriterije i presude u sažetku prepiši točno odavde.\n${fenceData('glavni rezultati rada', results)}`] : []),
@@ -733,7 +743,7 @@ export function buildForeignSummaryInstruction(
     ].join('\n')
   }
   return [
-    `Napiši sažetak rada na jeziku studija (${language.adjective}; hrvatski sažetak još ne postoji, pa ga ne prevodiš) isključivo iz poglavlja ispod. ${summaryContentLine(hasData, technical, { review, hypotheses: spec?.branch === 'psihologija' && spec.method?.kind === 'empirijski' })} Jedan do dva odlomka, bez citata i bez novih tvrdnji.${size} ${onlyLanguage}`,
+    `Napiši sažetak rada na jeziku studija (${language.adjective}; hrvatski sažetak još ne postoji, pa ga ne prevodiš) isključivo iz poglavlja ispod. ${summaryContentLine(hasData, technical, { review, hypotheses: spec?.branch === 'psihologija' && spec.method?.kind === 'empirijski' })} Oblik: ${abstractParagraphs(spec)}, bez citata i bez novih tvrdnji.${size} ${onlyLanguage}`,
     rules,
     ...terms,
     '',
