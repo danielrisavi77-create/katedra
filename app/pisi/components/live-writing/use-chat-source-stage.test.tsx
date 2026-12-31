@@ -14,7 +14,7 @@ import { useChatLiveWriting } from './use-chat-live-writing'
 
 const PLAN = `<!-- PLAN:JSON -->{"thesis":"Turizam raste.","question":"Koliko turizam donosi prihoda?","perspectives":[{"label":"A","position":"a","why":"zašto a"},{"label":"B","position":"b","why":"zašto b"}],"chapters":[
 {"title":"Uvod","role":"uvod","pages":2,"content":"Kontekst."},
-{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu od turizma.","subchapters":[{"title":"Prihod","words":1200,"content":"Prihod od turizma.","sources":[],"additionalSources":["[D] studija prihoda"]}]},
+{"title":"Analiza","role":"analiza","pages":4,"content":"Nalazi o prihodu od turizma.","subchapters":[{"title":"Prihod","words":1200,"content":"Prihod od turizma.","sources":["I1"],"additionalSources":["[D] studija prihoda"]}]},
 {"title":"Zaključak","role":"zakljucak","pages":2,"content":"Odgovor."}]}<!-- /PLAN:JSON -->`
 
 const fixed: ManuscriptV1 = createManuscript({ projectId: 'p1', title: 'Turizam i prihod', workType: 'z' })
@@ -182,7 +182,7 @@ describe('autopilot source stage', () => {
 
   it('negative control: without sourceDiscovery the stage only reads the list (no registry calls)', async () => {
     // Studentov izvor sa sažetkom, planiran za analizu (I1): bez ikakve građe tijelo rada ne bi se pisalo.
-    const sent = route({ plan: PLAN.replace('"sources":[]', '"sources":["I1"]') })
+    const sent = route()
     const own = { ...fixed, sources: [TEST_SOURCE] }
     const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: own, signedIn: true, onAccept: async () => true, onApplyPlan: async () => true })))
     act(() => result.current.start())
