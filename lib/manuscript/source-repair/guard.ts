@@ -81,9 +81,14 @@ export function refuseChange(input: { text: string; before: string; after: strin
   return breaksNeighbours(text, before, dropped)
 }
 
+const SUBORDINATE = /^\P{L}*(?:budući da|s obzirom na to|iako|premda|makar|dok|ako|kad|kada|kako|jer|čim|nakon što|prije nego|zato što)(?!\p{L})/iu
+const commas = (text: string): number => text.split(',').length
+
 /** Rez koji rečenici oduzme početak ili riječ na koju se nastavlja umetak iza zareza ("u indeks preko košarice, skupa dobara"). */
 function brokenCut(was: string, now: string): boolean {
   if (/^\P{L}*\p{Lu}/u.test(was) && !/^\P{L}*\p{Lu}/u.test(now)) return true
+  // "Budući da X obrađuje razdoblje.": ostala je samo zavisna rečenica, glavna je odrezana.
+  if (SUBORDINATE.test(now) && commas(now) < commas(was)) return true
   const heads = (text: string): string[] => text.split(/\s+/).filter((word) => /\p{L},$/u.test(word)).map((word) => foldDiacritics(word))
   const old = new Set(heads(was))
   const words = new Set(foldDiacritics(was).split(/\s+/))

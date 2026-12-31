@@ -251,12 +251,15 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         const paged = pageVersion(applied.text, MARKER_FINDING, material, style)
         return { text: paged?.text ?? applied.text, action, reason, candidate: from, ...(applied.page ?? paged?.page ? { page: applied.page ?? paged?.page } : {}), model: true, level: 2 }
       }
+      // Oznaka [TREBA IZVOR] znači da je pisac sam zatražio izvor, pa rečenica nije autorovo obrazloženje.
+      const cited = citationGroups(work.before, material.sources).length > 0 || /\[TREBA IZVOR/i.test(work.before)
       if (proposal.kind === 'podupire') {
         const applied = candidate ? applySupport(work.before, work.finding, candidate, material, style, work.candidates) : null
         const added = Boolean(applied?.newCitation) && !fresh && candidate !== null && candidate.sourceId === supportOf(work)
         if (applied && added) work.model = version(applied, 'citat_dodan', 'Tvrdnju nosi odlomak pročitanog izvora ovog rada, pa je dodan citat. Rečenica nije mijenjana.', candidate)
-        else if (applied && (changes || !applied.newCitation)) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
-        else { work.search = true; work.why = applied ? WHY.off : WHY.support }
+        // Autorovu rečenicu bez citata uz izvor vezuje samo dvostruka potvrda (gore) ili ciljana pretraga.
+        else if (applied && (!applied.newCitation || (changes && (fresh || cited)))) work.model = version(applied, fresh ? 'novi_izvor' : applied.newCitation ? 'drugi_izvor' : 'odlomak', fresh ? 'Ciljana pretraga našla je izvor čiji odlomak nosi tvrdnju.' : applied.newCitation ? 'Tvrdnju nosi odlomak drugog izvora ovog rada, pa je citat usklađen.' : 'U citiranom izvoru nađen je odlomak koji nosi tvrdnju.', candidate)
+        else { work.search = true; work.why = applied && !changes ? WHY.off : WHY.support }
         return
       }
       work.search ||= wantsSearch(proposal, work.need)
@@ -266,9 +269,11 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         if (reason) work.why = `${WHY.refused} Razlog: ${reason}.`
         return reason !== null
       }
-      const softened = proposal.passage && !candidate ? null : applySoftened(work.before, work.finding, proposal, candidate, material, style)
+      // Ublažena rečenica bez citata ostaje autorova: odlomak koji samo dodiruje temu ne postaje njezin izvor (mjerenje 2026-12-31).
+      const support = cited ? candidate : null
+      const softened = proposal.passage && !candidate ? null : applySoftened(work.before, work.finding, proposal, support, material, style)
       if (!softened) work.why = WHY.shape
-      if (softened && !refused(softened.text)) work.soft = version(softened, 'ublazeno', candidate ? 'Odlomak nosi užu tvrdnju, pa je rečenica svedena na ono što u njemu piše.' : 'Za puni opseg tvrdnje nema potpore, pa je rečenica sužena bez novog sadržaja.', candidate)
+      if (softened && !refused(softened.text)) work.soft = version(softened, 'ublazeno', support ? 'Odlomak nosi užu tvrdnju, pa je rečenica svedena na ono što u njemu piše.' : 'Za puni opseg tvrdnje nema potpore, pa je rečenica sužena bez novog sadržaja.', support)
     }
     const room = REPAIR_LIMITS.itemsPerCall * REPAIR_LIMITS.batchesPerChapter
     for (const work of waiting.slice(room)) work.why = WHY.limit

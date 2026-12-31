@@ -475,10 +475,21 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
   it.each([
     ['umetak iza zareza bez svoje imenice', 'Motivacija ulazi u ocjenu preko upitnika, skupa pitanja koja ispunjavaju nastavnici (Horvat, 2020).', 'Motivacija ulazi u ocjenu, skupa pitanja koja ispunjavaju nastavnici ⟦1⟧.'],
     ['rečenicu bez početka', 'Trajanje semestra i motivaciju nastavnici procjenjuju prema istom mjerilu (Horvat, 2020).', 'motivaciju nastavnici procjenjuju prema istom mjerilu ⟦1⟧.'],
+    ['samo zavisnu rečenicu', 'Budući da upitnik obuhvaća nastavnike do 2020. godine, njegov popis pitanja ne izdvaja učinak ocjene (Horvat, 2020).', 'Budući da upitnik obuhvaća nastavnike ⟦1⟧.'],
   ])('odbija rez koji ostavlja %s', async (_name, sentence, next) => {
     const out = await repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose: reply([{ radnja: 'ublazi', tekst: 'nastavnici procjenjivali', recenica: next }]) as RepairPorts['propose'] }).input)
     expect(out.text).toBe(wrap(sentence))
     expect(out.log.open[0].why).toContain('rez kvari rečenicu')
+  })
+
+  it('autorovoj rečenici bez citata ne dodaje izvor na temelju jednog izbora modela', async () => {
+    const own = 'Studenti najčešće redovito planiraju učenje i rjeđe odgađaju obveze.'
+    const run = (row: { radnja: string; recenica?: string }) => repairSources(setup({ text: wrap(own), findings: [finding(own, 'bez_izvora')] }, { propose: reply([{ tekst: 'redovito planiraju', ...row }]) as RepairPorts['propose'], search: async () => [] }).input)
+    const next = own.replace('najčešće ', '')
+    const out = await run({ radnja: 'ublazi', recenica: next })
+    expect(out.text).toBe(wrap(next))
+    expect(out.log.repairs[0].source).toBeUndefined()
+    expect((await run({ radnja: 'podupire' })).text).toBe(wrap(own))
   })
 
   it('citat prebacuje samo na odlomak koji govori isto ili na isto djelo s pogrešnim autorom', async () => {
