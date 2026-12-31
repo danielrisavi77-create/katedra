@@ -1,0 +1,34 @@
+{
+  "id": "proba-fpzg-diplomski",
+  "faculty": "FPZG",
+  "profileId": "fpzg-politologija-diplomski",
+  "programme": "Politologija",
+  "workType": "d",
+  "discipline": "drustvene",
+  "title": "Europska unija i zaštita vladavine prava u Mađarskoj i Poljskoj",
+  "year": 2026,
+  "topic": "Djelotvornost instrumenata Europske unije za zaštitu vladavine prava u državama članicama, usporedba Mađarske i Poljske od 2010.",
+  "researchQuestion": "Zašto su instrumenti Europske unije za zaštitu vladavine prava imali različit učinak u Mađarskoj i Poljskoj?",
+  "language": "hr",
+  "wordCount": {
+    "min": 10000,
+    "max": 15000
+  },
+  "repository": {
+    "name": "nema izvornika",
+    "url": "https://proba.invalid/proba-fpzg-diplomski"
+  },
+  "exclusion": {
+    "titles": [
+      "Europska unija i zaštita vladavine prava u Mađarskoj i Poljskoj"
+    ],
+    "authors": [
+      "Nema, Izvornika"
+    ],
+    "identifiers": [],
+    "repositoryUrls": [
+      "https://proba.invalid/proba-fpzg-diplomski"
+    ]
+  },
+  "notes": "Izmisljen zadatak za probu pisanja; nema obranjenog rada iza njega."
+}
