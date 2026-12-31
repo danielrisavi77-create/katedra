@@ -39,6 +39,7 @@ export async function executeAgentProvider(
   let streamedOutput = ''
   let completedOutput: string | undefined
   let usage: UsageRecord | undefined
+  let truncated = false
   const structured = options.structuredEvidence !== false
   const providerInput = structured ? withStructuredEvidenceInstruction(input) : input
 
@@ -54,6 +55,7 @@ export async function executeAgentProvider(
       throw new RetryableAgentProviderError('Provider nije vratio valjan završni rezultat.')
     }
     completedOutput = event.value.output
+    truncated = event.value.truncated === true
     usage = event.value.usage
   }
 
@@ -62,7 +64,7 @@ export async function executeAgentProvider(
   }
 
   if (!structured) {
-    return { output: completedOutput || streamedOutput, citations: [], provider: provider.id, usage }
+    return { output: completedOutput || streamedOutput, citations: [], provider: provider.id, usage, ...(truncated ? { truncated } : {}) }
   }
   const parsed = parseStructuredAgentOutput(completedOutput || streamedOutput)
   return {
@@ -71,6 +73,7 @@ export async function executeAgentProvider(
     ...(parsed.claims ? { claims: parsed.claims } : {}),
     provider: provider.id,
     usage,
+    ...(truncated ? { truncated } : {}),
   }
 }
 

@@ -10,7 +10,7 @@ import { buildProjectAuthRedirect } from '../../../lib/auth/project-redirect'
 import { useAuth } from '../../../lib/hooks/useAuth'
 import { useCloudSync } from './use-cloud-sync'
 import { CloudSyncConflictDialog, CloudSyncControl, LocalProjectsList, RemoteProjectsList } from './cloud-sync-control'
-import { createTextDeltaParser } from '../../../lib/manuscript/client-sse'
+import { createTextDeltaParser, TRUNCATED_ANSWER_MESSAGE } from '../../../lib/manuscript/client-sse'
 import { mergeVerifiedAgenticSections } from '../../../lib/manuscript/agentic-merge'
 import { createCompletionScan } from '../../../lib/project/completion-scan'
 import { hasCanonicalAgenticPass } from '../../../lib/product/workflow-access'
@@ -777,6 +777,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
       }
       if (!isCurrentAiRequest(requestId, aiRequestRef.current?.id || null, requestSectionId, activeSectionIdRef.current || '')) return
       full += parser.push(decoder.decode()) + parser.flush()
+      if (parser.truncated()) throw new Error(TRUNCATED_ANSWER_MESSAGE)
       // Popis napomena nakon teksta (RUČNO PROVJERI) ide uz prijedlog, ne u tekst koji ulazi u sekciju.
       const split = splitAnswerNotes(full)
       if (transcript) split.notes.unshift(...narrationNotes(transcript, split.body))

@@ -77,7 +77,7 @@ import { RetryableAgentProviderError } from './provider-execution'
 import type { ProviderExecutionContext } from './provider-execution-recovery.server'
 import type { AgentStepRecord } from './run-state'
 import type { AgentStepResultPayloadV1 } from './run-result-storage'
-import { AgentStepBlockedError } from './step-errors'
+import { AgentStepBlockedError, TruncatedAnswerError } from './step-errors'
 
 export const AUTOPILOT_RUN_SCHEMA_VERSION = 1
 /**
@@ -622,7 +622,13 @@ function addUsage(a: UsageRecord | undefined, b: UsageRecord | undefined): Usage
  */
 export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   const unbilled = new WeakSet<object>()
-  const executeBilled = input.executeBilled ?? executeBilledAgentProvider
+  const runBilled = input.executeBilled ?? executeBilledAgentProvider
+  // Odrezan odgovor je naplacen i namiren, ali nikad ne ulazi u rad. Bez ponavljanja: isti ulaz i granica.
+  const executeBilled: typeof executeBilledAgentProvider = async (db, request) => {
+    const result = await runBilled(db, request)
+    if (result.truncated) throw new TruncatedAnswerError()
+    return result
+  }
   const now = input.now ?? Date.now
   const serverWritingEnabled = input.serverWritingEnabled ?? (() => true)
   const serverWritingOff = () => new AgentStepBlockedError('provider_capability_unavailable', SERVER_AUTOPILOT_OFF)
@@ -714,7 +720,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       try {
         result = await run()
       } catch (error) {
-        if (error instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: partial(error.message, outputs.length, prepared.length) }, usage }
+        if (error instanceof CitationCheckNotStarted || error instanceof TruncatedAnswerError) return { check: { status: 'failed', message: partial(error.message, outputs.length, prepared.length) }, usage }
         // Nacrt je vec naplacen. Greska provjere ne smije zadrzati poglavlje: zapoceto izvodenje bez
         // spremljenog odgovora (pad providera, istek leasea) kanonski ostaje nerijeseno zauvijek, pa bi
         // korak zapeo u rekoncilijaciji, a student platio poglavlje koje nikad ne dobije. Isti kljuc se

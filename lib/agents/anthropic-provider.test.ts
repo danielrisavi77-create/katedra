@@ -76,6 +76,8 @@ describe('Anthropic AgentProvider', () => {
     const refused = await run('refusal')
     expect(refused.at(-1)).toMatchObject({ type: 'error' })
     expect(refused.some((event) => event.type === 'completed')).toBe(false)
+    // Granica izlaza: poziv je dovrsen i naplacen, ali oznacen da ga izvrsitelj odbije.
+    expect((await run('max_tokens')).at(-1)).toMatchObject({ type: 'completed', value: { output: 'Tekst', truncated: true } })
   })
 
   it('keeps the greatest observed usage values and flushes a final unterminated event', async () => {

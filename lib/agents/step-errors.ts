@@ -13,3 +13,11 @@ export class AgentStepBlockedError extends Error {
     this.code = code
   }
 }
+
+/** Model je stao na granici izlaza: korak staje vidljivo, odrezan tekst ne ulazi u rad. */
+export class TruncatedAnswerError extends AgentStepBlockedError {
+  constructor() {
+    super('invalid_output', 'AI odgovor je odrezan jer je dosegnuo najveću duljinu, pa nije prihvaćen kao dovršen.')
+    this.name = 'TruncatedAnswerError'
+  }
+}

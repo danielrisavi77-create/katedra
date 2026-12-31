@@ -1,4 +1,4 @@
-import { createTextDeltaParser } from './client-sse'
+import { createTextDeltaParser, TRUNCATED_ANSWER_MESSAGE } from './client-sse'
 
 export class ChatStreamError extends Error {
   readonly status: number
@@ -122,5 +122,7 @@ export async function streamChatBody(input: {
   }
   full += parser.push(decoder.decode()) + parser.flush()
   input.onText(full)
+  // Tekst je vec prikazan kroz onText; greska sprjecava da ga pozivatelj prihvati kao cijeli.
+  if (parser.truncated()) throw new ChatStreamError(TRUNCATED_ANSWER_MESSAGE, 200, 'truncated')
   return full
 }

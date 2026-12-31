@@ -1711,3 +1711,35 @@ describe('popravak izvora na serveru', () => {
   })
 })
 
+
+describe('odrezan odgovor modela na serveru', () => {
+  function cutProvider(output: string) {
+    const run = vi.fn(async function* () {
+      yield { type: 'completed' as const, value: { output, usage: { inputTokens: 120, outputTokens: 340 }, truncated: true } }
+    })
+    return { run, provider: { id: 'anthropic-checks', model: 'anthropic-checks-model', capabilities: ['text'], run } as AgentProvider }
+  }
+
+  it('korak staje s porukom: naplaćen poziv se namiri, tekst ne ulazi u rad i ne piše se ponovno', async () => {
+    const fixture = executionRecoveryFixture()
+    const cut = cutProvider('Pola izjav')
+    const built = executor({ db: fixture.db, results: [delivered('sec-uvod', 5, 'Uvodni tekst.')], providerForRole: () => cut.provider })
+    const exportStep = step({ agent: 'export', order: 11 })
+    await expect(built.execute(exportStep)).rejects.toMatchObject({ name: 'TruncatedAnswerError', code: 'invalid_output' })
+    // Oporavak istog ključa vraća isti odrezan odgovor: opet odbijen, bez novog poziva i druge naplate.
+    await expect(built.execute(exportStep)).rejects.toMatchObject({ name: 'TruncatedAnswerError' })
+    expect(cut.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('odrezana provjera citata nije nalaz, a plaćeni nacrt se isporučuje', async () => {
+    const fixture = executionRecoveryFixture()
+    const cut = cutProvider(CHECK_OUTPUT)
+    const writer = fakeProvider('anthropic')
+    const built = executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? cut.provider : writer.provider })
+    const result = await built.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
+    expect(result.output).toBe('Tekst poglavlja iz modela.')
+    expect(result.citationCheck).toMatchObject({ status: 'failed', message: expect.stringContaining('odrezan') })
+    expect(cut.run).toHaveBeenCalledTimes(1)
+  })
+})

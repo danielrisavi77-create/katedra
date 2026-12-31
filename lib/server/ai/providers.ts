@@ -54,6 +54,8 @@ export type ModelStream = {
    * dotad javi 1 token, OpenAI nista), pa vrijedi barem vec primljeni tekst; bez ijednog znaka teksta samo ulaz.
    */
   usage(): NormalizedUsage
+  /** Nakon citanja toka: odgovor je stao na granici izlaza (ili je nepotpun) i nije dovrsen. */
+  truncated(): boolean
   /** Zatvori upstream i kad citanje jos nije pocelo. */
   cancel(): Promise<void>
 }
@@ -100,7 +102,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
   if (!response.body) return { ok: false, model: request.model, status: response.status, code: 'no_body' }
 
   const usage = emptyUsage()
-  const state: StreamState = { completed: false, usageFinal: false }
+  const state: StreamState = { completed: false, usageFinal: false, truncated: false }
   const body = response.body
   let started = false
   let receivedChars = 0
@@ -131,6 +133,7 @@ export async function openModelStream(request: ModelStreamRequest): Promise<Mode
     model: request.model,
     text: iterator,
     usage: () => (state.completed || state.usageFinal ? { ...usage } : interruptedUsage(usage, receivedChars, request)),
+    truncated: () => state.truncated,
     async cancel() {
       if (!started) await body.cancel().catch(() => {})
       else await iterator.return(undefined).catch(() => {})
@@ -186,6 +189,8 @@ interface StreamState {
   completed: boolean
   /** Provider je javio konacnu potrosnju neuspjelog odgovora, pa se ne procjenjuje iz primljenog teksta. */
   usageFinal: boolean
+  /** Izlaz je odrezan (Anthropic max_tokens, OpenAI response.incomplete, Gemini MAX_TOKENS). */
+  truncated: boolean
 }
 
 interface Adapter {
@@ -237,6 +242,9 @@ const anthropic: Adapter = {
       state.usageFinal = count(raw.output_tokens) > 0
       throw new ModelStreamError('provider_error')
     }
+    // Nije greska toka: potrosnja i message_stop stizu normalno, a pozivatelj odlucuje preko truncated().
+    const stopReason = type === 'message_delta' ? obj(event.delta).stop_reason : null
+    if (stopReason === 'max_tokens' || stopReason === 'model_context_window_exceeded') state.truncated = true
     if (type === 'content_block_delta') {
       const delta = obj(event.delta)
       if (delta.type === 'text_delta') {
@@ -299,6 +307,7 @@ const openai: Adapter = {
     }
     if (type === 'error' || type === 'response.failed') throw new ModelStreamError('provider_error')
     if (type === 'response.completed' || type === 'response.incomplete') state.completed = true
+    if (type === 'response.incomplete') state.truncated = true
     return null
   },
 }
@@ -335,6 +344,7 @@ const gemini: Adapter = {
     }
     const candidates = Array.isArray(event.candidates) ? event.candidates : []
     if (typeof obj(candidates[0]).finishReason === 'string') state.completed = true
+    if (obj(candidates[0]).finishReason === 'MAX_TOKENS') state.truncated = true
     const parts = Array.isArray(obj(obj(candidates[0]).content).parts) ? obj(obj(candidates[0]).content).parts as unknown[] : []
     const text = parts
       .map(obj)
@@ -350,6 +360,10 @@ const ADAPTERS: Readonly<Record<ModelSpec['provider'], Adapter>> = { anthropic, 
 /** Anthropic-kompatibilni SSE okvir za tekstualnu deltu: postojeci klijent (lib/manuscript/client-sse) ga cita neovisno o provideru. */
 export function encodeTextDeltaFrame(text: string): string {
   return `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } })}\n\n`
+}
+
+export function encodeTruncatedFrame(): string {
+  return `event: katedra_truncated\ndata: ${JSON.stringify({ type: 'katedra_truncated' })}\n\n`
 }
 
 export function encodeStopFrame(): string {

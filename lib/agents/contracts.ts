@@ -24,6 +24,8 @@ export interface AgentCompletedEvent {
   value: {
     output: string
     usage: UsageRecord
+    /** Izlaz je odrezan na granici; pozivatelj ga ne smije prihvatiti kao dovrsen. */
+    truncated?: boolean
   }
 }
 
@@ -112,6 +114,8 @@ export interface AgentResultV1 {
   inputArtifactIds?: string[]
   provider: string
   usage?: UsageRecord
+  /** Izlaz providera odrezan na granici; izvrsitelj takav rezultat odbija. */
+  truncated?: boolean
   billingState?: Exclude<BillingAttemptState, 'reserved'>
   sectionId?: string
   baseRevision?: string

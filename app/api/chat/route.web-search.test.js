@@ -208,3 +208,17 @@ describe('POST /api/chat source_web_search', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 })
+
+describe('POST /api/chat odrezan odgovor', () => {
+  it('javlja katedra_truncated bez message_stop i rezultata, a potrošnju naplaćuje kao i inače', async () => {
+    const { consumed } = setup()
+    const cut = SSE.replace('"stop_reason": "end_turn"', '"stop_reason": "max_tokens"')
+    expect(cut).not.toBe(SSE)
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => sse(cut)))
+    const body = await (await POST(request(webTask()))).text()
+    expect(body).toContain('katedra_truncated')
+    expect(body).not.toContain('message_stop')
+    expect(deltas(body)).toEqual([])
+    expect(consumed()).toEqual([expect.objectContaining({ p_in: 38_450, p_out: 1_210 })])
+  })
+})

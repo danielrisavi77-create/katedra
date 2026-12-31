@@ -18,6 +18,7 @@ import { logAgentEvent } from '../observability/agent-events'
 import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
 import { AgentInputUnavailableError } from './billing-errors'
+import { TruncatedAnswerError } from './step-errors'
 import { hasStudentData } from '../academic/level-registry'
 import { specForManuscript } from '../server/writing-engine'
 
@@ -107,6 +108,7 @@ export function createProviderBackedExecutor(input: {
           },
         } : {}),
       })
+      if (result.truncated) throw new TruncatedAnswerError()
       // Oporavljen odgovor nastao je uz `allowed`; pod sadasnjom blokadom isporucuje se s oznakom.
       const policyNotice = policyGated && !started && (await readPolicy()).state === 'blocked'
         ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } }

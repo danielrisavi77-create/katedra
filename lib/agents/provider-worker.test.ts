@@ -44,6 +44,22 @@ describe('provider-backed worker context', () => {
     expect(verifyCitations).toHaveBeenCalledTimes(2)
     expect(fixture.debitCount()).toBe(1)
   })
+  it('refuses an answer cut at the output limit after it is settled once', async () => {
+    const fixture = executionRecoveryFixture()
+    const run = vi.fn(async function* () {
+      yield { type: 'completed' as const, value: { output: 'Pola tek', usage: { inputTokens: 10, outputTokens: 4096 }, truncated: true } }
+    })
+    const execute = createProviderBackedExecutor({ projectId: 'project-1', runId: 'run-1',
+      contextRevision: executionContextFixture.contextRevision, loadContext: async () => manuscript,
+      router: { providerFor: () => ({ id: 'fixture', capabilities: ['text'], run }) },
+      billing: { db: fixture.db, userId: 'user-1', model: 'fixture-model' } })
+    const step = { id: 'step-1', agent: 'writing' as const, verifier: 'writing_verifier' as const, order: 4,
+      attempt: 1 as const, status: 'running' as const,
+      executionLease: { workerId: executionContextFixture.workerId, claimedAt: executionContextFixture.stepClaimedAt } }
+    await expect(execute(step)).rejects.toMatchObject({ name: 'TruncatedAnswerError', code: 'invalid_output' })
+    expect(fixture.debitCount()).toBe(1)
+  })
+
   it('loads and validates a manuscript from private storage', async () => {
     const storage = { download: vi.fn(async () => new TextEncoder().encode(JSON.stringify({ manuscript })).buffer) }
 

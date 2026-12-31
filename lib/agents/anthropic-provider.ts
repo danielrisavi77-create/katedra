@@ -57,7 +57,7 @@ function readPayload(payload: unknown): { ok: true, value: AnthropicPayload } | 
   return { ok: true, value }
 }
 
-function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageRecord>, refused?: boolean } | null {
+function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageRecord>, refused?: boolean; truncated?: boolean } | null {
   if (!data || data === '[DONE]') return null
 
   let event: unknown
@@ -101,7 +101,7 @@ function parseSseEvent(data: string): { text?: string, usage?: Partial<UsageReco
     return { text: candidate.delta.text, usage: validUsage }
   }
   if (typeof candidate.type !== 'string') throw new Error('malformed-sse')
-  return { usage: validUsage, ...(candidate.delta?.stop_reason === 'refusal' ? { refused: true } : {}) }
+  return { usage: validUsage, ...(candidate.delta?.stop_reason === 'refusal' ? { refused: true } : {}), ...(candidate.delta?.stop_reason === 'max_tokens' || candidate.delta?.stop_reason === 'model_context_window_exceeded' ? { truncated: true } : {}) }
 }
 
 type AnthropicUsage = { input_tokens?: unknown, output_tokens?: unknown, cache_read_input_tokens?: unknown, cache_creation_input_tokens?: unknown }
@@ -203,6 +203,7 @@ export function createAnthropicAgentProvider({
         let pending = ''
         let output = ''
         let refused = false
+        let truncated = false
         let inputTokens = 0
         let outputTokens = 0
         let cachedInputTokens = 0
@@ -216,6 +217,7 @@ export function createAnthropicAgentProvider({
           cachedInputTokens = Math.max(cachedInputTokens, parsedEvent.usage?.cachedInputTokens ?? 0)
           cacheWriteInputTokens = Math.max(cacheWriteInputTokens, parsedEvent.usage?.cacheWriteInputTokens ?? 0)
           if (parsedEvent.refused) refused = true
+          if (parsedEvent.truncated) truncated = true
           if (parsedEvent.text) {
             output += parsedEvent.text
             return { type: 'delta' as const, value: parsedEvent.text }
@@ -264,6 +266,7 @@ export function createAnthropicAgentProvider({
           type: 'completed',
           value: {
             output,
+            ...(truncated ? { truncated: true } : {}),
             usage: {
               inputTokens,
               outputTokens,
