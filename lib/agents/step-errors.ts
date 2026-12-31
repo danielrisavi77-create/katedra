@@ -1,4 +1,4 @@
-import type { VerificationIssue } from './contracts'
+import type { AgentResultV1, VerificationIssue } from './contracts'
 
 /**
  * Korak koji se ne smije izvesti (pravilo fakulteta, prevelik ulaz). Worker ga zakljucuje kao
@@ -11,5 +11,19 @@ export class AgentStepBlockedError extends Error {
     super(message)
     this.name = 'AgentStepBlockedError'
     this.code = code
+  }
+}
+
+/**
+ * Model je stao na granici izlaza: korak staje vidljivo, odrezan tekst ne ulazi u rad. Poziv je ipak namiren, pa greska
+ * nosi providera i potrosnju (nikad tekst), da se placeni korak ne prikaze kao besplatan.
+ */
+export class TruncatedAnswerError extends AgentStepBlockedError {
+  readonly billed: Omit<AgentResultV1, 'agent'>
+
+  constructor(result: Pick<AgentResultV1, 'provider' | 'usage' | 'billingState'>) {
+    super('invalid_output', 'AI odgovor je odrezan jer je dosegnuo najveću duljinu, pa nije prihvaćen kao dovršen.')
+    this.name = 'TruncatedAnswerError'
+    this.billed = { output: '', citations: [], provider: result.provider, usage: result.usage, ...(result.billingState ? { billingState: result.billingState } : {}) }
   }
 }

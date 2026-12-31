@@ -18,8 +18,10 @@ import { logAgentEvent } from '../observability/agent-events'
 import { AcademicPolicyBlockedError, policyBlockFact, PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
 import { AgentInputUnavailableError } from './billing-errors'
+import { TruncatedAnswerError } from './step-errors'
 import { hasStudentData } from '../academic/level-registry'
-import { specForManuscript } from '../server/writing-engine'
+import { chainOutputCeiling, specForManuscript, withThinkingReserve } from '../server/writing-engine'
+import { getModelSpec } from '../server/ai/model-registry'
 
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 const MAX_SECTION_CONTEXT_CHARS = 120_000
@@ -82,11 +84,13 @@ export function createProviderBackedExecutor(input: {
       (): AgentGenerationPolicyEvaluation => ({ state: 'unavailable' }),
     )
     let started = false
+    const content = buildProviderPayload(manuscript, step, materials, verifiedArtifacts, system)
+    const outputCap = stepOutputTokens(step.agent, model, JSON.stringify(content).length)
     const agentInput: AgentInput = {
       projectId: input.projectId,
       runId: input.runId,
       attempt: step.attempt,
-      payload: buildProviderPayload(manuscript, step, materials, verifiedArtifacts, system),
+      payload: { ...content, maxTokens: outputCap.maxTokens },
     }
     try {
       const result = await executeBilledAgentProvider(input.billing.db, {
@@ -98,6 +102,7 @@ export function createProviderBackedExecutor(input: {
         requestId,
         agent: step.agent,
         model,
+        ...(outputCap.reserved ? { maxOutputTokens: outputCap.reserved } : {}),
         ...(policyGated ? {
           authorizeStart: async () => {
             const evaluation = await readPolicy()
@@ -107,6 +112,7 @@ export function createProviderBackedExecutor(input: {
           },
         } : {}),
       })
+      if (result.truncated) throw new TruncatedAnswerError(result)
       // Oporavljen odgovor nastao je uz `allowed`; pod sadasnjom blokadom isporucuje se s oznakom.
       const policyNotice = policyGated && !started && (await readPolicy()).state === 'blocked'
         ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } }
@@ -301,6 +307,19 @@ function mergeCitations(citations: AgentResultV1['citations']): AgentResultV1['c
   return [...byId.values()].slice(0, 100)
 }
 
+/**
+ * Granica izlaza koraka. Odrezan odgovor blokira korak, a modeli iz registra trose istu granicu i na razmisljanje, pa
+ * granica teksta (4096 za pisanje, inace 2048) dobiva rezervu za razmisljanje kao u /api/chat i autopilotu, najvise
+ * koliko dopusta dnevni strop. Rezervacija tada nosi istu granicu. Model izvan registra (gateway) zadrzava stare vrijednosti.
+ */
+export function stepOutputTokens(agent: AgentId, model: string, inputChars: number): { maxTokens: number; reserved?: number } {
+  const text = agent === 'writing' ? 4096 : 2048
+  const spec = getModelSpec(model)
+  if (!spec) return { maxTokens: text }
+  const maxTokens = withThinkingReserve(text, { ceiling: chainOutputCeiling([spec]), inputChars: inputChars + 100 })
+  return { maxTokens, reserved: maxTokens }
+}
+
 function buildProviderPayload(manuscript: ManuscriptV1, step: AgentStepRecord, materials: RunMaterialContext[], verifiedArtifacts: ReturnType<typeof selectVerifiedAgentArtifacts>, system: string) {
   const activeSection = step.sectionId
     ? manuscript.sections.find((section) => section.id === step.sectionId)
@@ -363,7 +382,6 @@ function buildProviderPayload(manuscript: ManuscriptV1, step: AgentStepRecord, m
       }),
     }],
     ...(images.length ? { images } : {}),
-    maxTokens: step.agent === 'writing' ? 4096 : 2048,
   }
 }
 

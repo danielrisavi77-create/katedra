@@ -260,3 +260,28 @@ describe('client frame', () => {
     expect(encodeTextDeltaFrame('Ćao "x"')).toBe('event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Ćao \\"x\\""}}\n\n')
   })
 })
+
+describe('odrezan odgovor', () => {
+  it('svaki provider javlja da je izlaz stao na granici, uz stvarnu potrošnju; uredan završetak ne', async () => {
+    const anthropicEvents = (reason: string) => [
+      'data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}\n\n',
+      'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Pola"}}\n\n',
+      `data: {"type":"message_delta","delta":{"stop_reason":"${reason}"},"usage":{"output_tokens":300}}\n\n`,
+      'data: {"type":"message_stop"}\n\n',
+    ].join('')
+    const cases: Array<[string, string, boolean]> = [
+      ['claude-opus-5-6', anthropicEvents('max_tokens'), true],
+      ['claude-opus-5-6', anthropicEvents('end_turn'), false],
+      ['gpt-6.2-sol', 'data: {"type":"response.incomplete","response":{"usage":{"input_tokens":5,"output_tokens":300}}}\n\n', true],
+      ['gemini-4-carbon', 'data: {"candidates":[{"content":{"parts":[{"text":"Pola"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":300}}\n\n', true],
+      ['gemini-4-carbon', 'data: {"candidates":[{"content":{"parts":[{"text":"Pola"}]},"finishReason":"SAFETY"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":300}}\n\n', true],
+      ['gemini-4-carbon', 'data: {"candidates":[{"content":{"parts":[{"text":"Cijeli."}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":300}}\n\n', false],
+    ]
+    for (const [id, body, truncated] of cases) {
+      const { stream } = await open(id, body)
+      const { usage } = await collect(stream)
+      expect(stream.truncated(), id).toBe(truncated)
+      expect(usage.outputTokens, id).toBe(300)
+    }
+  })
+})

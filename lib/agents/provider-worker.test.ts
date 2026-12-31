@@ -4,7 +4,7 @@ import type { AgentProvider } from './contracts'
 import { executionContextFixture, executionRecoveryFixture } from './execution-recovery.fixture'
 import { PRODUCED_BEFORE_POLICY_BLOCK, type AgentGenerationPolicy, type AgentGenerationPolicyEvaluation } from './policy-gate'
 import { RetryableAgentProviderError } from './provider-execution'
-import { AgentInputUnavailableError, createProviderBackedExecutor } from './provider-worker'
+import { AgentInputUnavailableError, createProviderBackedExecutor, stepOutputTokens } from './provider-worker'
 import { AgentBillingReconciliationError } from './billing-errors'
 import { loadRunManuscriptContext } from './run-context-loader'
 
@@ -44,6 +44,49 @@ describe('provider-backed worker context', () => {
     expect(verifyCitations).toHaveBeenCalledTimes(2)
     expect(fixture.debitCount()).toBe(1)
   })
+  it.each([['writing', 4096 + 6144], ['structure', 2048 + 6144]] as const)('%s: a thinking model gets room for thinking, and the reservation covers the same cap', async (agent, cap) => {
+    const fixture = executionRecoveryFixture()
+    const run = vi.fn(async function* (_input: unknown) {
+      yield { type: 'completed' as const, value: { output: 'Tekst.', usage: { inputTokens: 10, outputTokens: cap } } }
+    })
+    const execute = createProviderBackedExecutor({ projectId: 'project-1', runId: 'run-1',
+      contextRevision: executionContextFixture.contextRevision, loadContext: async () => manuscript,
+      router: { providerFor: () => ({ id: 'anthropic', model: 'claude-opus-5-6', capabilities: ['text'], run }) },
+      billing: { db: fixture.db, userId: 'user-1' } })
+    await execute({ id: 'step-1', agent, verifier: `${agent}_verifier` as const, order: 4, attempt: 1, status: 'running',
+      executionLease: { workerId: executionContextFixture.workerId, claimedAt: executionContextFixture.stepClaimedAt } })
+    expect((run.mock.calls[0][0] as { payload: { maxTokens: number } }).payload.maxTokens).toBe(cap)
+    const reserved = Number((fixture.rpc.mock.calls.find(([name]) => name === 'katedra_reserve_request')?.[1] as { p_estimated_charge: number }).p_estimated_charge)
+    expect(reserved).toBeGreaterThanOrEqual(cap * 5)
+    expect(reserved).toBeLessThan(100_000)
+  })
+
+  it('keeps the old cap for a model outside the registry and never exceeds the daily ceiling on a long input', () => {
+    expect(stepOutputTokens('writing', 'gateway-model', 1_000)).toEqual({ maxTokens: 4096 })
+    expect(stepOutputTokens('structure', 'gateway-model', 1_000)).toEqual({ maxTokens: 2048 })
+    const long = stepOutputTokens('writing', 'claude-opus-5-6', 200_000)
+    expect(long.maxTokens).toBeGreaterThan(4096)
+    expect(long.maxTokens * 5 + 200_100 / 3).toBeLessThanOrEqual(100_000)
+    // Ulaz koji sam trosi strop: granica teksta ostaje, nikad manja nego prije.
+    expect(stepOutputTokens('writing', 'claude-opus-5-6', 400_000).maxTokens).toBe(4096)
+  })
+
+  it('refuses an answer cut at the output limit after it is settled once', async () => {
+    const fixture = executionRecoveryFixture()
+    const run = vi.fn(async function* () {
+      yield { type: 'completed' as const, value: { output: 'Pola tek', usage: { inputTokens: 10, outputTokens: 4096 }, truncated: true } }
+    })
+    const execute = createProviderBackedExecutor({ projectId: 'project-1', runId: 'run-1',
+      contextRevision: executionContextFixture.contextRevision, loadContext: async () => manuscript,
+      router: { providerFor: () => ({ id: 'fixture', capabilities: ['text'], run }) },
+      billing: { db: fixture.db, userId: 'user-1', model: 'fixture-model' } })
+    const step = { id: 'step-1', agent: 'writing' as const, verifier: 'writing_verifier' as const, order: 4,
+      attempt: 1 as const, status: 'running' as const,
+      executionLease: { workerId: executionContextFixture.workerId, claimedAt: executionContextFixture.stepClaimedAt } }
+    await expect(execute(step)).rejects.toMatchObject({ name: 'TruncatedAnswerError', code: 'invalid_output' })
+    expect(fixture.debitCount()).toBe(1)
+  })
+
   it('loads and validates a manuscript from private storage', async () => {
     const storage = { download: vi.fn(async () => new TextEncoder().encode(JSON.stringify({ manuscript })).buffer) }
 

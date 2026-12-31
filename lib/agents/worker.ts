@@ -5,7 +5,7 @@ import type { AgentStepRecord } from './run-state'
 import { ProviderCapabilityError } from './provider-router'
 import { isRetryableAgentProviderError } from './provider-execution'
 import { AgentBillingReconciliationError } from './billed-provider-execution'
-import { AgentStepBlockedError } from './step-errors'
+import { AgentStepBlockedError, TruncatedAnswerError } from './step-errors'
 import { AcademicPolicyBlockedError } from './policy-gate'
 
 export type WorkerStepStatus = 'idle' | 'verified' | 'retrying' | 'blocked' | 'failed' | 'reconciliation_pending' | AgentRunControlStatus
@@ -70,6 +70,8 @@ export async function processClaimedAgentStep(
       usage: { inputTokens: 0, outputTokens: 0 },
       ...(step.sectionId ? { sectionId: step.sectionId } : {}),
       ...(verification.billingState ? { billingState: verification.billingState } : {}),
+      // Odrezan odgovor je naplacen: korak je blokiran, ali potrosnja i provider ostaju vidljivi.
+      ...(error instanceof TruncatedAnswerError ? error.billed : {}),
     }
   }
 

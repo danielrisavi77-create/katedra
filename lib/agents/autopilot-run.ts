@@ -77,7 +77,7 @@ import { RetryableAgentProviderError } from './provider-execution'
 import type { ProviderExecutionContext } from './provider-execution-recovery.server'
 import type { AgentStepRecord } from './run-state'
 import type { AgentStepResultPayloadV1 } from './run-result-storage'
-import { AgentStepBlockedError } from './step-errors'
+import { AgentStepBlockedError, TruncatedAnswerError } from './step-errors'
 
 export const AUTOPILOT_RUN_SCHEMA_VERSION = 1
 /**
@@ -622,7 +622,13 @@ function addUsage(a: UsageRecord | undefined, b: UsageRecord | undefined): Usage
  */
 export function createAutopilotExecutor(input: AutopilotExecutorInput) {
   const unbilled = new WeakSet<object>()
-  const executeBilled = input.executeBilled ?? executeBilledAgentProvider
+  const runBilled = input.executeBilled ?? executeBilledAgentProvider
+  // Odrezan odgovor je naplacen i namiren, ali nikad ne ulazi u rad. Bez ponavljanja: isti ulaz i granica.
+  const executeBilled: typeof executeBilledAgentProvider = async (db, request) => {
+    const result = await runBilled(db, request)
+    if (result.truncated) throw new TruncatedAnswerError(result)
+    return result
+  }
   const now = input.now ?? Date.now
   const serverWritingEnabled = input.serverWritingEnabled ?? (() => true)
   const serverWritingOff = () => new AgentStepBlockedError('provider_capability_unavailable', SERVER_AUTOPILOT_OFF)
@@ -714,7 +720,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       try {
         result = await run()
       } catch (error) {
-        if (error instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: partial(error.message, outputs.length, prepared.length) }, usage }
+        if (error instanceof TruncatedAnswerError) usage = addUsage(usage, error.billed.usage)
+        if (error instanceof CitationCheckNotStarted || error instanceof TruncatedAnswerError) return { check: { status: 'failed', message: partial(error.message, outputs.length, prepared.length) }, usage }
         // Nacrt je vec naplacen. Greska provjere ne smije zadrzati poglavlje: zapoceto izvodenje bez
         // spremljenog odgovora (pad providera, istek leasea) kanonski ostaje nerijeseno zauvijek, pa bi
         // korak zapeo u rekoncilijaciji, a student platio poglavlje koje nikad ne dobije. Isti kljuc se
@@ -723,7 +730,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         try {
           result = await run()
         } catch (retryError) {
-          if (retryError instanceof CitationCheckNotStarted) return { check: { status: 'failed', message: partial(retryError.message, outputs.length, prepared.length) }, usage }
+          if (retryError instanceof TruncatedAnswerError) usage = addUsage(usage, retryError.billed.usage)
+          if (retryError instanceof CitationCheckNotStarted || retryError instanceof TruncatedAnswerError) return { check: { status: 'failed', message: partial(retryError.message, outputs.length, prepared.length) }, usage }
           return { check: { status: 'failed', message: partial(CITATION_CHECK_UNFINISHED, outputs.length, prepared.length) }, usage }
         }
       }
@@ -772,7 +780,8 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       })
       let result: Awaited<ReturnType<typeof run>>
       try { result = await run() } catch (error) {
-        if (error instanceof CitationCheckNotStarted) throw error
+        if (error instanceof TruncatedAnswerError) usage = addUsage(usage, error.billed.usage)
+        if (error instanceof CitationCheckNotStarted || error instanceof TruncatedAnswerError) throw error
         // Izgubljena potvrda: isti ključ vraća izvorni odgovor bez novog poziva modela (kao kod provjere citata).
         result = await run()
       }
@@ -868,6 +877,10 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           const at = createdAt ? Date.parse(createdAt) : NaN
           if (Number.isFinite(at)) lastPaidAt = lastPaidAt === null ? at : Math.max(lastPaidAt, at)
         },
+      }).catch((error: unknown) => {
+        // Odrezan odgovor je naplacen i kad se odbije: potrosnja ulazi u zbroj koraka.
+        if (error instanceof TruncatedAnswerError) usage = addUsage(usage, error.billed.usage)
+        throw error
       })
       usage = usage ? addUsage(usage, result.usage) : result.usage
       // Popis napomena nakon teksta (RUCNO PROVJERI) nije dio rada: tijelo ide u poglavlje, napomene uz poglavlje.
@@ -976,6 +989,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
           // Odgoda je ogranicena (AUTOPILOT_RULES_DEFERRAL_MAX_MS od zadnjeg placenog dijela): nakon nje placeni dijelovi
           // se isporucuju uz popis nenapisanih. Bez placenog dijela u ovom pokusaju (samo preuzeti) greska ide workeru:
           // ponovni pokusaj bez troska, ograniceno s tri pokusaja.
+          // Odrezana revizija je placen poziv, a prethodni tekst poglavlja postoji: isporucuje se on, ne blokada bez teksta.
+          if (revision && error instanceof TruncatedAnswerError) {
+            first ??= error.billed
+            paid += 1
+          }
           const rulesUnavailable = error instanceof FacultyRulesUnavailableError
           if (rulesUnavailable && paid && lastPaidAt !== null && now() - lastPaidAt < AUTOPILOT_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError()
           if (!paid || error instanceof AgentBillingReconciliationError) throw error

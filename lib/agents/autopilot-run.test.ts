@@ -1711,3 +1711,79 @@ describe('popravak izvora na serveru', () => {
   })
 })
 
+
+describe('odrezan odgovor modela na serveru', () => {
+  function cutProvider(output: string) {
+    const run = vi.fn(async function* () {
+      yield { type: 'completed' as const, value: { output, usage: { inputTokens: 120, outputTokens: 340 }, truncated: true } }
+    })
+    return { run, provider: { id: 'anthropic-checks', model: 'anthropic-checks-model', capabilities: ['text'], run } as AgentProvider }
+  }
+
+  it('korak staje s porukom: naplaćen poziv se namiri, tekst ne ulazi u rad i ne piše se ponovno', async () => {
+    const fixture = executionRecoveryFixture()
+    const cut = cutProvider('Pola izjav')
+    const built = executor({ db: fixture.db, results: [delivered('sec-uvod', 5, 'Uvodni tekst.')], providerForRole: () => cut.provider })
+    const exportStep = step({ agent: 'export', order: 11 })
+    await expect(built.execute(exportStep)).rejects.toMatchObject({ name: 'TruncatedAnswerError', code: 'invalid_output' })
+    // Oporavak istog ključa vraća isti odrezan odgovor: opet odbijen, bez novog poziva i druge naplate.
+    await expect(built.execute(exportStep)).rejects.toMatchObject({ name: 'TruncatedAnswerError' })
+    expect(cut.run).toHaveBeenCalledTimes(1)
+    expect(fixture.debitCount()).toBe(1)
+  })
+
+  it('odrezana provjera citata nije nalaz, a plaćeni nacrt se isporučuje', async () => {
+    const fixture = executionRecoveryFixture()
+    const cut = cutProvider(CHECK_OUTPUT)
+    const writer = fakeProvider('anthropic')
+    const built = executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? cut.provider : writer.provider })
+    const result = await built.execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))
+    expect(result.output).toBe('Tekst poglavlja iz modela.')
+    expect(result.citationCheck).toMatchObject({ status: 'failed', message: expect.stringContaining('odrezan') })
+    expect(cut.run).toHaveBeenCalledTimes(1)
+    // Odrezana provjera je naplaćena, pa se vidi u potrošnji koraka.
+    expect(result.usage?.outputTokens).toBeGreaterThanOrEqual(340)
+  })
+
+  function cutWriter(cutCalls: number[]) {
+    const writer = writer7()
+    const whole = writer.run.getMockImplementation()!
+    let call = 0
+    writer.run.mockImplementation(async function* (input: AgentInput) {
+      call += 1
+      for await (const event of whole(input)) yield cutCalls.includes(call) ? { ...event, value: { ...event.value, output: 'Pola reče', truncated: true } } : event
+    })
+    return writer
+  }
+
+  it('odrezana ciljana revizija ne blokira korak bez teksta: isporučuje se prethodno poglavlje', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { writer: cutWriter([1]), previousAttempts: [previousAttempt([NOTE_FINDING])] })
+    const result = await built.execute(analizaStep(2))
+    expect(result.output).toBe(PREVIOUS_TEXT)
+    // Odrezani poziv i jedan mehanički popravak (vlastiti ključ, kao i nakon odbijene revizije): svaki naplaćen jednom.
+    expect(result).toMatchObject({ provider: 'anthropic', usage: { inputTokens: 200, outputTokens: 400 } })
+    expect(built.writer.calls).toEqual(['two', 'fix'])
+    expect(result.autopilotChecks?.revision?.rewritten).toEqual([{ part: 2, applied: false, reasons: [REVISION_NOT_FINISHED] }])
+    expect(fixture.debitCount()).toBe(2)
+    // Nalaz i dalje vrijedi: korak ide na sljedeći pokušaj (najviše tri), ne prolazi kao provjeren.
+    expect(verifyAutopilotResult({ ...result, agent: 'writing' }, { step: analizaStep(2) }).status).toBe('needs_revision')
+  })
+
+  it('odrezano drugo potpoglavlje: prvo se isporučuje, odrezan tekst ne, a potrošnja broji oba poziva', async () => {
+    const fixture = executionRecoveryFixture()
+    const built = executor7(fixture.db, { writer: cutWriter([2]) })
+    const result = await built.execute(analizaStep())
+    expect(result.output).toContain(PART_ONE)
+    expect(result.output).not.toContain('Pola reče')
+    expect(result.autopilotChecks?.manual.some((item) => item.id === 'potpoglavlje-prekinuto')).toBe(true)
+    expect(result.usage?.outputTokens).toBeGreaterThanOrEqual(400)
+  })
+
+  it('negativna kontrola: odrezano prvo potpoglavlje bez ranijeg teksta blokira korak i nosi samo potrošnju', async () => {
+    const built = executor7(executionRecoveryFixture().db, { writer: cutWriter([1]) })
+    const failure = await built.execute(analizaStep()).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ name: 'TruncatedAnswerError', billed: { output: '', provider: 'anthropic', usage: { inputTokens: 100, outputTokens: 200 } } })
+    expect(JSON.stringify(failure)).not.toContain('Pola reče')
+  })
+})

@@ -127,6 +127,8 @@ export function createModelAgentProvider({
           type: 'completed',
           value: {
             output,
+            // Ne kao `error`: poziv je naplacen, pa se odgovor mora spremiti i namiriti prije odbijanja.
+            ...(stream.truncated() ? { truncated: true } : {}),
             usage: {
               inputTokens: usage.inputTokens,
               outputTokens: usage.outputTokens,

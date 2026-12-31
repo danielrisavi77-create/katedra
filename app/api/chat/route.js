@@ -28,7 +28,7 @@ import { budgetHeaders, reservationDenialResponse } from '@/lib/ai/reservation-d
 import { hasPassBudgetContract, isBillingRpcContractEnabled } from '@/lib/ai/billing-rpc-contract.mjs'
 import { AI_COST_LIMITS, chargeUnitsForUsage, estimateChatCharge, maxAffordableOutputTokens, validateCostCeiling } from '@/lib/ai/cost-policy'
 import { providerApiKey, effortForTask, resolveModelChain, reviewIndependence, roleForTask } from '@/lib/server/ai/model-router'
-import { encodeStopFrame, encodeTextDeltaFrame, openModelStream } from '@/lib/server/ai/providers'
+import { encodeStopFrame, encodeTextDeltaFrame, encodeTruncatedFrame, openModelStream } from '@/lib/server/ai/providers'
 import { SIMULATION_HEADER } from '@/lib/server/ai/simulation'
 import { countChatAttachmentChars, countChatInputChars, validateChatRequest } from '@/lib/chat/validation'
 import { MENTOR_PHOTO_TASK, mentorPhotoReservationChars, withMentorPhoto } from '@/lib/server/writing-engine/mentor-photo'
@@ -756,6 +756,13 @@ async function handlePOST(req, requestContext = {}) {
           }
         }
         if (ping) clearInterval(ping)
+        // Odrezan odgovor: bez message_stop, presuda i web rezultata. Potrosnja se naplacuje kao i inace.
+        if (upstream.truncated()) {
+          controller.enqueue(encoder.encode(encodeTruncatedFrame()))
+          await consume()
+          controller.close()
+          return
+        }
         if (webCollector) {
           const answer = signWebAnswer(webSearchAnswer(collected, webCollector), { userId, projectId: canonicalProjectId })
           enqueueWeb(answer.hits)

@@ -27,6 +27,13 @@ describe('model AgentProvider (OpenAI and Gemini via the shared adapters)', () =
     expect(JSON.parse(fetchImpl.mock.calls[0][1].body).generationConfig).toEqual({ maxOutputTokens: 100 })
   })
 
+  it('odrezan odgovor je dovršen poziv s oznakom truncated, ne greška (inače ostaje nenamiren)', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(sse('data: {"candidates":[{"content":{"parts":[{"text":"Pola"}]},"finishReason":"MAX_TOKENS"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":100}}\n\n'))
+    const provider = createModelAgentProvider({ id: 'g', model: getModelSpec('gemini-4-carbon')!, apiKey: 'g', fetchImpl })
+    expect((await events(provider, { messages: [{ role: 'user', content: 'x' }], maxTokens: 100 })).at(-1))
+      .toMatchObject({ type: 'completed', value: { output: 'Pola', truncated: true } })
+  })
+
   it('passes the cache breakdown through to billing', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(sse('data: {"type":"response.output_text.delta","delta":"Ok."}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":10000,"input_tokens_details":{"cached_tokens":9000},"output_tokens":100}}}\n\n'))
     const provider = createModelAgentProvider({ id: 'openai-checks', model: getModelSpec('gpt-6.2-sol')!, apiKey: 'o', fetchImpl })
