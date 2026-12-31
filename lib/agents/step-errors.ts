@@ -6,6 +6,8 @@ import type { AgentResultV1, VerificationIssue } from './contracts'
  */
 export class AgentStepBlockedError extends Error {
   readonly code: VerificationIssue['code']
+  /** Potrosnja koju je korak vec platio prije blokade; bez teksta. Bez polja korak nije nista platio. */
+  billed?: Omit<AgentResultV1, 'agent'>
 
   constructor(code: VerificationIssue['code'], message: string) {
     super(message)
@@ -19,7 +21,7 @@ export class AgentStepBlockedError extends Error {
  * nosi providera i potrosnju (nikad tekst), da se placeni korak ne prikaze kao besplatan.
  */
 export class TruncatedAnswerError extends AgentStepBlockedError {
-  readonly billed: Omit<AgentResultV1, 'agent'>
+  declare billed: Omit<AgentResultV1, 'agent'>
 
   constructor(result: Pick<AgentResultV1, 'provider' | 'usage' | 'billingState'>) {
     super('invalid_output', 'AI odgovor je odrezan jer je dosegnuo najveću duljinu, pa nije prihvaćen kao dovršen.')

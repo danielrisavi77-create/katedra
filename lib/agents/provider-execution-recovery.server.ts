@@ -50,7 +50,7 @@ class ProviderStartRefused {
 
 type Metadata = Record<string, unknown>
 const hash = (body: Uint8Array | string) => createHash('sha256').update(body).digest('hex')
-const pending = () => new AgentBillingReconciliationError('Original agent response requires reconciliation.', 'pending_reconciliation')
+const pending = (status?: unknown) => new AgentBillingReconciliationError('Original agent response requires reconciliation.', 'pending_reconciliation', typeof status === 'string' ? status : undefined)
 
 /** Canonical start authorization is consumed before any external provider call.
  * Only the original immutable response may subsequently settle or be replayed.
@@ -74,7 +74,9 @@ export async function executeRecoveredProviderOperation<T>(db: TrackedUploadClie
     }
     const owner = randomUUID()
     const claimed = await rpc(db, 'claim_agent_provider_execution', { p_identity: identity, p_owner: owner })
-    if (claimed.status !== 'claimed') return await recover<T>(db, claimed, identity)
+    if (claimed.status !== 'claimed') {
+      try { return await recover<T>(db, claimed, identity) } catch { throw pending(claimed.status) }
+    }
     if (input.authorizeStart) {
       try {
         await input.authorizeStart()

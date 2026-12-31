@@ -1,10 +1,14 @@
 export class AgentBillingReconciliationError extends Error {
   readonly billingState: 'released' | 'pending_reconciliation'
 
-  constructor(message: string, billingState: 'released' | 'pending_reconciliation') {
+  /** Kanonski status izvodenja kad ga je baza izricito vratila (npr. 'unresolved': poceto, bez spremljenog odgovora). */
+  readonly executionStatus?: string
+
+  constructor(message: string, billingState: 'released' | 'pending_reconciliation', executionStatus?: string) {
     super(message)
     this.name = 'AgentBillingReconciliationError'
     this.billingState = billingState
+    this.executionStatus = executionStatus
   }
 }
 

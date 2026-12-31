@@ -13,6 +13,7 @@ import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
 import { getRequestId, withRequestId } from '@/lib/observability/request-id.js'
 import { isAgentWebResearchAvailable, isAgenticWorkspaceAvailable, isServerAutopilotAvailable } from '@/lib/deployment/agentic-availability'
 import { prepareAutopilotSpec } from '@/lib/agents/autopilot-run'
+import { wholePaperAvailable } from '@/lib/server/writing-agent/availability'
 import { evaluateAgentGenerationPolicy } from '@/lib/agents/policy-gate'
 import { loadProcessFactsFromDisk } from '@/lib/academic-suite/process-facts.server'
 import { validateSameOriginRequest } from '@/lib/http/request-origin.js'
@@ -94,7 +95,7 @@ async function handlePost(req) {
   // Autopilot: sekcije, reviziju plana i redoslijed racuna server iz rukopisa (lib/agents/autopilot-run).
   let autopilotSpec = null
   if (autopilotRequested) {
-    const prepared = prepareAutopilotSpec(parsed.value.autopilot.plan, validatedContext.manuscript, { excludeSectionIds: parsed.value.autopilot.excludeSectionIds, evidence: parsed.value.autopilot.evidence })
+    const prepared = prepareAutopilotSpec(parsed.value.autopilot.plan, validatedContext.manuscript, { excludeSectionIds: parsed.value.autopilot.excludeSectionIds, evidence: parsed.value.autopilot.evidence, wholePaper: wholePaperAvailable() ? { startedAt: new Date().toISOString() } : null })
     if (!prepared.ok) return Response.json({ error: prepared.error }, { status: prepared.status })
     autopilotSpec = prepared.spec
   }
