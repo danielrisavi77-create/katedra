@@ -165,7 +165,10 @@ isključen i studio piše iz preglednika kao i dosad.
   - Nečitljiv popis provjere znači `status: 'unchecked'`. Rad čiji zapis nije ispravan ne pohranjuje se kao uspjeh, a rad s više
     od 150 vlastitih izvora ostaje na verziji 2.
   - Otvoreno prije uključivanja: gašenje i ponovno paljenje zastavice usred runa i promjena modela usred runa nisu pokriveni
-    (plaćeni odsječci tada ne nastavljaju razgovor), a studio još ne prikazuje izvore i popis provjere iz `wholePaper`.
+    (plaćeni odsječci tada ne nastavljaju razgovor).
+  - Studio literaturu rada upisuje u rukopis jednom po runu (`withPaperSources`): novo djelo dolazi bez presude i čeka probir
+    u Literaturi, a ispravak postojećeg mijenja samo bibliografske podatke. Citati se uspoređuju s literaturom rada, otvorena
+    mjesta stoje u završnom pregledu, a nedovršena provjera piše uz poglavlje.
   - Objava koja mijenja upute ili alate pisca usred runa može prekinuti razgovor: prije nje dovrši ili otkaži runove u tijeku.
   - Trošak u probama bio je veći od sadašnjih proračuna Passa (Lekta, `katedra_pass_budgets`). Prije uključivanja treba odluka
     vlasnika o proračunu i o pravilu fakulteta za završne i diplomske radove.

@@ -16,6 +16,7 @@ import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { undecidedChapterIds, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
 import { isTerminalRunStatus, mapServerAutopilot, parseServerRun, serverAutopilotStorageKey, serverLedgerRows, serverRunKind, type ServerAutopilotRun } from '../../../../lib/manuscript/server-autopilot'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { paperSources, type WholePaperV1 } from '../../../../lib/manuscript/whole-paper'
 import type { PolicyBlockInfo } from './use-chat-live-writing'
 
 const POLL_MS = 4000
@@ -24,6 +25,7 @@ const DISCOVERY_ATTEMPTS = 15
 const UNCERTAIN_START = 'Nije jasno je li pisanje na serveru pokrenuto. Ne pišem i ovdje, da se poglavlja ne pišu dvaput. Osvježi stranicu za minutu.'
 /** Poglavlje iz runa bez spremljene AI provjere (stariji run): iskreno, samo lokalni nalazi. */
 const LOCAL_CITATIONS_NOTE = 'Ovo poglavlje nije provjereno modelom na serveru; prikazani su nalazi lokalne provjere.'
+const PAPER_UNCHECKED = 'Provjera cijelog rada prema izvorima nije dovršena; prikazani su nalazi lokalne provjere.'
 const UNREADABLE_CHECK = 'AI provjera nije uspjela: odgovor nije bio čitljiv.'
 
 export type ServerStartOutcome = { kind: 'started'; runId: string } | { kind: 'fallback'; message?: string } | { kind: 'policy'; info: Omit<PolicyBlockInfo, 'taskId'> } | { kind: 'billing'; message: string }
@@ -99,7 +101,11 @@ interface LinkOptions {
   apply: (action: LiveAction) => void
   sessionRef: MutableRefObject<LiveSession>
   onPolicyBlock?: (info: PolicyBlockInfo) => void
+  /** Literatura cijelog rada koju je pisac našao ili ispravio; ulazi u rukopis jednom po runu. */
+  onPaperSources?: (paper: WholePaperV1, projectId: string) => Promise<boolean>
 }
+
+const paperSourcesKey = (projectId: string) => `${serverAutopilotStorageKey(projectId)}:izvori`
 
 function storage() { return getBrowserStorage() }
 
@@ -117,6 +123,7 @@ export function useServerAutopilotLink(options: LinkOptions) {
   const runIdRef = useRef<string | null>(null)
   const scannedRef = useRef(new Set<string>())
   const policyReportedRef = useRef(false)
+  const addingSourcesRef = useRef(false)
   /** Trenutak zadnjeg pokretanja ciji ishod nije jasan (sat preglednika); null kad takvog nema. */
   const uncertainSinceRef = useRef<number | null>(null)
   const projectId = options.manuscript?.projectId
@@ -138,14 +145,29 @@ export function useServerAutopilotLink(options: LinkOptions) {
     const rows = serverLedgerRows(run, manuscript.projectId, new Date().toISOString())
     if (rows.length) void mergeAiLedger(storage(), manuscript.projectId, { entries: rows })
     apply({ type: 'sync_server', tasks: view.tasks, texts: view.texts, revisions: view.revisions, notices: view.notices, contentChecks: view.contentChecks, answerNotes: view.answerNotes, sourceRepairs: view.sourceRepairs, phase: view.phase, error: view.error, plan: view.plan, statement: view.statement ? storedAiStatement(storage(), manuscript).text : null, audit: view.audit })
+    // Zapamćeno i nakon osvježavanja: izvor koji je student u međuvremenu uklonio ne vraća se.
+    const { onPaperSources } = optionsRef.current
+    const { paper } = view
+    if (paper?.sources.length && onPaperSources && !addingSourcesRef.current && readStorage(storage(), paperSourcesKey(manuscript.projectId)) !== run.runId) {
+      addingSourcesRef.current = true
+      void onPaperSources(paper, manuscript.projectId)
+        .then((added) => { if (added) writeStorage(storage(), paperSourcesKey(manuscript.projectId), run.runId) })
+        .catch(() => { /* sljedeće čitanje runa pokušava ponovno */ })
+        .finally(() => { addingSourcesRef.current = false })
+    }
     // Provjera citata za svako novo isporuceno poglavlje: lokalni nalazi odmah, AI nalazi iz koraka
     // pisanja na serveru (isti parser i isto spajanje kao u pregledniku).
     for (const [taskId, text] of Object.entries(view.texts)) {
       if (scannedRef.current.has(taskId) || !taskId.startsWith('chapter:')) continue
       scannedRef.current.add(taskId)
       // Run na serveru pise iz popisa koji je studio poslao (manuscriptForAi), pa isti redni brojevi izvora.
-      const local = scanChapterCitations(text, sourcesForAi(manuscript), [], ownNumbers(manuscript))
+      const local = scanChapterCitations(text, paper ? paperSources(manuscript, paper) : sourcesForAi(manuscript), [], ownNumbers(manuscript))
       apply({ type: 'start_citation_check', taskId, findings: local.findings, uncitedSources: local.uncitedSources })
+      if (paper) {
+        // Tekst je prema izvorima provjerio sam pisac; otvorena mjesta stoje u završnom pregledu.
+        apply(paper.status === 'checked' ? { type: 'citation_check_done', taskId, findings: local.findings } : { type: 'citation_check_failed', taskId, message: PAPER_UNCHECKED })
+        continue
+      }
       const check = view.checks[taskId]
       if (!check) { apply({ type: 'citation_check_failed', taskId, message: LOCAL_CITATIONS_NOTE }); continue }
       if (check.status === 'failed') { apply({ type: 'citation_check_failed', taskId, message: `AI provjera nije uspjela. ${check.message}` }); continue }

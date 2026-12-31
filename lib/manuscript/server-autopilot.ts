@@ -8,6 +8,7 @@ import type { AiLedgerEntry, LedgerAction } from './ai-ledger'
 import { WHOLE_WORK } from './ai-ledger'
 import { isSourceRepairLog } from './source-repair/record'
 import type { SourceRepairLog } from './source-repair/types'
+import { isWholePaper, type WholePaperV1 } from './whole-paper'
 import { isAnswerNotes } from '../academic/answer-notes'
 import { sectionRole } from '../academic/section-roles'
 import { MENTOR_ACK_STATEMENT_VERSION, parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../academic-suite/mentor-permission-client'
@@ -67,6 +68,8 @@ export interface ServerRunResult {
   answerNotes?: string[]
   /** Popravci izvora koje je server izveo iza provjere citata. */
   sourceRepair?: SourceRepairLog
+  /** Cijeli rad iz jednog razgovora (pipelineVersion 3); nosi ga prvi korak pisanja. */
+  wholePaper?: WholePaperV1
 }
 
 /** Zamjenski tekst kad server oznaci odgovor bez citljive poruke (ista tvrdnja kao na serveru). */
@@ -132,6 +135,7 @@ export function parseServerRun(body: unknown): ServerAutopilotRun | null {
       ...(blockedDraft ? { blockedDraft: true as const } : {}),
       ...(isAnswerNotes(row.answerNotes) && row.answerNotes.length ? { answerNotes: row.answerNotes } : {}),
       ...(isSourceRepairLog(row.sourceRepair) ? { sourceRepair: row.sourceRepair } : {}),
+      ...(isWholePaper(row.wholePaper) ? { wholePaper: row.wholePaper } : {}),
     }]
   })
   const flow = body.flow === 'autopilot' || body.flow === 'regular' || body.flow === 'unknown' ? body.flow : undefined
@@ -195,6 +199,8 @@ export interface ServerAutopilotView {
   answerNotes: Record<string, string[]>
   /** Popravci izvora po zadatku poglavlja. */
   sourceRepairs: Record<string, SourceRepairLog>
+  /** Cijeli rad iz jednog razgovora: njegova literatura i stanje provjere. Null kad su poglavlja pisana zasebno. */
+  paper: WholePaperV1 | null
   /** Pravilo fakulteta koje je zaustavilo run; studio po njemu nudi mentorovu potvrdu. */
   policyBlock: AcademicPolicyBlock | null
   plan: AutopilotPlan | null
@@ -332,7 +338,8 @@ export function mapServerAutopilot(run: ServerAutopilotRun, sections: ReadonlyAr
     ? { message: blockedStep?.issue?.message || 'Pisanje na serveru je stalo.', kind: errorKind(blockedStep?.issue), ...(failure ? { taskId: failure.taskId } : {}) }
     : null
   const policyBlock = phase === 'failed' && blockedStep?.issue?.code === 'academic_policy_block' ? blockedStep.issue.policy ?? null : null
-  return { tasks, texts, revisions, checks, notices, contentChecks, answerNotes, sourceRepairs, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
+  const paper = [...results.values()].find((result) => result.wholePaper)?.wholePaper ?? null
+  return { tasks, texts, revisions, checks, notices, contentChecks, answerNotes, sourceRepairs, paper, policyBlock, plan: readPlan(output(byAgent('planning'))?.output ?? ''), statement, audit, phase, error, terminal }
 }
 
 /** Id zapisa evidencije za poglavlje iz runa; isti run uvijek daje isti red. */

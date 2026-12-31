@@ -31,6 +31,7 @@ import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+import type { WholePaperV1 } from '../../../../lib/manuscript/whole-paper'
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
 import { writeCheckedRounds } from '../../../../lib/writing/checked-chapter'
@@ -152,6 +153,8 @@ export interface ChatLiveWritingOptions {
   onAddSources?: (sources: ManuscriptSourceV1[], projectId: string) => Promise<boolean>
   /** Presude probira za izvore koji su već u radu i uklanjanje nerelevantnih izvora iz registra (source-stage.ts). */
   onUpdateSources?: (update: SourceScreeningUpdate, projectId: string) => Promise<boolean>
+  /** Literatura cijelog rada sa servera (pipelineVersion 3): nova djela i ispravljeni podaci. */
+  onPaperSources?: (paper: WholePaperV1, projectId: string) => Promise<boolean>
   /** Prozor za uklanjanje pronađenih izvora; 0 ga preskače. */
   sourceGraceMs?: number
   /** Lokalni odlomci izvora (zadano IndexedDB, u testovima memorija). */
@@ -220,6 +223,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     manuscript: options.manuscript,
     apply,
     sessionRef,
+    onPaperSources: (paper, projectId) => optionsRef.current.onPaperSources?.(paper, projectId) ?? Promise.resolve(false),
     onPolicyBlock: (info) => { policyRef.current = true; optionsRef.current.onPolicyBlock?.(info) },
   })
   const serverRef = useRef(server)

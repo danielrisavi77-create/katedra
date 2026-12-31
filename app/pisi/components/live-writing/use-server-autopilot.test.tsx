@@ -63,7 +63,7 @@ function serverRun(manuscript: ManuscriptV1, options: RunOptions = {}) {
   return { run: { run_id: options.runId ?? 'run-1', project_id: 'p1', status: options.status ?? 'completed' }, steps, results }
 }
 
-function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: RunOptions['check']; notice?: RunOptions['notice'] } = {}) {
+function routeServer(options: { create?: (body: Record<string, unknown>) => Response; runStatus?: string; blockAt?: number; policy?: Record<string, unknown> | null; check?: RunOptions['check']; notice?: RunOptions['notice']; paper?: () => Record<string, unknown> } = {}) {
   const sent: Sent[] = []
   let created: ManuscriptV1 | null = null
   fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -82,6 +82,11 @@ function routeServer(options: { create?: (body: Record<string, unknown>) => Resp
     }
     if (url.startsWith('/api/agent-runs?')) return json(200, { runs: [] })
     if (url.startsWith('/api/agent-runs/run-1/')) return json(200, { runId: 'run-1', status: 'cancelled' })
+    if (url.startsWith('/api/agent-runs/run-1') && options.paper) {
+      const run = serverRun(created ?? stored(), { status: options.runStatus })
+      const first = run.results.find((result) => result.agent === 'writing')
+      return json(200, { ...run, results: run.results.map((result) => result === first ? { ...result, wholePaper: options.paper?.() } : result) })
+    }
     if (url.startsWith('/api/agent-runs/run-1')) return json(200, serverRun(created ?? stored(), { status: options.runStatus, blockAt: options.blockAt, policy: options.policy, check: options.check, notice: options.notice }))
     return json(404, {})
   })
@@ -119,6 +124,31 @@ describe('server autopilot in the studio', () => {
     expect(result.current.session.audit).toMatchObject({ status: 'done', summary: 'Stoji.' })
     expect(window.localStorage.getItem(serverAutopilotStorageKey('p1'))).toBe('run-1')
   }, 15000)
+
+  it('cijeli rad sa servera donosi svoju literaturu jednom i njegovo stanje provjere', async () => {
+    const paper = (status: string) => ({
+      schemaVersion: 1, provider: 'anthropic', status, texts: [{ sectionId: 'x', text: 'Tekst.' }], sourceIds: ['web:a.hr:1'],
+      sources: [{ id: 'web:a.hr:1', title: 'Novo djelo', origin: 'registry', verified: false }], changes: [], unchecked: [],
+    })
+    const open = async (status: string) => {
+      routeServer({ paper: () => paper(status) })
+      window.localStorage.setItem(serverAutopilotStorageKey('p1'), 'run-1')
+      const onPaperSources = vi.fn(async () => true)
+      storedManuscript = { ...fixed, sections: fixed.sections }
+      const hook = renderHook(() => useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onPaperSources }))
+      await waitFor(() => expect(hook.result.current.session.phase).toBe('completed'), { timeout: 8000 })
+      const chapter = Object.values(hook.result.current.session.chapters)[0]
+      hook.unmount()
+      return { onPaperSources, chapter }
+    }
+    const first = await open('checked')
+    expect(first.onPaperSources).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sources: [expect.objectContaining({ title: 'Novo djelo' })] }), 'p1')
+    expect(first.chapter.citations).toMatchObject({ status: 'done', aiFailed: false })
+    // Ponovno otvaranje ne vraća izvor koji je student u međuvremenu uklonio.
+    const second = await open('unchecked')
+    expect(second.onPaperSources).not.toHaveBeenCalled()
+    expect(second.chapter.citations).toMatchObject({ status: 'failed', message: expect.stringContaining('nije dovršena') })
+  }, 20000)
 
   it('a source without a relevance verdict for the topic is neither sent to the server run nor used for its passages', async () => {
     const store = createMemoryEvidenceStore()

@@ -80,6 +80,7 @@ import { ChatStreamError, chatResponseFailure, networkFailure } from '../../../l
 import { AiRuleNotice } from './ai-rule-notice'
 import { LiveWritingLauncherView } from './live-writing/live-writing-launcher'
 import { useChatLiveWriting } from './live-writing/use-chat-live-writing'
+import { withPaperSources, type WholePaperV1 } from '../../../lib/manuscript/whole-paper'
 import { appendSources } from '../../../lib/manuscript/source-discovery'
 import { applyScreeningUpdate, type SourceScreeningUpdate } from '../../../lib/manuscript/source-verdict'
 import { mergeSourceLists, withAppliedPlan } from '../../../lib/manuscript/source-list'
@@ -903,6 +904,15 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
     return true
   }
 
+  /** Cijeli rad sa servera: djela koja je pisac našao i ispravci podataka. Nova djela čekaju probir relevantnosti u Literaturi. */
+  const applyPaperSources = async (paper: WholePaperV1, projectId: string): Promise<boolean> => {
+    const current = manuscriptRef.current
+    if (!current || current.projectId !== projectId) return false
+    updateManuscript((latest) => latest.projectId !== projectId ? latest : { ...latest, sources: withPaperSources(latest.sources, paper) })
+    appendProcessLog(projectId, `Literatura napisanog rada: ${paper.sources.length}`, current.activeSectionId)
+    return true
+  }
+
   /**
    * Probir relevantnosti (autopilot i Literatura): presude uz izvore i uklanjanje izvora iz registra koje probir nije
    * potvrdio. Uklanjanje je uvijek imenovano u bilješci koraka ili u Literaturi; ovdje ide i u lokalnu povijest projekta.
@@ -920,7 +930,7 @@ export default function WorkspaceClient({ agenticAvailable = false, webResearchA
 
   // Owned here, above the writing/home/agent view switch, so unaccepted proposals survive in-project navigation.
   const [sessionStore] = useState(() => createLiveSessionStore())
-  const liveWriting = useChatLiveWriting({ sessionStore, confirmDiscard: (count) => window.confirm(`Čeka te ${chaptersLabel(count)} o kojima još nisi odlučio. Ako počneš ispočetka, taj tekst se briše. Početi ispočetka?`), manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onUpdateSources: applySourceScreening, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
+  const liveWriting = useChatLiveWriting({ sessionStore, confirmDiscard: (count) => window.confirm(`Čeka te ${chaptersLabel(count)} o kojima još nisi odlučio. Ako počneš ispočetka, taj tekst se briše. Početi ispočetka?`), manuscript, signedIn: Boolean(user), serverAutopilot: serverAutopilotAvailable, onAccept: acceptLiveChapters, onApplyPlan: applyLivePlan, onResearchKind: applyResearchKind, sourceDiscovery: Boolean(user), onAddSources: applyLiveSources, onUpdateSources: applySourceScreening, onPaperSources: applyPaperSources, onPolicyBlock: (info) => { if (info.block?.mentorUnlockable) setMentorBlock(info.block) }, onNeedPass: () => setPassOpen(true) })
   useCitationCheckMemory(manuscript, liveWriting.session)
   const openStudio = () => {
     setCompletionScan(null)

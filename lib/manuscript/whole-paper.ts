@@ -1,5 +1,7 @@
 // Cijeli rad iz jednog razgovora (pipelineVersion 3) kako putuje uz prvi korak pisanja: tekstovi poglavlja, literatura i izvještaj
 // provjere. Datoteka je sigurna za preglednik; zapis nastaje samo na serveru (lib/agents/whole-paper.ts).
+import { mergeSourceLists } from './source-list'
+import { sourceIdentity } from './source-verdict'
 import type { ManuscriptSourceV1 } from './types'
 
 export interface WholePaperV1 {
@@ -39,4 +41,27 @@ export function isWholePaper(value: unknown): value is WholePaperV1 {
     && list(value.sourceIds, limits.sources, id) && list(value.sources, limits.sources, isSource)
     && list(value.changes, limits.changes, (item) => record(item) && text(item.before, field) && text(item.after, field) && text(item.why, field))
     && list(value.unchecked, limits.unchecked, (item) => record(item) && text(item.place, field) && text(item.reason, field))
+}
+
+/** Bibliografski podaci koje pisac smije ispraviti; porijeklo, sažetak, bilješke i studentova odluka ostaju njegovi. */
+const CORRECTED_FIELDS = ['authors', 'title', 'year', 'urlOrDoi', 'venue', 'type', 'volume', 'issue', 'pages', 'place'] as const
+
+function corrected(source: ManuscriptSourceV1, found: ManuscriptSourceV1): ManuscriptSourceV1 {
+  const next: ManuscriptSourceV1 = { ...source, ...Object.fromEntries(CORRECTED_FIELDS.flatMap((field) => (found[field] ? [[field, found[field]]] : []))) }
+  // Presuda vrijedi za naslov i godinu na koje je potpisana; server bi je uz ispravljeno djelo odbio.
+  if (sourceIdentity(next) !== sourceIdentity(source)) { delete next.screening; delete next.sourceProof }
+  if (CORRECTED_FIELDS.some((field) => next[field] !== source[field])) next.verified = false
+  return next
+}
+
+/** Popis izvora rukopisa s djelima iz rada: ispravljena mijenjaju podatke na svom mjestu, nova dolaze na kraj i čekaju probir. */
+export function withPaperSources(current: readonly ManuscriptSourceV1[], paper: Pick<WholePaperV1, 'sources'>): ManuscriptSourceV1[] {
+  const found = new Map(paper.sources.map((source) => [source.id, source]))
+  return mergeSourceLists(current.map((source) => { const match = found.get(source.id); return match ? corrected(source, match) : source }), paper.sources)
+}
+
+/** Literatura rada redom upisa, za provjeru citata u njegovu tekstu. */
+export function paperSources(manuscript: { sources: readonly ManuscriptSourceV1[] }, paper: Pick<WholePaperV1, 'sources' | 'sourceIds'>): ManuscriptSourceV1[] {
+  const byId = new Map([...manuscript.sources, ...paper.sources].map((source) => [source.id, source]))
+  return paper.sourceIds.flatMap((sourceId) => byId.get(sourceId) ?? [])
 }
