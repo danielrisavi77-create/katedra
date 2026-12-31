@@ -99,6 +99,8 @@ function invariantsFor(engine, testCase) {
     level: engine.DEFAULT_LEVEL[testCase.workType],
     metaCitation: testCase.citationStyle || overlay?.citation,
     overlayStructure: overlay?.structure?.[testCase.workType],
+    overlayWords: overlay?.wordRange?.[testCase.workType] ?? null,
+    overlayMinSources: overlay?.minSources?.[testCase.workType] ?? null,
   })
   const expect = testCase.expect ?? {}
   if (expect.citationKey) check(out, 'spec: citatni dijalekt', spec.citation.key === expect.citationKey, `očekivano ${expect.citationKey}, dobiveno ${spec.citation.key}`)
