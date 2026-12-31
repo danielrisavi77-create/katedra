@@ -240,8 +240,8 @@ describe('ublažavanje i uklanjanje', () => {
     expect(added.text).toBe(input.text)
   })
 
-  it('uklanja tvrdnju bez potpore, ali ne kad se sljedeća rečenica na nju poziva', async () => {
-    const propose = reply([{ radnja: 'ukloni' }]) as RepairPorts['propose']
+  it('uklanja tvrdnju kojoj izvor proturječi, ali ne kad se sljedeća rečenica na nju poziva', async () => {
+    const propose = reply([{ radnja: 'ukloni', tekst: 'redovito planiraju' }]) as RepairPorts['propose']
     const against = { ...base, findings: [finding(strong, 'izvor_ne_podupire', { sourceKey: 'I2', relation: 'contradicts' })] }
     const out = await repairSources(setup(against, { propose }).input)
     expect(out.text).toBe(`2.1. Pojam\n\n${LEAD} ${TAIL}\n\nDrugi odlomak ostaje isti,  i s dvostrukim razmakom.`)
@@ -389,7 +389,7 @@ describe('vraćanje staroga', () => {
 
   it.each([
     ['ublaženu', { radnja: 'ublazi', tekst: 'redovito planiraju', recenica: 'Studenti koji planiraju učenje rjeđe odgađaju obveze ⟦1⟧.' }],
-    ['uklonjenu', { radnja: 'ukloni' }],
+    ['uklonjenu', { radnja: 'ukloni', tekst: 'redovito planiraju' }],
   ])('vraća %s rečenicu na isto mjesto, znak po znak, i ne popravlja je ponovno', async (_name, row) => {
     const propose = reply([row]) as RepairPorts['propose']
     const out = await repairSources(setup(base, { propose }).input)
@@ -465,6 +465,33 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
     expect((await run('Stoga taj izbor ne iznenađuje.')).log.repairs).toEqual([])
     expect((await run('Noviji pregledi ipak donose druge podatke.')).log.repairs).toEqual([])
     expect((await run(TAIL)).text).toContain('zbog ljestvica. Završna')
+  })
+
+  it('ne uklanja autorov zaključak bez citata ni kad ga provjera ospori, a citiranu tvrdnju kojoj izvor proturječi uklanja', async () => {
+    const remove = reply([{ radnja: 'ukloni', tekst: 'nastavnici procjenjivali' }]) as RepairPorts['propose']
+    const own = 'Slabe veze sa zadovoljstvom opravdavaju pitanje postoji li blaži način nadzora.'
+    const cited = 'Nastavnici su motivaciju tijekom semestra procjenjivali anketom (Horvat, 2020).'
+    const run = (sentence: string, propose = remove) => repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose }).input)
+    expect((await run(own)).text).toBe(wrap(own))
+    // Negativna kontrola: bez odlomka drugoga poziva proturječje nije potvrđeno.
+    expect((await run(cited, reply([{ radnja: 'ukloni' }]) as RepairPorts['propose'])).text).toBe(wrap(cited))
+    expect((await run(cited)).log.repairs).toMatchObject([{ action: 'uklonjeno' }])
+  })
+
+  it('pogrešna brojka smije ispasti samo kad odlomak citiranog izvora potvrdi proturječje', async () => {
+    const wrongNumber = 'Prokrastinacija se redovito javlja kod 90 % sudionika (Horvat, 2020).'
+    const run = (tekst?: string) => repairSources(setup({ text: wrap(wrongNumber), findings: [finding(wrongNumber, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose: reply([{ radnja: 'ublazi', tekst, recenica: 'Prokrastinacija se redovito javlja kod sudionika ⟦1⟧.' }]) as RepairPorts['propose'] }).input)
+    expect((await run('prokrastinacija se redovito')).text).toContain('javlja kod sudionika (Horvat, 2020)')
+    expect((await run()).text).toBe(wrap(wrongNumber))
+  })
+
+  it('ne okreće tvrdnju ispuštanjem ili dodavanjem negacije, a kraćenje uz istu negaciju pušta', async () => {
+    const run = (sentence: string, next: string) => repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose: soften(next) }).input)
+    const negative = 'Planiranje učenja nikad nije povezano s odgađanjem obveza (Horvat, 2020).'
+    expect((await run(negative, 'Planiranje učenja povezano s odgađanjem obveza ⟦1⟧.')).text).toBe(wrap(negative))
+    expect((await run(negative, 'Planiranje učenja nije povezano s odgađanjem obveza ⟦1⟧.')).text).toContain('učenja nije povezano')
+    const positive = 'Planiranje učenja uvijek je povezano s odgađanjem obveza (Horvat, 2020).'
+    expect((await run(positive, 'Planiranje učenja nije povezano s odgađanjem obveza ⟦1⟧.')).text).toBe(wrap(positive))
   })
 
   it('greška koju otkrije ponovljena provjera ide u drugi krug, a neriješena ostaje zapisana', async () => {

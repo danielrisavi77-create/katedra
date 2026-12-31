@@ -263,7 +263,7 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
       work.search ||= wantsSearch(proposal, work.need)
       if (!changes) { work.why = WHY.off; return }
       const refused = (after: string): boolean => {
-        const reason = refuseChange({ text, before: work.before, after, finding: work.finding, material, elsewhere: input.elsewhere })
+        const reason = refuseChange({ text, before: work.before, after, finding: work.finding, material, elsewhere: input.elsewhere, against: candidate?.sourceId ?? null })
         if (reason) work.why = `${WHY.refused} Razlog: ${reason}.`
         return reason !== null
       }
@@ -307,7 +307,7 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         if (work.soft) { work.model = work.soft; continue }
         if (!work.remove || removals >= REPAIR_LIMITS.removalsPerChapter || /(?<!\p{L})(?:tablic|grafikon|slik|shem|prilog)\p{L}*\s+\d/iu.test(work.before) || nextRefersBack(text, work.before) || replaceSentence(text, work.before, '') === null) continue
         removals += 1
-        work.model = { text: '', action: 'uklonjeno', reason: 'Ni u izvorima rada ni u ciljanoj pretrazi nema potpore za tvrdnju, pa je uklonjena.', candidate: null, model: true, level: 2 }
+        work.model = { text: '', action: 'uklonjeno', reason: 'Citirani izvor kaže suprotno od tvrdnje, pa je uklonjena.', candidate: null, model: true, level: 2 }
       }
     }
     narrow(works)

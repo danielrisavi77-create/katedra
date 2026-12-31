@@ -22,6 +22,16 @@ const numbers = (text: string): string[] => text.match(/\d+(?:[.,]\d+)*/g) ?? []
 /** Bez broja oblika "u 2.1" i sl.: svaka znamenka tvrdnje mora ostati. */
 const losesNumber = (before: string, after: string): boolean => { const left = new Set(numbers(after)); return numbers(before).some((number) => !left.has(number)) }
 
+const NEGATED = /(?<!\p{L})(?:ne|ni|nije|nisu|nema|nemaju|neće|bez)\s+(\p{L}{3,})/giu
+/** Nestala ili nova negacija uz riječ koja stoji u obje rečenice okreće tvrdnju; popis stop-riječi je pri usporedbi ne vidi. */
+function flipsNegation(before: string, after: string): boolean {
+  const negated = (text: string) => new Set([...text.matchAll(NEGATED)].flatMap((match) => tokenize(match[1])))
+  const [was, now] = [negated(before), negated(after)]
+  const [old, left] = [new Set(tokenize(before)), new Set(tokenize(after))]
+  if ([...left].some((token) => HEDGES.has(token) && !old.has(token))) return [...now].some((token) => !was.has(token))
+  return [...now].some((token) => !was.has(token)) || [...was].some((token) => left.has(token) && !now.has(token))
+}
+
 /** Izvor je pročitan u cijelosti i na hrvatskom: samo tada kod može tvrditi da nečega u njemu nema. */
 function readInCroatian(sourceId: string, material: RepairMaterial): boolean {
   const record = material.records.find((item) => item.sourceId === sourceId && item.passages.length > 0)
@@ -45,25 +55,29 @@ function statedInMaterial(dropped: ReadonlySet<string>, kept: ReadonlySet<string
 
 /**
  * Zašto se rečenica ne smije tako promijeniti; null kad smije. `after` je prazan kod uklanjanja. Citati se ne uspoređuju:
- * njih upisuje i provjerava kod.
+ * njih upisuje i provjerava kod. `against` je izvor čiji je odlomak zaseban poziv odabrao kao razlog izmjene: kad ga rečenica
+ * citira i provjera je našla proturječje, dva su se poziva složila, pa smije ispasti i brojka i sadržaj stranog izvora.
  */
-export function refuseChange(input: { text: string; before: string; after: string; finding: Pick<CitationFinding, 'problem' | 'note' | 'relation' | 'sourceKey'>; material: RepairMaterial; elsewhere?: string }): string | null {
+export function refuseChange(input: { text: string; before: string; after: string; finding: Pick<CitationFinding, 'problem' | 'note' | 'relation' | 'sourceKey'>; material: RepairMaterial; elsewhere?: string; against?: string | null }): string | null {
   const { text, before, after, finding, material } = input
   const was = claimOf(before, material.sources)
   const now = after ? claimOf(after, material.sources) : ''
-  if (losesNumber(was, now)) return 'izbačena brojka'
+  const cited = [...new Set(citationGroups(before, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : []))))]
+  const confirmed = finding.relation === 'contradicts' && Boolean(input.against) && cited.includes(input.against ?? '')
+  if (!confirmed && losesNumber(was, now)) return 'izbačena brojka'
   const old = new Set(tokenize(was))
   const left = new Set(tokenize(now))
   if ([...left].some((token) => !old.has(token) && !HEDGES.has(token))) return 'novi sadržaj'
+  if (after && flipsNegation(was, now)) return 'promijenjena negacija'
   const dropped = new Set([...old].filter((token) => !left.has(token) && !SCOPE.has(token) && !HEDGES.has(token)))
   if (after && repeats(now, before, text, input.elsewhere ?? '')) return 'rečenica bi ponovila drugu rečenicu rada'
   if (after && !dropped.size) return null
   // Nalaz mora počivati na građi izvora: rečenica bez citata inače je autorovo obrazloženje, ne pogreška.
-  const cited = [...new Set(citationGroups(before, material.sources).flatMap((group) => group.pieces.flatMap((piece) => (piece.sourceId ? [piece.sourceId] : []))))]
   const named = finding.relation === 'contradicts' || /(?<![\p{L}\d])I\d{1,3}(?!\d)/u.test(cited.length ? '' : finding.note)
   if (!cited.length && !named) return 'autorovo obrazloženje'
-  if (!after && !named) return 'uklanjanje bez proturječja'
-  if (cited.some((id) => !readInCroatian(id, material))) return 'izvor nije pročitan na hrvatskom'
+  // Uklanja se samo citirana tvrdnja kojoj izvor potvrđeno proturječi: rečenica bez citata je autorov zaključak, i kad je provjera ospori.
+  if (!after && !confirmed) return 'uklanjanje bez proturječja'
+  if (!confirmed && cited.some((id) => !readInCroatian(id, material))) return 'izvor nije pročitan na hrvatskom'
   const droppedText = was.split(/\s+/).filter((word) => tokenize(word).some((token) => dropped.has(token))).join(' ')
   if (!named && statedInMaterial(dropped, left, droppedText, material)) return 'sadržaj stoji u izvoru'
   return breaksNeighbours(text, before, after, dropped)

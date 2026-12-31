@@ -50,6 +50,17 @@ describe('pružatelj datoteke', () => {
     expect(routerPick('final_review', ['anthropic', 'google'])).toMatchObject({ provider: 'google', independence: 'cross-provider' })
     expect(() => routerPick('writing', [])).toThrow()
   })
+  it('mjerenje jednog koraka: odgovor zadržanog koraka vrijedi i uz promijenjenu uputu, ostali zastarijevaju', () => {
+    const out = mkdtempSync(path.join(tmpdir(), 'dat-'))
+    const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 }, keep: (step) => !step.startsWith('popravak-') })
+    mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
+    for (const step of ['poglavlje-01', 'popravak-01']) {
+      p.call({ caseId: 'c', step, role: 'writing', messages: msg('A') })
+      writeFileSync(path.join(out, 'odgovori', 'c', `${step}.txt`), 'odgovor')
+    }
+    expect(p.call({ caseId: 'c', step: 'poglavlje-01', role: 'writing', messages: msg('B') }).status).toBe('odgovor')
+    expect(p.call({ caseId: 'c', step: 'popravak-01', role: 'writing', messages: msg('B') }).status).toBe('ceka')
+  })
   it('zahtjev se zapisuje jednom (idempotentno), odgovor i usage se čitaju, promijenjen zahtjev odlaže zastarjeli odgovor', () => {
     const out = mkdtempSync(path.join(tmpdir(), 'dat-'))
     const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
@@ -267,6 +278,15 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
     expect(got.report.attempted).toBe(FULLTEXT_MAX_DOIS)
     expect(seen[0]).toEqual({ doi: null, oaPdfUrl: null, title: 'T web:azop', type: 'report', firstPage: null, webPdfUrl: 'https://azop.hr/s.pdf', authors: ['Bobba'] })
     expect(seen[1]).not.toHaveProperty('webPdfUrl')
+  })
+
+  it('poveznica web pretrage čita se kao u aplikaciji; odluka suda i dalje ne', async () => {
+    const seen: unknown[] = []
+    const ingest: IngestFn = async (candidate, options) => { seen.push([candidate.webPdfUrl, candidate.title, options.signedLink]); return { ok: false, code: 'incomplete', attempts: [] } }
+    const law = { ...cand('web:nn', null), type: 'legal' as const, webPageUrl: 'https://narodne-novine.nn.hr/clanci/sluzbeni/2015_06_66_1259.html' }
+    const court = { ...cand('web:sud', null), type: 'legal' as const, webPageUrl: 'https://hudoc.echr.coe.int/eng?i=001-1' }
+    await fetchCaseFullText({ candidates: [law, court], ingest })
+    expect(seen).toEqual([['https://narodne-novine.nn.hr/clanci/sluzbeni/2015_06_66_1259.html', 'T web:nn', true]])
   })
 
   it('razlog neuspjeha ide uz izvor (ingest_failed nosi poruku: PDF predug), a benchmark pokusava isti broj DOI-ja kao produkcija', async () => {

@@ -4,6 +4,7 @@ import { localPaper, desktopText } from './shared-library'
 // Dohvat PUNOG TEKSTA samo kad je zakonito otvoren (OA): Unpaywall, OpenAlex (sve otvorene lokacije), Europe PMC, CORE.
 // Bez zaobilazenja placenih zidova, bez sjenovitih knjiznica. Izvan API domena postuje se robots.txt.
 import { ingestText, recordFromPdfPages, recordFromWebPage, type PdfPagesInput } from '../../evidence/ingest'
+import { isFileNameTitle } from '../../evidence/file-title'
 import { looksLikeReferences } from '../../evidence/passages'
 import { stableHash } from '../../evidence/text'
 import type { EvidenceSourceRecord } from '../../evidence/types'
@@ -494,7 +495,9 @@ async function readOpenFullText(candidate: FullTextCandidate, options: FullTextO
       // Web poveznicu nije potvrdio registar: bez naslova po kojem se pripadnost moze provjeriti tekst se ne prihvaca.
       if (location.via === 'web' && !hasCheckableTitle(identity.title ?? '')) return 'wrong_work'
       // Isto za dokument na domeni samog tijela: naslov iz pretrage je skraćen ("Smjernice radni odnosi"), a dokument je njegov.
-      const own = location.via === 'web' && (options.signedLink || isInstitutionUrl(candidate.webPdfUrl)) && titleOnFirstPage(record, identity.title ?? '')
+      // Naslov izveden iz imena datoteke ne stoji u dokumentu; službeni dokument na toj potpisanoj adresi jest taj izvor.
+      const byFile = options.signedLink === true && PAGE_IS_WORK.has(candidate.type ?? 'other') && isFileNameTitle(identity.title ?? '', candidate.webPdfUrl)
+      const own = location.via === 'web' && (byFile || ((options.signedLink || isInstitutionUrl(candidate.webPdfUrl)) && titleOnFirstPage(record, identity.title ?? '')))
       if (!own && !belongsToWork(record, { title: identity.title, families: identity.families, doi: candidate.doi })) return 'wrong_work'
       // Web poveznica uz knjigu cesto vodi na silabus ili izvadak koji knjigu samo navodi: tekst krace duljine nije knjiga.
       if (location.via === 'web' && candidate.type === 'book' && record.textChars < MIN_WEB_BOOK_CHARS) return 'wrong_work'
