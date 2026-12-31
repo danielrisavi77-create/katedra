@@ -29,7 +29,7 @@ import { isLegalReading, isTheoreticalWork, legalChapterLines, LEGAL_PLAN_LINE, 
 import { NO_DATA_DRAFT_ROLES, NO_OWN_RESEARCH_LINE, NOT_CONDUCTED_LINE, noDataChapterLines, noDataPlanLine, THEORETICAL_PLAN_LINE, levelLinesForData, roleContentForData, summaryContentLine } from './no-data'
 import { DIAGRAM_SHAPE } from './diagram-prompt'
 import { DATA_RULE, fenceData } from './fence'
-import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, profileNoteLines, specSectionFor, type PaperSpec } from './paper-spec'
+import { formatSpecForPlan, formatSpecForSection, MIN_SUBCHAPTER_WORDS, MIN_SUBCHAPTER_WORDS_TABLE, profileNoteLines, specProfileLines, specSectionFor, type PaperSpec } from './paper-spec'
 import { MAX_PART_WORDS } from './output-cap'
 import { formatSourceSection, FULL_TEXT_LABEL, METADATA_ONLY } from './source-context'
 import { foreignAbstractLanguage } from './foreign-abstract'
@@ -485,7 +485,7 @@ export function buildChapterInstruction({ base, plan, section, previous, spec, s
       if (chapter.pages > 0 && !chapter.subchapters?.length) parts.push(`ČVRSTA GRANICA OPSEGA: najviše ${chapterHardCap(chapter.pages, spec, section, sections)} riječi proze; tekst iznad granice se skraćuje.`)
     }
   }
-  parts.push(...specLines)
+  parts.push(...(spec && !specLines.length ? specProfileLines(spec, sectionRole(section.title, section.kind, spec.discipline)) : specLines))
   // Uvjet NACRT BEZ PODATAKA vrijedi i pri pisanju poglavlja, ne samo u planu (UNIZD: poglavlja su pisala kao da nalazi postoje).
   const chapterRole = planChapterFor(plan, section)?.role
   const theoretical = nonDraft ?? spec?.method?.kind === 'teorijski'
