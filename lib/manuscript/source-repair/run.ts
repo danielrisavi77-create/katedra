@@ -325,6 +325,9 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
     const ai: CitationFinding[] = []
     const extra: CitationFinding[] = []
     const oldQuotes = new Set(input.findings.map((finding) => normalized(finding.quote)))
+    const originals = sentenceSpans(text)
+    const untouched = new Set(originals.map((span) => span.text))
+    const flagged = new Set(input.findings.flatMap((finding) => { const span = spanForQuote(originals, finding.quote); return span ? [span.text] : [] }))
     /** Je li popravak bolji od starog prema nalazima koji pogađaju popravljenu rečenicu. */
     const own = (version: Version, findings: readonly CitationFinding[]): CitationFinding[] => findings.filter((finding) => version.text && spanForQuote([{ start: 0, end: version.text.length, text: version.text }], finding.quote))
     const better = (work: Work, version: Version, findings: readonly CitationFinding[]): boolean => {
@@ -344,17 +347,23 @@ export async function repairSources(input: RepairInput): Promise<RepairUpdate> {
         for (const work of batch) if (chosen.get(work)?.model || chosen.get(work)?.level === 2) { if (work.safe) chosen.set(work, work.safe); else revert(work, WHY.unchecked) }
         break
       }
-      ai.push(...parsed.findings)
       const spans = sentenceSpans(checkText)
+      // Nepromijenjenu rečenicu prva je provjera već pregledala, pa je ponovljena ne otvara kao tvrdnju bez izvora, osim uz uklonjenu.
+      const checked = parsed.findings.filter((finding) => {
+        const span = finding.problem === 'bez_izvora' ? spanForQuote(spans, finding.quote) : null
+        if (!span || flagged.has(span.text) || !untouched.has(span.text)) return true
+        return [...chosen].some(([work, version]) => version.action === 'uklonjeno' && draft.split('\n')[work.line].includes(span.text))
+      })
+      ai.push(...checked)
       const failed: Work[] = []
       for (const work of batch) {
         const version = chosen.get(work)
-        if (!version || better(work, version, parsed.findings)) continue
-        const found = own(version, parsed.findings).find((finding) => needOf(finding, version.text) === 'potpora')
+        if (!version || better(work, version, checked)) continue
+        const found = own(version, checked).find((finding) => needOf(finding, version.text) === 'potpora')
         revert(work, WHY.worse)
         if (found) { work.finding = { ...found, quote: work.before, note: [...new Set([found.note, work.finding.note])].join(' ') }; work.need = 'potpora'; failed.push(work) }
       }
-      for (const finding of parsed.findings) {
+      for (const finding of checked) {
         const span = spanForQuote(spans, finding.quote)
         if (!span || failed.some((work) => work.finding.id === finding.id) || [...chosen.values()].some((version) => version.text === span.text)) continue
         extra.push(finding)

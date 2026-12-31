@@ -11,6 +11,7 @@ import { gatherPool, measureQuotas, QUOTA_ADVICE, quotaNeeds, screenItems, selec
 import { inclusionWithStudyLanguages, studyLanguages } from '../../server/sources/study-language'
 import { screenCandidates, screenItemOf } from '../../server/sources/screen'
 import { THINKING_RESERVE_TOKENS } from '../../server/writing-engine/output-cap'
+import { SCREEN_BATCH } from '../../manuscript/source-verdict'
 import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
 import { SCREEN_REASON_MIN, type ScreenAnswerRow } from '../../manuscript/source-screening'
 import type { SourceCandidate } from '../../server/sources/types'
@@ -145,13 +146,25 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
       pool = input.cachedPool ?? await gatherPool(options)
       const items = screenItems(pool, Math.max(30, spec.minSources.total), quotaNeeds(spec).books, quotaNeeds(spec).primary)
       const info = { topic: testCase.topic, researchQuestion: testCase.researchQuestion, aspects: pool.concepts, inclusion: inclusionWithStudyLanguages(spec.researchPlan.inclusion, studyLanguages(studyTextOf(testCase))), exclusion: spec.researchPlan.exclusion }
-      const prompt = buildScreenPrompt({ ...info, items: items.map(screenItemOf) })
-      const screenAsk = provider.call({ caseId: testCase.id, step: SCREEN_STEP, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens + THINKING_RESERVE_TOKENS, effort: 'low' })
-      if (screenAsk.status === 'ceka') return { status: 'ceka', reason: `čeka odgovore: ${SCREEN_STEP}`, pending: [SCREEN_STEP], pool }
-      // Presude bez potpisa (vidi zaglavlje): ista odluka kao na serveru, ne cita se nikakav kljuc.
-      const rows = unsignedScreenRows(items, screenAsk.answer.text)
+      // Kao studio: najviše SCREEN_BATCH kandidata po pozivu (jedan poziv za cijeli bazen probije granicu izlaza). Studio
+      // staje čim dosegne minimum; ovdje se ocjenjuju sve skupine, pa odabir vidi cijeli bazen.
+      const rows: ReturnType<typeof unsignedScreenRows> = []
+      const asks = []
+      const pending: string[] = []
+      for (let at = 0; at < items.length; at += SCREEN_BATCH) {
+        const batch = items.slice(at, at + SCREEN_BATCH)
+        const step = at ? `${SCREEN_STEP}-${at / SCREEN_BATCH + 1}` : SCREEN_STEP
+        const prompt = buildScreenPrompt({ ...info, items: batch.map(screenItemOf) })
+        const ask = provider.call({ caseId: testCase.id, step, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens + THINKING_RESERVE_TOKENS, effort: 'low' })
+        if (ask.status === 'ceka') { pending.push(step); continue }
+        asks.push(ask)
+        // Presude bez potpisa (vidi zaglavlje): ista odluka kao na serveru, ne cita se nikakav kljuc.
+        rows.push(...unsignedScreenRows(batch, ask.answer.text))
+      }
+      if (pending.length) return { status: 'ceka', reason: `čeka odgovore: ${pending.join(', ')}`, pending, pool }
       const screening = await screenCandidates(items, async () => rows, info)
-      screenStep = cost(SCREEN_STEP, screenAsk)
+      const costs = asks.map((ask) => cost(SCREEN_STEP, ask))
+      if (costs.length) screenStep = { ...costs[0], usd: costs.some((c) => c.usd === null) ? null : costs.reduce((sum, c) => sum + (c.usd ?? 0), 0), usageEstimated: costs.some((c) => c.usageEstimated) }
       result = selectFromPool(pool, { spec, screening })
     }
   } catch (error) {

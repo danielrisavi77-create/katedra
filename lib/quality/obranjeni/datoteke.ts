@@ -141,8 +141,12 @@ export interface PaperCase {
   id: string; title: string; topic: string; researchQuestion: string; workType: 's' | 'z' | 'd'; unitId: string; citationStyle?: string
   /** Hint Lektina profila (packProfileHintOf), kao što ga ruta daje stroju (resolveEngineProfile); bez profila null. */
   profileHint?: DoctrineProfileHint | null
-  /** Raspon opsega slučaja (tvrda provjera benchmarka); uz raspon specifikacije ulazi u gornju granicu rada. */
+  /** Raspon opsega slučaja; u rukopis ulazi kao studentov traženi opseg (meta.requestedLength). */
   wordCount?: { min: number; max: number }
+  /** Ono što student upiše pri otvaranju rada (meta.profileId, institution, program). */
+  profileId?: string
+  institution?: string
+  program?: string
 }
 export interface PipelineSource extends ObranjeniSource {
   id: string

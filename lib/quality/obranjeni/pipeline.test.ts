@@ -1,16 +1,16 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import mammoth from 'mammoth'
 import { describe, expect, it } from 'vitest'
 import { writeCheckedChapter } from '../../../app/pisi/components/live-writing/checked-chapter'
 import { evaluatePlanGate } from '../../academic/plan-gate'
 import { parsePlan } from '../../manuscript/autopilot'
-import { resolvePaperSpec } from '../../server/writing-engine/paper-spec'
+import { paperDocx } from './docx'
 import { createFileProvider, extractPlanRevisionLimit, type PipelineSource } from './datoteke'
 import { planFixInstruction, runKatedraPaper, SIMULATED_APPROVAL_AT } from './pipeline'
 import { chapterEntry, renderFlow } from './report'
 
-const proseWordsOf = (value: string) => (value.match(/\S+/g) ?? []).length
 const STUDIO = readFileSync(path.join(__dirname, '../../../app/pisi/components/live-writing/use-chat-live-writing.ts'), 'utf8')
 
 const PLAN = {
@@ -40,15 +40,14 @@ const CHECK_OK = '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->'
 
 type Answers = Record<string, string | ((content: string) => string)>
 
-function harness(answers: Answers, options: { sources?: PipelineSource[]; maxPlanRevisions?: number; repairTextChanges?: boolean } = {}) {
+function harness(answers: Answers, options: { sources?: PipelineSource[]; maxPlanRevisions?: number; repairTextChanges?: boolean; wordCount?: { min: number; max: number } } = {}) {
   const out = mkdtempSync(path.join(tmpdir(), 'tok-'))
   const provider = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 8192 } })
-  const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Socijalna Europa' })
-  const testCase = { id: 'c', title: 'Socijalna Europa', topic: 'Socijalna Europa', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
+  const testCase = { id: 'c', title: 'Socijalna Europa', topic: 'Socijalna Europa', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '', wordCount: options.wordCount }
   const dir = path.join(out, 'odgovori', 'c')
   mkdirSync(dir, { recursive: true })
   const content = (step: string) => (JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages as Array<{ content: string }>).map((m) => m.content).join('\n')
-  const run = () => runKatedraPaper(provider, testCase, spec, options.sources ?? [SOURCE], { records: [] }, { maxPlanRevisions: options.maxPlanRevisions ?? 5, repairTextChanges: options.repairTextChanges })
+  const run = () => runKatedraPaper(provider, testCase, options.sources ?? [SOURCE], { records: [] }, { maxPlanRevisions: options.maxPlanRevisions ?? 5, repairTextChanges: options.repairTextChanges })
   /** Odgovara na sve što čeka dok tok ne završi ili ne naiđe na korak bez odgovora u fiksturi. */
   const drive = async () => {
     let result = await run()
@@ -150,88 +149,44 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     expect(all).toContain('The paper shows that support is conditional.')
   })
 
-  describe('granica opsega ne proturječi specifikaciji u istom zahtjevu (benchmark runda 3)', () => {
-    const limitAndTarget = (request: string) => ({
-      limit: Number(/ČVRSTA GRANICA OPSEGA: najviše (\d+) riječi/.exec(request)?.[1]),
-      target: Number(/SPECIFIKACIJA ZA OVAJ DIO[^\n]*cilj oko (\d+) riječi/.exec(request)?.[1]),
-      min: Number(/SPECIFIKACIJA ZA OVAJ DIO[^\n]*raspon (\d+) do/.exec(request)?.[1]),
-    })
-    it('zaključak (poglavlje bez potpoglavlja): tvrda granica nije ispod cilja ni najmanjeg opsega iz specifikacije', async () => {
-      const h = harness(FULL)
-      const result = await h.drive()
-      expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
-      const { limit, target, min } = limitAndTarget(h.content('poglavlje-03'))
-      expect(Number.isFinite(limit) && Number.isFinite(target) && Number.isFinite(min)).toBe(true)
-      expect(limit).toBeGreaterThanOrEqual(target)
-      expect(limit).toBeGreaterThanOrEqual(min)
-    })
-    it('potpoglavlja: zbroj tvrdih granica nije ispod cilja poglavlja iz specifikacije', async () => {
-      const h = harness(FULL)
-      await h.drive()
-      const first = limitAndTarget(h.content('poglavlje-02-dio-1'))
-      const second = limitAndTarget(h.content('poglavlje-02-dio-2'))
-      expect(first.limit + second.limit).toBeGreaterThanOrEqual(first.target)
-    })
-  })
-
-  describe('tvrda granica opsega potpoglavlja', () => {
-    const WORDS = ['biračka', 'stranka', 'program', 'institucija', 'povjerenje', 'koalicija', 'izbor', 'koristi', 'sloboda', 'solidarnost', 'tržište', 'rad', 'država', 'mirovina', 'zdravstvo', 'obrazovanje', 'migracija', 'sigurnost', 'razvoj', 'regija', 'zajednica', 'pravda', 'jednakost', 'reforma', 'proračun', 'dug', 'plaća', 'sindikat', 'udruga', 'mediji']
-    const sentence = (i: number) => `Pojam ${WORDS[i % 30]} objašnjava ponašanje birača u kontekstu ${WORDS[(i + 7) % 30]} politike i ${WORDS[(i + 13) % 30]} reforme.`
-    /** Proza od otprilike `n` riječi (10 riječi po rečenici), jedan citat na početku, bez brojki. */
-    const prose = (n: number) => `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: Math.ceil(n / 10) }, (_, i) => sentence(i)).join(' ')}`
-    const SHORT = `Građani podržavaju socijalnu Europu (Horvat, 2020). ${Array.from({ length: 10 }, (_, i) => sentence(i)).join(' ')}`
-
-    it('predugo potpoglavlje daje točno jedan zahtjev skraćivanja; prihvaćen je kraći tekst s istim citatom', async () => {
-      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(2600), 'poglavlje-02-dio-1-skracivanje': SHORT, 'poglavlje-02-popravak': SHORT })
-      const result = await h.drive()
-      expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
-      expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual(['poglavlje-02-dio-1-skracivanje'])
-      const request = h.content('poglavlje-02-dio-1-skracivanje')
-      expect(request).toContain('SKRAĆIVANJE, jedan prolaz')
-      expect(request).toContain('bez gubitka citata i oznaka')
-      expect(h.content('poglavlje-02-dio-2')).toContain('ČVRSTA GRANICA OPSEGA: najviše')
-      const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))
-      expect(analiza?.steps).toContain('poglavlje-02-dio-1-skracivanje')
-      expect(analiza?.checks?.length?.[0]).toMatchObject({ part: 1, shortened: true })
-      expect(analiza?.checks?.manual.some((f) => f.id === 'opseg-preko-granice')).toBe(false)
-      const text = result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text ?? ''
-      expect(text).toContain('(Horvat, 2020)')
-      expect(proseWordsOf(text)).toBeLessThan(400)
-    })
-
-    it('negativna kontrola: dio unutar tolerancije se ne skraćuje', async () => {
-      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(100), 'poglavlje-02-popravak': prose(100) })
-      const result = await h.drive()
-      expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
-      expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual([])
-    })
-
-    it('skraćeni tekst koji izgubi citat se odbija: ostaje izvorni dio uz upozorenje, bez drugog zahtjeva', async () => {
-      const withoutCitation = SHORT.replace(' (Horvat, 2020)', '')
-      const h = harness({ ...FULL, 'poglavlje-02-dio-1': prose(2600), 'poglavlje-02-dio-1-skracivanje': withoutCitation, 'poglavlje-02-popravak': prose(2600) })
-      const result = await h.drive()
-      expect(result.status, JSON.stringify({ pending: result.pending })).toBe('gotovo')
-      expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual(['poglavlje-02-dio-1-skracivanje'])
-      const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))
-      expect(analiza?.checks?.length?.[0]).toMatchObject({ part: 1, shortened: false, warning: expect.stringContaining('citati') })
-      expect(analiza?.checks?.manual.some((f) => f.id === 'opseg-preko-granice')).toBe(true)
-      const text = result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text ?? ''
-      expect(text).toContain('Pojam biračka')
-      expect(text).toContain('(Horvat, 2020)')
-    })
-  })
-
-  it('popravak koji izgubi citat odbija se: ostaje nacrt, blokirajući nalaz i bez provjere citata (kao na serveru)', async () => {
-    const h = harness({ ...FULL, 'poglavlje-02-popravak': 'Građani podržavaju socijalnu Europu.' })
+  it('popravak koji izgubi citat odbija se; nakon tri pokušaja pisanje staje kao u studiju, s jedinstvenim imenima koraka', async () => {
+    const lossy = 'Građani podržavaju socijalnu Europu.'
+    const retry = Object.fromEntries([2, 3].flatMap((n) => [[`poglavlje-02-pokusaj-${n}-dio-1`, PART_1], [`poglavlje-02-pokusaj-${n}-popravak`, lossy]]))
+    const h = harness({ ...FULL, 'poglavlje-02-popravak': lossy, ...retry })
     const result = await h.drive()
-    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
+    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('stalo')
     const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))!
-    expect(analiza.checks?.fix).toMatchObject({ attempted: true, applied: false })
+    // Novi krug prepisuje samo potpoglavlje s nalazom; drugi dio se preuzima bez poziva modela.
+    expect(analiza.steps).toEqual(['poglavlje-02-dio-1', 'poglavlje-02-dio-2', 'poglavlje-02-popravak', 'poglavlje-02-pokusaj-2-dio-1', 'poglavlje-02-pokusaj-2-popravak', 'poglavlje-02-pokusaj-3-dio-1', 'poglavlje-02-pokusaj-3-popravak'])
     expect(analiza.checks?.fix?.reasons.join(' ')).toMatch(/citati/)
     expect(analiza.checks?.hard.map((f) => f.id)).toContain('meta-napomena')
-    expect(chapterEntry(analiza)).toMatchObject({ status: 'mehanicko', verified: false, citationCheck: 'preskočena: blokirajući nalaz (mehanicko)' })
-    expect(h.requested()).not.toContain('provjera-citata-02')
+    expect(result.stopped).toMatchObject({ chapter: analiza.title, reason: expect.stringContaining('i nakon 3 pokušaja') })
+    expect(h.requested().some((s) => s.startsWith('poglavlje-03') || s === 'sazetak' || s === 'provjera-citata-02')).toBe(false)
+    // Napisano ostaje u rukopisu, pa i u Wordu.
     expect(result.manuscript?.sections.find((s) => s.title.endsWith('Analiza'))?.text).toContain('Napomena za studenta')
+  })
+
+  it('odgovor koji nedostaje kasnijem dijelu (writeCheckedChapter ga pretvara u partial) ostaje "čeka" i nastavlja se', async () => {
+    const { 'poglavlje-02-dio-2': _omitted, ...rest } = FULL
+    void _omitted
+    const h = harness(rest)
+    const waiting = await h.drive()
+    expect(waiting).toMatchObject({ status: 'ceka', pending: ['poglavlje-02-dio-2'] })
+    expect(waiting.stopped).toBeUndefined()
+    writeFileSync(path.join(h.dir, 'poglavlje-02-dio-2.txt'), PART_2)
+    expect((await h.drive()).status).toBe('gotovo')
+  })
+
+  it('uputa nosi ono što stroj sam izvodi iz rukopisa (traženi opseg), a Word nastaje iz prihvaćenog rukopisa', async () => {
+    const h = harness(FULL, { wordCount: { min: 9100, max: 9900 } })
+    const result = await h.drive()
+    expect(result.status, JSON.stringify(result.pending)).toBe('gotovo')
+    expect(h.content('plan')).toMatch(/9[ .\u00a0]?100/)
+    expect(h.requested().filter((step) => step.endsWith('-skracivanje'))).toEqual([])
+    const docx = await paperDocx(result.accepted!)
+    const text = (await mammoth.extractRawText({ buffer: docx })).value
+    expect(text).toContain('Uvod postavlja pitanje o socijalnoj Europi')
+    expect(text).toContain('Stavovi građana')
   })
 
   it('treba_autora: poglavlje bez ikakve građe ne piše se (bez poziva modela) i to stoji u izvješću', async () => {
@@ -242,8 +197,9 @@ describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
     expect(h.content('plan-popravak')).toContain('bez ijednog nosača s tekstom')
     expect(h.requested()).not.toContain('plan-popravak-2')
     expect(result.plan.rounds.map((round) => [round.passed, (round.signals ?? []).length > 0])).toEqual([[true, true], [true, true]])
-    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('gotovo')
-    expect(h.requested().some((s) => s.startsWith('poglavlje-02'))).toBe(false)
+    expect(result.status, JSON.stringify({ pending: result.pending, chapters: result.chapters.map((c) => c.title) })).toBe('stalo')
+    expect(result.stopped?.reason).toMatch(/^Treba autora/)
+    expect(h.requested().some((s) => s.startsWith('poglavlje-02') || s.startsWith('poglavlje-03') || s === 'sazetak')).toBe(false)
     const analiza = result.chapters.find((c) => c.title.endsWith('Analiza'))!
     expect(chapterEntry(analiza)).toMatchObject({ written: false, delivered: false, status: 'treba_autora', citationCheck: 'preskočena: poglavlje nije pisano' })
   })

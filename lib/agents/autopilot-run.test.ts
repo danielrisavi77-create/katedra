@@ -16,7 +16,7 @@ import { approvalFingerprint, approvePlan, evaluatePlanGate } from '../academic/
 import { isAutopilotChecks, REVISION_NOT_FINISHED, summarizeChecks } from './autopilot-checks'
 import {
   AUTOPILOT_OUTPUT_CAPS, AUTOPILOT_PIPELINE_VERSION, AUTOPILOT_PROVIDER, AUTOPILOT_RULES_DEFERRAL_MAX_MS, AUTOPILOT_STEP_LEASE_MS, AutopilotStepDeferredError, autopilotBillingRequestId,
-  autopilotCitationRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId, autopilotShortenRequestId, autopilotSourceRepairRequestId,
+  autopilotCitationRequestId, autopilotCitationReviewRequestId, autopilotFixRequestId, autopilotOutputTokens, autopilotPartRequestId, autopilotShortenRequestId, autopilotSourceRepairRequestId,
   CITATION_CHECK_MAX_MS, CITATION_CHECK_MIN_MS, CITATION_CHECK_RESERVE_MS, citationCheckBudgetMs, createAutopilotExecutor, PART_MAX_MS, planAutopilotStep,
   prepareAutopilotSpec, PRODUCED_BEFORE_POLICY_BLOCK, readAutopilotSpec, stepBudgetMs, verifyAutopilotResult, type AutopilotExecutorInput, type AutopilotRunSpecV1,
 } from './autopilot-run'
@@ -31,6 +31,7 @@ import { validateAgentRunContext } from './run-context'
 import type { AgentStepRecord } from './run-state'
 import type { AgentStepResultPayloadV1 } from './run-result-storage'
 import { processClaimedAgentStep } from './worker'
+import { CITATION_REVIEW_TASK_LINE } from '../server/writing-engine/citation-review-prompt'
 
 const PROJECT = '11111111-1111-4111-8111-111111111111'
 const RUN = '22222222-2222-4222-8222-222222222222'
@@ -133,7 +134,7 @@ function expectNothingStarted(fixture: ReturnType<typeof executionRecoveryFixtur
   expect(fixture.debitCount()).toBe(0)
 }
 
-const CHECK_OUTPUT = '<!-- CITATI:JSON -->{"findings":[{"quote":"Tekst poglavlja iz modela.","problem":"bez_izvora","note":"Tvrdnja nema izvor.","severity":"vazno"}]}<!-- /CITATI:JSON -->'
+const CHECK_OUTPUT = '<!-- CITATI:JSON -->{"findings":[{"quote":"Tekst poglavlja iz modela.","problem":"izvor_ne_podupire","note":"Izvor ne nosi tvrdnju.","severity":"vazno"}]}<!-- /CITATI:JSON -->'
 
 describe('autopilot spec', () => {
   it('derives the sections to write on the server, chapters first and the summary last', () => {
@@ -344,6 +345,27 @@ describe('autopilot citation check per chapter', () => {
     expect(claims.every((identity) => identity.operation === 'provider')).toBe(true)
     expect(autopilotCitationRequestId(RUN, writingStep)).toBe(`${RUN}:${writingStep.id}:1:citati`)
     expect(fixture.debitCount()).toBe(2)
+  })
+
+  it('tvrdnja bez izvora ide na drugi pogled pod vlastitim ključem: zaključak nestaje, a neuspio pregled ostavlja nalaz', async () => {
+    const unsourced = CHECK_OUTPUT.replace('izvor_ne_podupire', 'bez_izvora')
+    const run = async (review: () => string) => {
+      const fixture = executionRecoveryFixture()
+      const inputs: string[] = []
+      const checker: AgentProvider = { id: 'anthropic-checks', model: 'anthropic-checks-model', capabilities: ['text'], run: async function* (input) {
+        const prompt = (input.payload as { messages: Array<{ content: string }> }).messages.map((message) => message.content).join('\n')
+        inputs.push(prompt)
+        yield { type: 'completed' as const, value: { output: prompt.includes(CITATION_REVIEW_TASK_LINE) ? review() : unsourced, usage: { inputTokens: 1, outputTokens: 1 } } }
+      } }
+      const writingStep = step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' })
+      const result = await executor({ db: fixture.db, providerForRole: (role) => role === 'checks' ? checker : fakeProvider('anthropic').provider }).execute(writingStep)
+      const ids = fixture.rpc.mock.calls.filter(([name]) => name === 'claim_agent_provider_execution').map(([, params]) => (params as { p_identity: { requestId: string } }).p_identity.requestId)
+      expect(ids).toContain(autopilotCitationReviewRequestId(RUN, writingStep, 1))
+      expect(inputs[1]).toContain('1. REČENICA: Tekst poglavlja iz modela.')
+      return result.citationCheck
+    }
+    expect(await run(() => '{"ocjene":[{"n":1,"razlog":"zaključak","izvor":"nije_potreban"}]}')).toEqual({ status: 'done', output: '<!-- CITATI:JSON -->{"findings":[]}<!-- /CITATI:JSON -->' })
+    expect(await run(() => { throw new Error('pružatelj ne radi') })).toEqual({ status: 'done', output: unsourced })
   })
 
   it('does not check summaries, review or statement steps', async () => {

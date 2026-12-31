@@ -113,10 +113,10 @@ describe('izvori u benchmarku idu kroz isti put kao u produkciji', () => {
     expect(source).toMatchObject({ origin: 'registry', verified: false, authors: 'Bobba, Giuliano' })
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId: '' }
-    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['plan'])
+    expect((await runKatedraPaper(p, testCase, [source])).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
-    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['poglavlje-01'])
+    expect((await runKatedraPaper(p, testCase, [source])).pending).toEqual(['poglavlje-01'])
     const content = JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', 'poglavlje-01.json'), 'utf8')).messages[0].content as string
     expect(content).toContain('[I1] Bobba (2019) | Social media populism | European Political Science | članak | doi:10.1057/s41304-017-0141-8 | pronađeno u registru (metapodaci provjereni)')
     expect(content).toContain('sažetak (izvadak): Populism on Facebook pays off.')
@@ -132,10 +132,10 @@ describe('sloj fakulteta u benchmarku (isti put kao resolveEngineProfile u /api/
     const spec = resolvePaperSpec({ discipline: 'drustvene', workType: 'z', topic: 'Populizam' })
     const testCase = { id: 'c', title: 'Populizam', topic: 'Populizam', researchQuestion: 'Pitanje?', workType: 'z' as const, unitId, profileHint }
     const source = { id: 's1', title: 'Social media populism', authors: 'Bobba, Giuliano', year: '2019', verified: true, origin: 'registry' as const, abstract: 'Populism on Facebook pays off.' }
-    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['plan'])
+    expect((await runKatedraPaper(p, testCase, [source])).pending).toEqual(['plan'])
     mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
     writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
-    expect((await runKatedraPaper(p, testCase, spec, [source])).pending).toEqual(['poglavlje-01'])
+    expect((await runKatedraPaper(p, testCase, [source])).pending).toEqual(['poglavlje-01'])
     const read = (step: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${step}.json`), 'utf8')).messages[0].content as string
     return { plan: read('plan'), chapter: read('poglavlje-01') }
   }
@@ -185,7 +185,7 @@ describe('dugo poglavlje u načinu datoteka (s kraja na kraj)', () => {
     mkdirSync(answers, { recursive: true })
     const request = (name: string) => JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', `${name}.json`), 'utf8')) as { maxOutputTokens: number; messages: Array<{ content: string }> }
     const source = { id: 's1', title: 'Populism online', authors: 'Horvat, Ana', year: '2020', verified: true, origin: 'registry' as const, abstract: 'Populist communication online combines people-centrism and anti-elitism in election campaigns across parties.' }
-    const paper = () => runKatedraPaper(p, testCase, spec, [source])
+    const paper = () => runKatedraPaper(p, testCase, [source])
     let result = await paper()
     let partRounds = 0
     for (let guard = 0; result.status === 'ceka' && guard < 40; guard += 1) {
@@ -291,7 +291,7 @@ describe('puni tekst u benchmarku (isti put kao /api/sources/fetch i preglednik)
       const p = createFileProvider({ outDir: out, constants: { system: 'S', maxOutputTokens: 100 } })
       mkdirSync(path.join(out, 'odgovori', 'c'), { recursive: true })
       writeFileSync(path.join(out, 'odgovori', 'c', 'plan.txt'), plan())
-      const result = await runKatedraPaper(p, testCase, spec, [source], { records, queries: ['populism facebook'] })
+      const result = await runKatedraPaper(p, testCase, [source], { records, queries: ['populism facebook'] })
       return { result, content: JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'c', 'poglavlje-01.json'), 'utf8')).messages[0].content as string }
     }
     const withText = await run([{ ...serverRecord('doi:10.1000/a'), passages: serverRecord('doi:10.1000/a').passages.map((x) => ({ ...x, sourceId: 'doi:10.1000/a' })) }])

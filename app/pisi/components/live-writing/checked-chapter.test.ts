@@ -4,7 +4,7 @@ import type { EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contra
 import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
 import { summarizeChecks } from '../../../../lib/agents/autopilot-checks'
-import { writeCheckedChapter, type ChapterStream } from './checked-chapter'
+import { writeCheckedChapter, writeCheckedRounds, type ChapterStream } from './checked-chapter'
 
 const SECTION = { id: 'sec-a', title: '2. Analiza', kind: 'chapter' as const }
 const PLAN: AutopilotPlan = {
@@ -163,5 +163,26 @@ describe('napomene nakon teksta u pregledniku', () => {
   it('negativna kontrola: bez popisa nema napomena', async () => {
     const { fn } = stream({})
     expect(await writeCheckedChapter({ ...base, stream: fn })).toMatchObject({ kind: 'done', notes: [] })
+  })
+})
+
+describe('krugovi poglavlja (studio i proba radova)', () => {
+  const hooks = () => ({ onRound: vi.fn(), onDone: vi.fn() })
+  it('blokirajući nalaz staje tek nakon tri pokušaja; potpoglavlja bez nalaza ne plaćaju se ponovno', async () => {
+    const { fn, calls } = stream({ one: `${ONE} ${NOTE}`, fix: 'Građani podržavaju socijalnu Europu.' })
+    const seen = hooks()
+    const result = await writeCheckedRounds({ ...base, stream: fn }, seen)
+    expect(result).toMatchObject({ kind: 'done', blocked: expect.stringContaining('i nakon 3 pokušaja') })
+    expect(seen.onRound.mock.calls).toEqual([[1], [2], [3]])
+    expect(seen.onDone).toHaveBeenCalledTimes(3)
+    expect(calls.filter((call) => call.part === 2)).toHaveLength(1)
+  })
+  it('negativna kontrola: čist nacrt prolazi iz prve; bez građe staje prije prvog poziva', async () => {
+    const clean = hooks()
+    expect(await writeCheckedRounds({ ...base, stream: stream({}).fn }, clean)).toMatchObject({ kind: 'done', blocked: null })
+    expect(clean.onRound.mock.calls).toEqual([[1]])
+    const empty = stream({})
+    expect(await writeCheckedRounds({ ...base, sources: [], stream: empty.fn }, hooks())).toMatchObject({ kind: 'needs_author' })
+    expect(empty.fn).not.toHaveBeenCalled()
   })
 })

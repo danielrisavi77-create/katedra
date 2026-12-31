@@ -178,6 +178,19 @@ describe('korak otkrivanja izvora u datoteke-nacinu', () => {
     expect((done as { screenStep?: { step: string } }).screenStep).toMatchObject({ step: 'probir' })
   })
 
+  it('bazen veci od 40 ide u vise poziva probira (kao studio), a ne u jedan', async () => {
+    const { out, provider, answer } = setup()
+    answer()
+    const ranked = (i: number): RankedSource => ({ ...cand(i), score: 1 - i / 100, relevance: 1, bucket: 'peerReviewed', relevanceLevel: 'relevant', relevanceReason: 'Pogađa jezgru teme.', relevanceBasis: 'pojmovi' })
+    const pool: DiscoverPool = { ranked: Array.from({ length: 90 }, (_, i) => ranked(i)), coverage: [], queries: ['populizam'], filters: { yearFrom: null, languages: null, requireAuthor: false, minRelevance: 0.1 }, warnings: [], retrievedAt: '2026-12-12T00:00:00Z', excluded: [], concepts: ['populizam'], rows: {} }
+    const waiting = await runDiscoveryStep({ provider, testCase, spec: { ...spec, minSources: { ...spec.minSources, total: 90 } }, exclusion: undefined, supplied: null, cached: null, cachedPool: pool })
+    expect(waiting).toMatchObject({ status: 'ceka', pending: ['probir', 'probir-2', 'probir-3'] })
+    for (const step of ['probir', 'probir-2', 'probir-3']) {
+      const lines: string[] = JSON.parse(readFileSync(path.join(out, 'zahtjevi', 'pop', `${step}.json`), 'utf8')).messages[0].content.split('\n')
+      expect(lines.filter((line) => line.startsWith('{"id"')).length).toBeLessThanOrEqual(40)
+    }
+  })
+
   it('benchmark upit probira nosi oznaku temeljnog djela i citiranost kao produkcija (Moravcsik 1993), a obican kandidat ih nema', async () => {
     const { out, provider, answer } = setup()
     answer()
