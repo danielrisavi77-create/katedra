@@ -214,6 +214,8 @@ const REJECTED_BEFORE = 'rejected_before'
 const REFUSAL = /HTTP (403|418|429)\b/
 /** Prijava ili plaćanje: ne pokušava se drukčije, izvor dodaje student. */
 const SIGN_IN = /HTTP (401|402|407)\b/
+/** Provjera da posjetitelj nije robot (Dabar): ne zaobilazi se, izvor dodaje student. */
+const BOT_CHECK = /HTTP 418\b/
 
 export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' | 'oaPdfUrl' | 'title' | 'webPdfUrl'> & { openalexId?: string | null }, options: FullTextOptions = {}): Promise<FullTextResult> {
   const env = options.env ?? process.env
@@ -372,7 +374,9 @@ export async function fetchOpenFullText(candidate: Pick<SourceCandidate, 'doi' |
     } catch (error) {
       const code = (error as SourceError).code
       if (code === REJECTED_BEFORE) { fail((error as Error).message as FullTextFailure); continue }
-      if ((noteRefusal(error) || (code === 'http_error' && SIGN_IN.test((error as Error).message))) && signedWeb) { fail('needs_student'); continue }
+      const refused = noteRefusal(error)
+      const message = (error as Error).message
+      if ((code === 'http_error' && BOT_CHECK.test(message)) || ((refused || (code === 'http_error' && SIGN_IN.test(message))) && signedWeb)) { fail('needs_student'); continue }
       fail(code === 'too_large' || code === 'forbidden_url' || code === 'robots_disallowed' ? code : 'fetch_failed')
     }
   }

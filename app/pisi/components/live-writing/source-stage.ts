@@ -32,6 +32,13 @@ import {
 import { searchWebForSources, type WebHit } from '../../../../lib/manuscript/source-web'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 
+/** Ispod ovoga broja izvora s punim tekstom poglavlja nemaju od čega nastati: kaže se prije pisanja. */
+const MIN_FULLTEXT_SOURCES = 3
+export function thinMaterialNote(withText: number, listed: number): string {
+  if (!listed || withText >= Math.min(MIN_FULLTEXT_SOURCES, listed)) return ''
+  return `Punog teksta ima premalo (${withText} od ${listed} izvora na popisu), pa će poglavlja biti kraća i oslonjena na sažetke. Otvori izvore koje nisam mogla pročitati i dodaj njihov PDF.`
+}
+
 /** Prozor u kojem student može ukloniti pronađene izvore prije nego što uđu u rad. */
 export const SOURCE_GRACE_MS = 8000
 
@@ -274,6 +281,7 @@ export async function runSourceStage(input: SourceStageInput): Promise<SourceSta
     acknowledged ? 'Nastavljaš svjesno unatoč pravilu profila.' : '',
     added.length ? `Dodano ${added.length} ${plural(added.length, 'izvor', 'izvora', 'izvora')} (web pretraga i registri; metapodaci iz registra ili web pretrage, provjeri ih).` : 'Registri nisu dali nove izvore.',
     targets.length ? `Puni tekst pročitan za ${read} od ${targets.length}.` : '',
+    thinMaterialNote(stored.size + read, next.sources.length),
     chosen.length ? `Otvoren puni tekst vjerojatan za ${countOpenCopies(chosen)} od ${chosen.length} odabranih izvora (ostali se pišu prema sažetku, bez navoda stranica).` : '',
     `Na popisu ${next.sources.length}, Katedra koristi ${sourcesForAi(next).length} (relevantni za temu).`,
     searchError ? `Pretraga: ${searchError}` : '',

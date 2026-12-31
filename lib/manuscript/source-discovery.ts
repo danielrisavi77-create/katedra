@@ -8,7 +8,7 @@
 import { detectDiscipline } from '../academic/disciplines'
 import { recordForSource } from '../evidence/snapshot'
 import type { EvidenceSourceRecord } from '../evidence/types'
-import { countOpenCopies, hasOpenCopy } from '../server/sources/open-access'
+import { countOpenCopies, hasOpenCopy, onlyBlockedCopy } from '../server/sources/open-access'
 import { candidateToManuscriptSource, type SourceCandidate } from '../server/sources/types'
 import { WRITING_TASK_LIMITS, type ScreenCandidateSnapshot, type SourceScreenSnapshot } from './ai-task-contract'
 import { compactAuthors, compactVenue, isScreenSourceType } from './screen-meta'
@@ -246,7 +246,7 @@ const knownClosed = (candidate: SourceCandidate): boolean => candidate.provider.
  */
 export function fullTextTargets(candidates: readonly SourceCandidate[], sourceIds: ReadonlySet<string>, max = FULLTEXT_MAX_DOIS): SourceCandidate[] {
   const limit = Math.max(0, max)
-  const reachable = candidates.filter((candidate) => fullTextKey(candidate) && sourceIds.has(candidate.id) && !knownClosed(candidate))
+  const reachable = candidates.filter((candidate) => fullTextKey(candidate) && sourceIds.has(candidate.id) && !knownClosed(candidate) && !onlyBlockedCopy(candidate))
   // Popis dolazi poredan po relevantnosti; otvorena kopija smije preteći zatvorenu samo unutar prozora od nekoliko
   // mjesta (pola granice, najmanje 3), da nerelevantan izvor s otvorenom kopijom ne istisne ključni (test engina 2026-12-20: puni tekst dobili
   // su nerelevantni izvori, a ključni francuski nisu).
@@ -487,6 +487,7 @@ export function sourcePageUrl(candidate: Pick<SourceCandidate, 'url' | 'doi' | '
 /** Jedna rečenica zašto Katedra izvor nije pročitala sama. */
 export function unreadReason(candidate: SourceCandidate, code: string | undefined): string {
   if (code) return `Nisam pročitala sama: ${FULLTEXT_FAILURE_LABEL[code] ?? 'dohvat nije uspio'}.`
+  if (candidate.openAccess && onlyBlockedCopy(candidate)) return `Nisam pročitala sama: ${FULLTEXT_FAILURE_LABEL.needs_student}.`
   if (knownClosed(candidate)) return `Nisam pročitala sama: ${FULLTEXT_FAILURE_LABEL.not_open_access}.`
   if (!candidate.doi && !candidate.webPdfUrl && !openalexIdOf(candidate)) return 'Nisam pročitala sama: izvor nema DOI ni poveznicu na otvorenu kopiju.'
   return 'Još nije pročitan: nema dohvaćene otvorene kopije.'
