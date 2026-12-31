@@ -393,7 +393,7 @@ const TECHNICAL_DRAWING = /crtež|nacrt|presjek|tlocrt|sklop|dijelov|građ[aeiu]
 const CONCEPT_KIND: ReadonlyArray<readonly [DiagramKind, RegExp]> = [
   ['matrica', /matri[cx]|swot|2\s*[x×]\s*2/i],
   ['crta', /vremensk|kronolo|povijesn|timeline|chronolog/i],
-  ['tijek', /tijek|korac|koraka|postup|proces|faz[aeiou]|redoslijed|slijed|algorit|tok\b|process|steps?\b|stages?\b|flowchart/i],
+  ['tijek', /\bput (?:od|do|prema)\b|lanac|mehaniz|prijenos|tijek|korac|koraka|postup|proces|faz[aeiou]|redoslijed|slijed|algorit|tok\b|process|steps?\b|stages?\b|flowchart/i],
   ['hijerarhija', /hijerarh|podjel|vrst[ae]|razvrsta|klasifik|ustroj|organizacij|razin|hierarch|typolog|levels?\b/i],
   ['uzrok', /uzro|posljedic|utjec|odnos|vez[aeiu]\b|povezan|konceptual|model|cause|effect|relationship|conceptual/i],
 ]
@@ -403,7 +403,8 @@ const CHART_DRAWN = /stupčast|stupac|stupc|linijsk|krivulj|\bbar chart|\bline (
 export function drawnKind(kind: string, description: string): DiagramKind | ChartKind | null {
   if (kind === 'grafikon' || (kind === 'slika' && CHART_DRAWN.test(description))) return /linijsk|krivulj|kroz (?:godin|vrijeme)|kretanj|line (?:chart|graph)|over time/i.test(description) ? 'linija' : 'stupci'
   if ((kind !== 'shema' && kind !== 'dijagram') || TECHNICAL_DRAWING.test(description)) return null
-  return CONCEPT_KIND.find(([, pattern]) => pattern.test(description))?.[0] ?? null
+  // Shema koja nije tehnički crtež ne smije ostati prazan natpis: usporedba se crta kao podjela, sve ostalo kao veze pojmova.
+  return CONCEPT_KIND.find(([, pattern]) => pattern.test(description))?.[0] ?? (/usporedb|comparison/i.test(description) ? 'hijerarhija' : 'uzrok')
 }
 const isChart = (kind: DiagramKind | ChartKind): kind is ChartKind => kind === 'stupci' || kind === 'linija'
 
