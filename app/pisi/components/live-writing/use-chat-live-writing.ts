@@ -13,12 +13,12 @@ import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidenc
 import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
-import { ChatStreamError, readBudgetHeaders, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
+import { ChatStreamError, readBudgetHeaders, readMinSourcesHeader, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
 import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { explainLength } from '../../../../lib/academic/requested-length'
-import { approvePlan as approvedPlanFor, evaluatePlanGate, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
-import { planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
+import { approvalBlocks, approvePlan as approvedPlanFor, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
+import { citedShortfall, planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
@@ -411,13 +411,14 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             if (ready) { drafted = ready; ready = null } else {
               let raw = ''
               let research: { kind: 'empirijski' | 'teorijski'; basis: string } | null = null
+              let minSources: number | null = null
               try {
                 raw = await streamAiTask({
                   manuscript,
                   task: request ? { kind: 'plan_revision', instruction: request } : { kind: 'plan' },
                   context: { plan: previousPlan, ...(planEvidence.length ? { evidence: planEvidence } : {}) },
                   signal,
-                  onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response) },
+                  onResponse: (response) => { trackResponse(response); research = readResearchHeaders(response); minSources = readMinSourcesHeader(response) },
                   onText: (full) => apply({ type: 'set_plan', plan: parsePlanLoose(full), streaming: true }),
                 })
               } catch (error) {
@@ -429,14 +430,14 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
               const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
               const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
               // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
-              drafted = research ? { ...built, research } : built
+              drafted = { ...built, ...(research ? { research } : {}), ...(minSources ? { minSources } : {}) }
             }
             apply({ type: 'set_plan', plan: drafted, streaming: false, basis: writingBasis(manuscript) })
-            const gate = evaluatePlanGate(drafted, manuscript.workType)
+            const blocks = approvalBlocks(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
-            const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: profile?.minReferences }
+            const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: drafted.minSources ?? profile?.minReferences }
             const signals = [...planConsistency(drafted, consistency), ...[unreachableMinimum(drafted, consistency)].filter((item): item is string => item !== null)]
-            apply({ type: 'set_activity', taskId: task.id, activity: gate.passed
+            apply({ type: 'set_activity', taskId: task.id, activity: !blocks.length
               ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
               : 'Plan još ne može biti odobren (razlozi su uz plan). Promijeni ga pa ga odobri.' })
             let decision: 'approve' | 'revise' | 'abort'
@@ -565,6 +566,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
             findings = review.findings
             apply({ type: 'set_audit', audit: { status: 'done', findings, summary: review.summary } })
             note = findings.length ? `${findings.length} nalaza.` : 'Bez nalaza. To nije potvrda da je rad dobar, samo da pregled nije našao problem.'
+            const shortfall = citedShortfall(body.map((part) => part.text).join('\n\n'), manuscript.sources, plan?.minSources ?? profile?.minReferences)
+            if (shortfall) note = `${note} ${shortfall}`
             apply({ type: 'complete_task', taskId: task.id, note })
           } catch (error) {
             if (aborted(error)) return

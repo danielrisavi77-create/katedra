@@ -110,7 +110,7 @@ export interface PlanGateResult {
   perspectives: PerspectiveReport
 }
 
-interface Unit { number: string; title: string; content: string; sources: readonly string[]; needsSource: boolean }
+interface Unit { number: string; title: string; content: string; sources: readonly string[]; own: readonly string[]; needsSource: boolean }
 
 function chapterSources(chapter: Pick<PlanChapter, 'sources' | 'additionalSources'>): string[] {
   return [...(chapter.sources ?? []), ...(chapter.additionalSources ?? [])]
@@ -131,10 +131,10 @@ function gateUnits(chapters: readonly PlanChapter[]): { units: Unit[]; subchapte
     if (APPARATUS_ROLES.has(chapter.role)) continue
     const subs = chapter.subchapters ?? []
     if (subs.length) {
-      subs.forEach((sub, index) => units.push({ number: `${number}.${index + 1}`, title: sub.title, content: sub.content, sources: subchapterSources(sub), needsSource: !NO_SOURCE_ROLES.has(chapter.role) && !NO_SOURCE_TITLE.test(foldTitle(sub.title)) }))
+      subs.forEach((sub, index) => units.push({ number: `${number}.${index + 1}`, title: sub.title, content: sub.content, sources: subchapterSources(sub), own: sub.sources, needsSource: !NO_SOURCE_ROLES.has(chapter.role) && !NO_SOURCE_TITLE.test(foldTitle(sub.title)) }))
       subchapters += subs.length
     } else if (!FRAME_ROLES.has(chapter.role)) {
-      units.push({ number: String(number), title: chapter.title, content: chapter.content, sources: chapterSources(chapter), needsSource: !NO_SOURCE_ROLES.has(chapter.role) })
+      units.push({ number: String(number), title: chapter.title, content: chapter.content, sources: chapterSources(chapter), own: chapter.sources ?? [], needsSource: !NO_SOURCE_ROLES.has(chapter.role) })
     }
   }
   return { units, subchapters }
@@ -171,6 +171,17 @@ export function evaluatePlanGate(plan: AutopilotPlan | null | undefined, workTyp
     reasons,
     perspectives,
   }
+}
+
+/**
+ * Razlozi zbog kojih se plan ne može ODOBRITI: gate i pravilo vlasnika da svaki dio koji govori o literaturi ima barem
+ * jedan izvor s popisa ("tek naći" nije izvor). Pravilo vrijedi pri odobravanju, a ne u isPlanApproved, da ranija
+ * odobrenja ostanu valjana.
+ */
+export function approvalBlocks(plan: AutopilotPlan, workType: LegacyWorkType): string[] {
+  const unsourced = gateUnits(plan.chapters).units.filter((unit) => unit.needsSource && !unit.own.some((item) => item.trim())).map(unitLabel)
+  const reasons = evaluatePlanGate(plan, workType).reasons
+  return unsourced.length ? [...reasons, `svaki dio mora imati izvor s popisa, a nemaju ga: ${unsourced.join(', ')}. Dodaj izvore ili ga spoji sa srodnim dijelom`] : reasons
 }
 
 /** plan_gate.py approval_payload(): kanonski dio plana na koji se odobrenje odnosi (uz vrstu rada). */
@@ -221,7 +232,7 @@ export function researchKindMismatch(plan: Pick<AutopilotPlan, 'research'>, chos
  */
 export function approvePlan(plan: AutopilotPlan, workType: LegacyWorkType, at: string = new Date().toISOString(), chosenKind?: 'empirijski' | 'teorijski' | null): AutopilotPlan | null {
   if (researchKindMismatch(plan, chosenKind)) return null
-  if (!evaluatePlanGate(plan, workType).passed) return null
+  if (approvalBlocks(plan, workType).length) return null
   return { ...plan, approval: { actor: 'student', at, fingerprint: approvalFingerprint(plan, workType) } }
 }
 

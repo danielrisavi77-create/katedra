@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 
-import { evaluatePlanGate, GRILL_NOTE, GRILL_QUESTIONS, planEvidenceEstimate } from '../../../../lib/academic/plan-gate'
+import { approvalBlocks, GRILL_NOTE, GRILL_QUESTIONS, planEvidenceEstimate } from '../../../../lib/academic/plan-gate'
 import { pagesToWords, planEvidenceNote, planTotalPages, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { LegacyWorkType, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { ResearchKindControl } from './research-kind-control'
@@ -26,7 +26,7 @@ export function PlanCard({ plan, sources, meta, onAddData, streaming, canRevise,
   const pages = planTotalPages(plan)
   const decide = awaiting && !streaming && !plan.approval && Boolean(workType)
   // PLAN GATE (plan_gate.py): razlozi su vidljivi studentu, a plan koji ne prolazi ne može se odobriti.
-  const gate = useMemo(() => decide && workType ? evaluatePlanGate(plan, workType) : null, [decide, plan, workType])
+  const blocks = useMemo(() => decide && workType ? approvalBlocks(plan, workType) : [], [decide, plan, workType])
   // Procjena građe naspram opsega plana: savjetodavna poruka, ne blokira odobrenje.
   const evidenceNote = useMemo(() => !streaming && sources ? planEvidenceNote(planEvidenceEstimate(plan, sources)) : null, [streaming, plan, sources])
   return (
@@ -80,10 +80,10 @@ export function PlanCard({ plan, sources, meta, onAddData, streaming, canRevise,
       )}
       {plan.taskComponents && plan.taskComponents.length > 0 && <p className="lws-plan-line"><strong>Što uputa traži.</strong> {plan.taskComponents.map((item) => item.name).join('; ')}</p>}
       {evidenceNote && <p className="lws-note" data-testid="procjena-gradje">{evidenceNote}</p>}
-      {gate && !gate.passed && (
+      {blocks.length > 0 && (
         <div className="lws-note" role="alert">
           <p><strong>Plan još ne može biti odobren.</strong> Promijeni ga tako da riješiš ovo:</p>
-          <ul aria-label="Razlozi provjere plana">{gate.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+          <ul aria-label="Razlozi provjere plana">{blocks.map((reason) => <li key={reason}>{reason}</li>)}</ul>
         </div>
       )}
       {decide && workType && (
@@ -95,7 +95,7 @@ export function PlanCard({ plan, sources, meta, onAddData, streaming, canRevise,
       )}
       {decide && onApprove && !open && !approveElsewhere && (
         <div className="lws-actions">
-          <button type="button" className="lws-btn is-primary" disabled={!gate?.passed} onClick={() => { onApprove() }}>Odobri plan i počni pisati</button>
+          <button type="button" className="lws-btn is-primary" disabled={blocks.length > 0} onClick={() => { onApprove() }}>Odobri plan i počni pisati</button>
           <p className="lws-meta">Nijedno poglavlje se ne piše dok ne odobriš plan.</p>
         </div>
       )}

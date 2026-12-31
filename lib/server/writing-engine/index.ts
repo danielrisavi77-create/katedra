@@ -62,6 +62,10 @@ export function researchKindFor(ctx: EngineContext): { kind: 'empirijski' | 'teo
   const method = specFor(ctx).method
   return method ? { kind: method.kind, basis: method.basis ?? '' } : null
 }
+/** Najmanji broj izvora iz iste specifikacije koju model dobiva uz plan (fakultet, struka, profil). */
+export function minSourcesFor(ctx: EngineContext): number {
+  return specFor(ctx).minSources.total
+}
 export { applySafeFixes, fixCroatian, lintCroatian, lintReport } from '../../language'
 
 export type TaskMessage = { role: 'user'; content: string }

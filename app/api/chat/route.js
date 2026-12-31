@@ -42,7 +42,7 @@ import { topicNormal } from '@/lib/manuscript/source-verdict'
 import { signWebAnswer } from '@/lib/server/sources/source-link'
 import { enqueueWeb } from '@/lib/server/sources/shared-library'
 import { createWebSearchCollector, estimateWebSearchCharge, webSearchAnswer, webSearchCharge, webSearchTool, WEB_SEARCH_TASK } from '@/lib/server/sources/web-search'
-import { buildTaskMessages, capabilityForTask, researchKindFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '@/lib/server/writing-engine'
+import { buildTaskMessages, capabilityForTask, researchKindFor, minSourcesFor, chainOutputCeiling, isWritingTaskBody, parseWritingTaskRequest, resolveEngineProfile, taskOutputTokens, withThinkingReserve, WritingTaskInputError } from '@/lib/server/writing-engine'
 
 // Zadana granica izlaza (slobodna pitanja i zadaci osim nacrta poglavlja). Nacrt poglavlja dobiva
 // granicu po opsegu dijela (taskOutputTokens), nikad manju od ove ni vecu od izlaza modela lanca.
@@ -803,7 +803,9 @@ async function handlePOST(req, requestContext = {}) {
   })
 
   // Plan se gradi za jednu vrstu istraživanja; student je vidi i potvrđuje uz plan (lib/manuscript/chat-stream readResearchHeaders).
-  const researchHeaders = taskRequest && engineContext && (taskRequest.task.kind === 'plan' || taskRequest.task.kind === 'plan_revision') ? researchHeadersFor(researchKindFor(engineContext)) : {}
+  const researchHeaders = taskRequest && engineContext && (taskRequest.task.kind === 'plan' || taskRequest.task.kind === 'plan_revision')
+    ? { ...researchHeadersFor(researchKindFor(engineContext)), 'x-katedra-min-sources': String(minSourcesFor(engineContext)) }
+    : {}
   return new Response(counted, {
     headers: {
       'content-type': 'text/event-stream; charset=utf-8',

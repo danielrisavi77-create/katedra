@@ -41,7 +41,7 @@ import type { ManuscriptSourceV1, ManuscriptV1 } from '../../manuscript/types'
 import { PROVIDER_KEY_ENV } from '../../server/ai/model-registry'
 import { effortForTask, resolveModelChain, roleForTask, type ModelRole, type ReviewIndependence } from '../../server/ai/model-router'
 import { MAX_SYSTEM_PROMPT_CHARS } from '../../server/writing-engine/system-boundary'
-import { buildTaskMessages, chainOutputCeiling, engineOverlay, parseWritingTaskRequest, researchKindFor, resolveEngineProfile, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
+import { buildTaskMessages, chainOutputCeiling, engineOverlay, minSourcesFor, parseWritingTaskRequest, researchKindFor, resolveEngineProfile, taskOutputTokens, type TaskMessage } from '../../server/writing-engine'
 import { foreignAbstractLanguage } from '../../server/writing-engine/foreign-abstract'
 import type { QualityManuscript } from '../rubric'
 import type { ObranjeniSource } from './checks'
@@ -243,7 +243,7 @@ export async function runKatedraPaper(provider: FileProvider, testCase: PaperCas
   /** Izvori s pročitanim punim tekstom idu uz svaki korak: oznaka građe ne ovisi o tome čiji su odlomci stali. */
   const fullTextIds = evidence.records.filter((record) => record.passages.length > 0).map((record) => record.sourceId)
   const readContext = fullTextIds.length ? { fullTextIds } : {}
-  const consistency = { meta, sources: msources, fullTextIds: new Set(planPassages.map((item) => item.sourceId)), minCited: profile?.minReferences }
+  const consistency = { meta, sources: msources, fullTextIds: new Set(planPassages.map((item) => item.sourceId)), minCited: minSourcesFor(engineFor({ kind: 'plan' }, {}).ctx) }
   const signalsOf = (plan: AutopilotPlan) => planConsistency(plan, consistency)
   /** Uz krug se bilježi i minimum koji raspored ne može dosegnuti; on ne traži promjenu plana. */
   const recorded = (plan: AutopilotPlan, found: string[]) => [...found, ...[unreachableMinimum(plan, consistency)].filter((item): item is string => item !== null)]

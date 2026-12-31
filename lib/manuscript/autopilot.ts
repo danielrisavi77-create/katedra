@@ -91,6 +91,8 @@ export interface AutopilotPlan {
   research?: { kind: 'empirijski' | 'teorijski'; basis: string }
   /** Samo za rad na engleskom (profil writing.language); hrvatske provjere se tada ne pokreću. */
   language?: 'en'
+  /** Najmanji broj citiranih izvora rada (specifikacija na serveru); izvan otiska odobrenja. */
+  minSources?: number
 }
 
 /** Naslovi i jezik plana za rad na engleskom; hrvatski plan ostaje znak po znak isti. */
@@ -428,6 +430,7 @@ export function readStoredPlan(value: unknown): AutopilotPlan | null {
     chapters, visuals: texts(row.visuals), origin: row.origin === 'fallback' ? 'fallback' : 'ai',
     ...(typeof row.note === 'string' ? { note: row.note } : {}),
     ...(row.language === 'en' ? { language: 'en' as const } : {}),
+    ...(typeof row.minSources === 'number' && Number.isInteger(row.minSources) && row.minSources > 0 ? { minSources: row.minSources } : {}),
     ...optional('methodWarnings', row.methodWarnings, objects(row.methodWarnings).map((item) => ({ claim: plain(item.claim), procedure: plain(item.procedure) }))),
     ...optional('taskComponents', row.taskComponents, objects(row.taskComponents).map((item) => ({ name: plain(item.name), needles: texts(item.needles) }))),
     ...(approval?.actor === 'student' && typeof approval.at === 'string' && typeof approval.fingerprint === 'string' ? { approval: { actor: 'student', at: approval.at, fingerprint: approval.fingerprint } } : {}),
