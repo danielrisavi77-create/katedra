@@ -1153,10 +1153,11 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
       db: input.billing.db, execution: executionFor(step), userId: input.userId, projectId: input.projectId, runId: input.runId, attempt: step.attempt,
       requestId: (chunk) => autopilotWholePaperRequestId(input.runId, step, chunk),
       brief: wholePaperBrief({ manuscript: input.manuscript, plan: input.spec.plan, evidence: input.spec.evidence, chapterIds, startedAt, ...engine }),
-      writer: model, maxCostUsd: WHOLE_PAPER_MAX_COST_USD[input.manuscript.workType], startedAt, now, remainingMs,
+      writer: model, maxCostUsd: WHOLE_PAPER_MAX_COST_USD[input.manuscript.workType], now, remainingMs,
       authorize: async (last) => {
         if (!serverWritingEnabled() || !enabled()) throw serverWritingOff()
-        const evaluation = await policy()
+        // Svaki novi odsječak čita pravila iznova; lease traje više minuta.
+        const evaluation = await policyReader()()
         if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
         if (evaluation.state !== 'allowed') {
           if (last === null) throw new FacultyRulesUnavailableError()

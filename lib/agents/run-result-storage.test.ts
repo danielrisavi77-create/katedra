@@ -184,6 +184,8 @@ describe('agent result payload storage', () => {
     const load = (body: Record<string, unknown>) => loadAgentRunResults({ list: async () => [entry] }, { download: async (path: string) => JSON.stringify(path.endsWith('/manifest.json') ? { ...body, storagePath: 'result.json' } : body) }, { runId: 'run-1', projectId: 'project-1', userId: 'user-1', bucket: 'bucket', now: Date.parse('2026-08-15T00:00:00.000Z') })
     expect((await load({ ...payload, wholePaper }))[0].wholePaper).toEqual(wholePaper)
     await expect(load({ ...payload, wholePaper: { ...wholePaper, texts: 'x' } })).resolves.toEqual([])
+    // Neispravan rad ne smije se pohraniti bez njega: ostala poglavlja bi ostala nenapisana.
+    await expect(storeAgentStepResult({ rpc, storage: { from: vi.fn(() => ({ upload, remove: vi.fn() })) } }, { userId: 'user-1', projectId: 'project-1', runId: 'run-1', step, result: { ...result, wholePaper: { ...wholePaper, provider: '' } }, verification })).resolves.toMatchObject({ ok: false })
     await expect(load({ ...payload, wholePaper: { ...wholePaper, status: 'verified' } })).resolves.toEqual([])
   })
 

@@ -6,11 +6,12 @@ import { normalizeAuthorList } from '../../academic/author-names'
 import { citationUsage } from '../../manuscript/citation-check'
 import { citationKeyTag, numericFamily } from '../../manuscript/citation-keys'
 import { referenceText } from '../../manuscript/reference-format'
+import { WHOLE_PAPER_LIMITS } from '../../manuscript/whole-paper'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
 import type { PaperSpec } from '../writing-engine/paper-spec'
 
 const TYPES = ['article', 'book', 'chapter', 'conference', 'report', 'thesis', 'legal', 'dataset', 'other'] as const
-const MAX_SOURCES = 150
+const MAX_SOURCES = WHOLE_PAPER_LIMITS.sources
 const MAX_CHARS = 1000
 /** Po ovoj napomeni zapis literature piše oznaku urednika (reference-format). */
 const EDITORS_NOTE = 'navedene osobe su urednici'

@@ -145,6 +145,8 @@ export async function storeAgentStepResult(
     createdAt,
     expiresAt,
   }
+  // Ostala poglavlja nastaju iz ovog zapisa: odbačen bez greške ostavio bi plaćen rad nenapisanim.
+  if (input.result.wholePaper !== undefined && !payload.wholePaper) return { ok: false, error: 'Napisani rad nema ispravan oblik za pohranu.' }
   let body: Uint8Array = new TextEncoder().encode(JSON.stringify(payload))
   if (body.byteLength > MAX_RESULT_BYTES) return { ok: false, error: 'Rezultat agenta je prevelik za privremenu pohranu.' }
   const bucket = input.bucket || DEFAULT_BUCKET

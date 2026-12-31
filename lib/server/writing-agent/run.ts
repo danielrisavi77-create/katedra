@@ -10,7 +10,7 @@ import { buildCheckTask, buildWriterTask, WRITER_SYSTEM, type WriterBrief } from
 import { READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
 import { citationsWithoutSource, SUBMIT_SOURCES_TOOL, submitSources, type SourceSlots } from './sources'
 
-export type WriterFailure = 'model' | 'refused' | 'truncated' | 'too_short' | 'cost_limit' | 'turn_limit' | 'interrupted'
+export type WriterFailure = 'model' | 'refused' | 'truncated' | 'too_short' | 'cost_limit' | 'turn_limit' | 'interrupted' | 'unreadable'
 export interface CheckReport { promjene: PaperChange[]; neprovjereno: Array<{ mjesto: string; razlog: string }> }
 export interface WriterState {
   version: 1
@@ -48,6 +48,8 @@ export interface WriterDeps {
   deadline?: number
   clock?: () => number
   signal?: AbortSignal
+  /** Stanje s pribrojenom potrošnjom čim model odgovori, prije alata. */
+  onSpent?: (state: WriterState) => void
   fetchImpl?: TurnRequest['fetchImpl']
   turn?: (request: TurnRequest) => Promise<TurnResult>
 }
@@ -149,7 +151,9 @@ function finish(state: WriterState, brief: WriterBrief, content: Block[]): Write
   if (state.phase === 'check') {
     if (state.draft && countPartWords(state.parts) < countPartWords(state.draft.parts) * MIN_CHECKED_SHARE) return { ...interruptWriter(state, 'too_short'), ...state.draft, report: null }
     const open = openCitations(state, brief).map((mjesto) => ({ mjesto, razlog: 'Citat nema djelo u literaturi rada.' }))
-    return { ...state, phase: 'done', messages: [], report: { promjene: state.report?.promjene ?? [], neprovjereno: [...(parseUnchecked(answerText(content)) ?? []), ...open] } }
+    const unchecked = parseUnchecked(answerText(content))
+    // Nečitljiv popis nije prazan popis: rad se predaje, ali ne kao provjeren.
+    return { ...state, phase: 'done', messages: [], checkFailed: unchecked ? null : 'unreadable', report: { promjene: state.report?.promjene ?? [], neprovjereno: [...(unchecked ?? []), ...open] } }
   }
   const open = state.reminded ? [] : gaps(state, brief)
   if (open.length) return { ...state, reminded: true, messages: [...state.messages, { role: 'user', content: `Rad još nije gotov. ${open.join(' ')} Dopuni to, pa odgovori: gotovo.` }] }
@@ -176,6 +180,7 @@ export async function stepWriter(state: WriterState, brief: WriterBrief, deps: W
     usage: { inputTokens: state.usage.inputTokens + usage.inputTokens, outputTokens: state.usage.outputTokens + usage.outputTokens, cachedInputTokens: state.usage.cachedInputTokens + usage.cachedInputTokens, cacheWriteInputTokens: state.usage.cacheWriteInputTokens + usage.cacheWriteInputTokens },
     costUsd: state.costUsd + costUsd(deps.model, usage) + searches * WEB_SEARCH_FEE_USD,
   }
+  deps.onSpent?.(next)
   if (result.ok === false) return result.retry && state.retries < WRITER_MAX_RETRIES ? { ...next, retries: state.retries + 1 } : interruptWriter(next, result.code === 'refused' ? 'refused' : 'model')
   if (result.stop === 'max_tokens') return interruptWriter(next, 'truncated')
   if (result.stop === 'other') return interruptWriter(next, 'model')

@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { screenedSource, TEST_SCREENING_ENV } from '../server/sources/__fixtures__/signed-screen'
@@ -1833,6 +1835,10 @@ describe('autopilot: cijeli rad u jednom razgovoru (pipelineVersion 3)', () => {
     expect(spec7()).toMatchObject({ pipelineVersion: 2 })
     expect(spec3(manuscript7(), { wholePaper: null }).pipelineVersion).toBe(2)
     expect(spec3(manuscript7(), { excludeSectionIds: ['sec-uvod'] })).toMatchObject({ pipelineVersion: 2 })
+    // Rad s više vlastitih izvora nego što ih zapis rada prima odbija se prije trošenja, ne pri pohrani.
+    const full = manuscript7()
+    full.sources = Array.from({ length: 151 }, (_, n) => ({ ...full.sources[0], id: `izvor-${n}` }))
+    expect(spec3(full).pipelineVersion).toBe(2)
   })
 
   it('zamrznuti zapis čita se jednako, a krivotvoren trenutak ili tijek odbija', () => {
@@ -1861,6 +1867,18 @@ describe('autopilot: cijeli rad u jednom razgovoru (pipelineVersion 3)', () => {
     expect(audit).toMatchObject({ ok: true, findings: [{ severity: 'kriticno', place: '3. Zaključak' }, { place: 'Cijeli rad' }, { quote: 'Udio je 40 %.' }] })
   })
 
+  it('pravila povučena usred leasea zaustavljaju sljedeći odsječak', async () => {
+    const usage = { inputTokens: 1000, outputTokens: 100, cachedInputTokens: 0, cacheWriteInputTokens: 0 }
+    // Dug nesažimljiv odgovor popuni odsječak, pa sljedeći potez traži novi.
+    const noise = randomBytes(600_000).toString('hex')
+    const turn = vi.fn(async () => ({ ok: true as const, stop: 'tool_use' as const, usage, searches: 0, content: [{ type: 'text', text: noise }, { type: 'tool_use', id: '1', name: 'predaj_dio', input: { naslov: 'Uvod', tekst: 'Uvodni tekst.' } }] }))
+    const loadGenerationPolicy = vi.fn(async () => (loadGenerationPolicy.mock.calls.length > 1 ? 'unavailable' as const : 'allowed' as const))
+    const { execute, fixture } = run3([], { loadGenerationPolicy, wholePaper: { model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '', turn, enabled: () => true } })
+    await expect(execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    expect(loadGenerationPolicy).toHaveBeenCalledTimes(2)
+    expect(fixture.debitCount()).toBe(1)
+  })
+
   it('isključena zastavica ne pokreće ni ne naplaćuje pisanje', async () => {
     const turn = vi.fn()
     const { execute, fixture } = run3([], { wholePaper: { model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '', turn, enabled: () => false } })
@@ -1876,7 +1894,6 @@ describe('autopilot: cijeli rad u jednom razgovoru (pipelineVersion 3)', () => {
     const requests: string[] = []
     const turns = [
       { ok: true as const, stop: 'tool_use' as const, usage, searches: 0, content: [hand('1', 'Uvod', 'Uvodni tekst.'), hand('2', 'Analiza', long), hand('3', 'Zaključak', 'Zaključni tekst.')] },
-      { ok: true as const, stop: 'end_turn' as const, usage, searches: 0, content: [{ type: 'text', text: 'gotovo' }] },
       { ok: true as const, stop: 'end_turn' as const, usage, searches: 0, content: [{ type: 'text', text: 'gotovo' }] },
       { ok: true as const, stop: 'end_turn' as const, usage, searches: 0, content: [{ type: 'text', text: '{"neprovjereno":[]}' }] },
     ]

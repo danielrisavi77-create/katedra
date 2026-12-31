@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getModelSpec } from '../server/ai/model-registry'
 import { specFromProfile } from '../server/writing-engine'
@@ -33,6 +33,8 @@ function setup(results: Array<TurnResult | Error>, options: { turnMs?: number } 
   const fixture = executionRecoveryFixture()
   const requests: TurnRequest[] = []
   let clock = T0
+  // Baza zapisuje trenutak pokretanja, pa mora teći isti sat.
+  const advance = (ms: number) => { clock += ms; vi.setSystemTime(clock) }
   const deferred = new AgentBillingReconciliationError('odgoda', 'released')
   const lease = (over: Partial<WholePaperRun> = {}) => {
     // Odbijeno pokretanje ostavlja claim koji u bazi istječe za 60 s, prije sljedećeg leasea.
@@ -41,12 +43,12 @@ function setup(results: Array<TurnResult | Error>, options: { turnMs?: number } 
     const remainingMs = () => end - clock
     return runWholePaper({
       db: fixture.db as unknown as WholePaperRun['db'], execution: executionContextFixture, userId: 'user-1', projectId: 'p', runId: 'r', attempt: 1,
-      requestId: (chunk) => `r:s:1:rad:${chunk}`, brief, maxCostUsd: 10, startedAt: new Date(T0).toISOString(), now: () => clock, remainingMs,
+      requestId: (chunk) => `r:s:1:rad:${chunk}`, brief, maxCostUsd: 10, now: () => clock, remainingMs,
       writer: {
         model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '',
         turn: async (request) => {
           requests.push(structuredClone({ ...request, signal: undefined }))
-          clock += options.turnMs ?? 100_000
+          advance(options.turnMs ?? 100_000)
           const next = results.shift()
           if (!next || next instanceof Error) throw next ?? new Error('nema odgovora')
           return next
@@ -56,10 +58,13 @@ function setup(results: Array<TurnResult | Error>, options: { turnMs?: number } 
       defer: () => deferred, ...over,
     })
   }
-  return { fixture, requests, lease, deferred, wait: (ms: number) => { clock += ms } }
+  return { fixture, requests, lease, deferred, wait: advance }
 }
 
 describe('odsječci cijelog rada', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: T0 }) })
+  afterEach(() => { vi.useRealTimers() })
+
   it('nastavlja u novom leaseu bez ponovnog poziva i ponovne naplate, s nepromijenjenim razgovorom', async () => {
     const { fixture, requests, lease, deferred } = setup([parts(), finished(), checked()])
     await expect(lease()).rejects.toBe(deferred)
@@ -111,6 +116,54 @@ describe('odsječci cijelog rada', () => {
     expect(fixture.executions.size).toBe(2)
   })
 
+  it('čekanje teče od pokretanja tog odsječka, a zamijenjen izvornik ne naplaćuje se ni kad se kasnije može vratiti', async () => {
+    const { fixture, lease, deferred, wait } = setup([said([hand('1', 'Uvod', 'Izvornik.')], 'tool_use'), said([hand('1', 'Uvod', 'Zamjena.')], 'tool_use'), said([hand('2', 'Mediji', words)], 'tool_use'), finished(), checked()], { turnMs: 200_000 })
+    fixture.faults.add('upload:after')
+    // Run je pokrenut odavno (pauza), ali odsječak tek sada: zamjena još ne smije nastati.
+    wait(WHOLE_PAPER_CUSTODY_WAIT_MS * 3)
+    await expect(lease()).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
+    await expect(lease()).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
+    expect(fixture.executions.size).toBe(1)
+    wait(WHOLE_PAPER_CUSTODY_WAIT_MS)
+    await expect(lease()).rejects.toBe(deferred)
+    fixture.confirmUploads()
+    for (let n = 0; n < 2; n += 1) await expect(lease()).rejects.toBe(deferred)
+    const { paper } = await lease()
+    expect(paper).toMatchObject({ status: 'checked', texts: [{ text: expect.stringContaining('Zamjena.') }, { sectionId: 'm' }] })
+    expect(fixture.executions.get('r:s:1:rad:1')?.status).toBe('response_recorded')
+    expect(fixture.debitCount()).toBe(fixture.executions.size - 1)
+  })
+
+  it('samo stanje Passa zaustavlja pisanje; prolazan kvar naplate čeka i nakon roka', async () => {
+    const { fixture, lease, deferred, wait } = setup([said([hand('1', 'Uvod', 'Uvodni odlomak.')], 'tool_use'), said([hand('2', 'Mediji', words)], 'tool_use')], { turnMs: 200_000 })
+    await expect(lease()).rejects.toBe(deferred)
+    const settle = fixture.rpc.getMockImplementation()!
+    let answer: unknown = { data: null, error: { message: 'prekid' } }
+    fixture.rpc.mockImplementation(async (name, params) => name === 'settle_agent_provider_execution' && params.p_execution === fixture.executions.get('r:s:1:rad:2')?.executionId ? answer as never : settle(name, params))
+    wait(300_000)
+    await expect(lease()).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
+    wait(WHOLE_PAPER_CUSTODY_WAIT_MS)
+    await expect(lease()).rejects.toMatchObject({ billingState: 'pending_reconciliation' })
+    answer = { data: { status: 'pending_reconciliation', reason: 'insufficient_balance' }, error: null }
+    expect((await lease()).paper).toMatchObject({ status: 'incomplete', texts: [{ sectionId: 'u' }] })
+  })
+
+  it('potrošnja poteza ostaje zapisana i kad čitanje izvora visi do kraja leasea', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers()
+    const { fixture, lease, deferred } = setup([])
+    const read: Block = { type: 'tool_use', id: '9', name: 'procitaj_izvor', input: { url: 'https://a.hr' } }
+    const outcome = expect(lease({ writer: { model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: () => new Promise(() => {}), turn: async () => said([read], 'tool_use') } })).rejects.toBe(deferred)
+    await vi.advanceTimersByTimeAsync(271_000)
+    await outcome
+    expect(fixture.executions.get('r:s:1:rad:1')).toMatchObject({ inputTokens: 1000, outputTokens: 100 })
+  })
+
+  it('nečitljiv odgovor provjere nije potvrda: rad se predaje kao neprovjeren', async () => {
+    const { lease } = setup([parts(), finished(), said([text('Nisam stigao provjeriti stranice.')])], { turnMs: 1 })
+    expect((await lease()).paper).toMatchObject({ status: 'unchecked', unchecked: [{ place: '', reason: expect.stringMatching(/nije čitljiv/) }] })
+  })
+
   it('greška poteza ne ostavlja odsječak nerazriješen, nego se potez ponavlja kasnije', async () => {
     const { fixture, requests, lease, deferred } = setup([new Error('mreža'), parts(), finished(), checked()], { turnMs: 1 })
     await expect(lease()).rejects.toBe(deferred)
@@ -139,6 +192,7 @@ describe('odsječci cijelog rada', () => {
   })
 
   it('potez koji visi prekida se s krajem leasea', async () => {
+    vi.useRealTimers()
     vi.useFakeTimers()
     try {
       const { fixture, lease, deferred } = setup([])

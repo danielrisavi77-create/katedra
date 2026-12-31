@@ -4,11 +4,17 @@ export class AgentBillingReconciliationError extends Error {
   /** Kanonski status izvodenja kad ga je baza izricito vratila (npr. 'unresolved': poceto, bez spremljenog odgovora). */
   readonly executionStatus?: string
 
-  constructor(message: string, billingState: 'released' | 'pending_reconciliation', executionStatus?: string) {
+  /** Trenutak kanonskog pokretanja (ms) i razlog odbijene naplate, kad su poznati iz baze. */
+  readonly startedAt?: number
+  readonly insufficientBalance: boolean
+
+  constructor(message: string, billingState: 'released' | 'pending_reconciliation', executionStatus?: string, facts: { startedAt?: number; insufficientBalance?: boolean } = {}) {
     super(message)
     this.name = 'AgentBillingReconciliationError'
     this.billingState = billingState
     this.executionStatus = executionStatus
+    this.startedAt = facts.startedAt
+    this.insufficientBalance = facts.insufficientBalance === true
   }
 }
 

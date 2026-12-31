@@ -47,8 +47,6 @@ export interface WholePaperRun {
   brief: WriterBrief
   writer: WholePaperModel & { read: SourceReader; turn?: WriterDeps['turn'] }
   maxCostUsd: number
-  /** Trenutak pokretanja runa (ISO): početak čekanja za prvi odsječak. */
-  startedAt: string
   now: () => number
   /** Ostatak leasea umanjen za pričuvu za naplatu i pohranu. */
   remainingMs: () => number
@@ -69,6 +67,7 @@ const FAILURE_TEXT: Readonly<Record<WriterFailure, string>> = {
   cost_limit: 'Dosegnuta je granica troška za jedan rad.',
   turn_limit: 'Dosegnut je najveći broj koraka za jedan rad.',
   interrupted: 'Pisanje je prekinuto prije kraja.',
+  unreadable: 'Popis mjesta koja provjera nije uspjela potvrditi nije čitljiv, pa provjera ne vrijedi kao dovršena.',
 }
 
 const isActive = (state: WriterState): boolean => state.phase === 'write' || state.phase === 'check'
@@ -118,11 +117,15 @@ async function writeChunk(run: WholePaperRun, previous: WriterState | null): Pro
   const timer = setTimeout(() => controller.abort(), Math.max(1, run.remainingMs()))
   const deps: WriterDeps = { ...run.writer, maxCostUsd: run.maxCostUsd, maxOutputTokens: TURN_OUTPUT_TOKENS, signal: controller.signal }
   let current = start
+  // Potrošnja poteza poznata je prije čitanja izvora; prekid u čitanju ne smije je izgubiti.
+  let spentState = start
+  deps.onSpent = (state) => { spentState = state }
   let value = encodeChunk(previous, current)
   try {
     do {
       const before = current
-      const next = await untilAborted(stepWriter(before, run.brief, deps), controller.signal).catch(() => lostTurn(before))
+      spentState = before
+      const next = await untilAborted(stepWriter(before, run.brief, deps), controller.signal).catch(() => lostTurn(before, spentState))
       const encoded = encodeChunk(previous, next)
       current = encoded.data.length > CHUNK_MAX_CHARS ? lostTurn(before, next) : next
       value = current === next ? encoded : encodeChunk(previous, current)
@@ -138,6 +141,7 @@ async function writeChunk(run: WholePaperRun, previous: WriterState | null): Pro
 /** Odsječak pod svojim ključem, a kad je njegov odgovor dokazano izgubljen, pod zamjenskim. */
 async function billedChunk(run: WholePaperRun, n: number, previous: WriterState | null, last: string | null) {
   let fresh = false
+  const waited = (startedAt: number) => run.now() - startedAt >= WHOLE_PAPER_CUSTODY_WAIT_MS
   const execute = (replacement: number) => executeBilledOperation<Chunk>(run.db, {
     operation: 'provider', execution: run.execution, provider: run.writer.model.provider, model: run.writer.model.id, agent: 'writing',
     runId: run.runId, attempt: run.attempt, userId: run.userId, projectId: run.projectId,
@@ -145,15 +149,16 @@ async function billedChunk(run: WholePaperRun, n: number, previous: WriterState 
     // Ulaz je namjerno samo oznaka: sadržaj razgovora ovisi o odgovorima modela, a otisak mora biti isti pri oporavku.
     payload: { kind: 'whole_paper', version: 1, chunk: n, replacement }, maxOutputTokens: CHUNK_OUTPUT_TOKENS,
     authorizeStart: () => run.authorize(last),
+    recoverRecorded: (startedAt) => !waited(startedAt),
     execute: () => { fresh = true; return writeChunk(run, previous) },
   })
   /**
    * Korak drži jedan radnik, a poziv se prekida prije isteka leasea. Kad baza zato kaže da je izvođenje počelo i nema odgovora,
-   * odgovor više ne može stići. Odgovor koji je zabilježen, a pohrana mu nije potvrđena, dobiva vrijeme da se potvrdi.
+   * odgovor više ne može stići. Odgovor koji je zabilježen, a pohrana mu nije potvrđena, dobiva vrijeme da se potvrdi; nakon
+   * toga se više ne oporavlja (`recoverRecorded`), pa svaki kasniji lease dolazi do iste zamjene i izvornik se ne naplaćuje.
    */
-  const waited = () => run.now() - Date.parse(last ?? run.startedAt) >= WHOLE_PAPER_CUSTODY_WAIT_MS
   const isLost = (error: AgentBillingReconciliationError): boolean =>
-    error.executionStatus === 'unresolved' || (error.executionStatus === 'response_recorded' && waited())
+    error.executionStatus === 'unresolved' || (error.executionStatus === 'response_recorded' && error.startedAt !== undefined && waited(error.startedAt))
   for (let replacement = 0; replacement <= REPLACEMENTS; replacement += 1) {
     try {
       // Izgubljena potvrda: drugi poziv istog ključa vraća izvorni odgovor bez novog poziva modela.
@@ -164,8 +169,8 @@ async function billedChunk(run: WholePaperRun, n: number, previous: WriterState 
       return { ...result, fresh }
     } catch (error) {
       if (!(error instanceof AgentBillingReconciliationError)) throw error
-      // Odgovor je spremljen, a naplata ni nakon čekanja ne prolazi (stanje Passa): predaje se ono što je dotad plaćeno.
-      if (error.executionStatus === 'response_ready' && waited()) throw new AgentStepBlockedError('pass_budget_exhausted', 'Zadnji dio pisanja nije bilo moguće naplatiti.')
+      // Odgovor je spremljen, a stanje Passa ga ni nakon čekanja ne pokriva: predaje se ono što je dotad plaćeno. Prolazan kvar nastavlja čekati.
+      if (error.insufficientBalance && error.startedAt !== undefined && waited(error.startedAt)) throw new AgentStepBlockedError('pass_budget_exhausted', 'Zadnji dio pisanja nije bilo moguće naplatiti.')
       if (!isLost(error)) throw error
     }
   }

@@ -7,7 +7,7 @@ import { hasStudentData } from '../empirical/data/student-data'
 import type { EvidenceSnapshot } from '../manuscript/ai-task-contract'
 import { assembleBody, AUDIT_JSON_CLOSE, AUDIT_JSON_OPEN, isSummaryRole, pagesToWords, planChapterFor, type AuditFinding, type AutopilotPlan } from '../manuscript/autopilot'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
-import type { WholePaperV1 } from '../manuscript/whole-paper'
+import { WHOLE_PAPER_LIMITS, type WholePaperV1 } from '../manuscript/whole-paper'
 import type { WriterBrief } from '../server/writing-agent/prompts'
 import { specForManuscript } from '../server/writing-engine'
 import type { FacultyOverlay } from '../server/writing-engine/faculties'
@@ -20,7 +20,7 @@ const EVIDENCE_CHARS = 150_000
 
 /** Pisac piše cijeli rad ili ništa: započet rad, preskočene sekcije i vlastiti podaci studenta ostaju na dosadašnjem tijeku. */
 export function wholePaperFits(manuscript: ManuscriptV1, excluded: number, chapterIds: readonly string[]): boolean {
-  return !excluded && chapterIds.length > 0 && assembleBody(manuscript, {}).length === 0 && !hasStudentData(manuscript)
+  return !excluded && chapterIds.length > 0 && manuscript.sources.length <= WHOLE_PAPER_LIMITS.sources && assembleBody(manuscript, {}).length === 0 && !hasStudentData(manuscript)
 }
 
 export const validStartedAt = (value: unknown): value is string =>
