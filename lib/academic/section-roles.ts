@@ -92,7 +92,7 @@ export function sectionRole(
   if (/\b(summary|abstract)\b|sazetak.*(engl|eng\.)|(engl|eng\.).*sazetak/.test(t)) return 'summary'
   if (/^sazetak\b|^kratki sazetak/.test(t)) return 'sazetak'
   // Pregled literature je poglavlje, ne popis; popis s bilo kojim pridjevom ("popis upotrijebljene literature") je literatura.
-  if (/^literaturni pregled|^pregled\b.*(literatur|(dosadasnj|prethodn|relevantn)\w* istrazivanj)|^historiografij/.test(t)) return 'pregled_literature'
+  if (/^literaturni pregled|^pregled\b.*(literatur|(dosadasnj|prethodn|relevantn)\w* istrazivanj)|^historiografij|^(review of (the )?literature|literature review|review of previous research)/.test(t)) return 'pregled_literature'
   if (/^popis\b.*(literatur|bibliografij)|^literaturverzeichnis\b|^izvori( i literatura)?$|^references?\b|^bibliography\b|^(koristena |citirana )?(literatur|bibliografij)/.test(t)) return 'literatura'
   if (/^(prilog|prilozi|dodatak|dodaci|appendix|appendices|anhang)\b/.test(t)) return 'prilozi'
   if (/^(zakljucak|zakljucna|zakljucci|zakljucni dio|conclusions?\b|schlusswort|schlussfolgerung)/.test(t)) return 'zakljucak'

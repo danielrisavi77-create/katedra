@@ -29,7 +29,7 @@ const PROBLEM: Readonly<Record<string, string>> = {
   oznaka: 'tvrdnja čeka izvor ili stranicu',
 }
 
-export function buildSourceRepairPrompt(input: { title: string; sectionTitle: string; items: readonly SourceRepairItem[]; sources: readonly ManuscriptSourceV1[]; evidence: readonly EvidenceSnapshot[] }): string {
+export function buildSourceRepairPrompt(input: { title: string; sectionTitle: string; items: readonly SourceRepairItem[]; sources: readonly ManuscriptSourceV1[]; evidence: readonly EvidenceSnapshot[]; english?: boolean }): string {
   const sources = new Map(input.sources.map((source) => [source.id, source]))
   const texts = new Map(input.evidence.map((item) => [passageRef(item), { sourceId: item.sourceId, text: item.text }]))
   for (const source of input.sources) {
@@ -50,7 +50,7 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
     `   Ponuđeni odlomci: ${item.passages.map((ref) => keys.get(ref)).join(', ') || 'nijedan'}`,
   ].join('\n'))
   return [
-    'Provjeravaš potporu tvrdnji u akademskom radu na hrvatskom jeziku. Oprezan si: odlomak o istoj temi nije potpora.',
+    `Provjeravaš potporu tvrdnji u akademskom radu na ${input.english ? 'engleskom' : 'hrvatskom'} jeziku. Oprezan si: odlomak o istoj temi nije potpora.`,
     DATA_RULE,
     SOURCE_REPAIR_TASK_LINE,
     ...(input.sources.some(s => s.sourceProof && s.abstract) ? ['Sažetak podupire samo opći prikaz. Za pojedinost, brojku ili doslovni navod traži odlomak punog teksta.'] : []),
@@ -62,7 +62,7 @@ export function buildSourceRepairPrompt(input: { title: string; sectionTitle: st
     '- "nista": rečenica je autorov zaključak, najava ili opis vlastitog postupka pa izvor ne traži, ili nisi siguran.',
     'Kad je problem samo to što se ne zna odlomak ("tvrdnja je u redu"), dopušteno je samo "podupire" ili "nista".',
     '',
-    'Pravila za "recenica": jedna rečenica na hrvatskom, istim stilom i terminima, ne dulja od izvorne. Oznake ⟦n⟧ prepiši točno kakve jesu, na smislenom mjestu, bez novih oznaka. Ne upisuj autore, godine, stranice, zagrade s citatom ni brojke kojih nema u odabranom odlomku. Ne spominji odlomke, izvatke, sažetke ni građu. Bez dugih crtica.',
+    `Pravila za "recenica": jedna rečenica na ${input.english ? 'engleskom' : 'hrvatskom'}, istim stilom i terminima, ne dulja od izvorne. Oznake ⟦n⟧ prepiši točno kakve jesu, na smislenom mjestu, bez novih oznaka. Ne upisuj autore, godine, stranice, zagrade s citatom ni brojke kojih nema u odabranom odlomku. Ne spominji odlomke, izvatke, sažetke ni građu. Bez dugih crtica.`,
     '"traziti" je true samo kad je tvrdnja činjenična, a nijedan ponuđeni odlomak je ne nosi, pa bi vrijedilo potražiti nov izvor.',
     '',
     `RAD: ${fenceData('naslov rada', input.title || 'rad bez konačnog naslova')}`,

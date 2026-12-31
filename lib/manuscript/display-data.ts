@@ -96,11 +96,12 @@ export function attachDisplayData(blocks: TiptapNode[], displays: ReadonlyMap<st
   const out: TiptapNode[] = []
   let restored = 0
   for (let index = 0; index < blocks.length; index += 1) {
-    const match = /^((?:Grafikon|Dijagram) \d+)\.\s*(.*)$/.exec(inlineText(blocks[index]))
-    const node = match ? displays.get(match[1]) : undefined
-    const source = /^Izvor:\s*(.*)$/.exec(inlineText(blocks[index + 1]))
+    const match = /^(Grafikon|Dijagram|Chart|Diagram) (\d+)\.\s*(.*)$/.exec(inlineText(blocks[index]))
+    // Ključ u svojstvima je hrvatski i u radu na engleskom.
+    const node = match ? displays.get(`${match[1] === 'Chart' ? 'Grafikon' : match[1] === 'Diagram' ? 'Dijagram' : match[1]} ${match[2]}`) : undefined
+    const source = /^(?:Izvor|Source):\s*(.*)$/.exec(inlineText(blocks[index + 1]))
     if (!match || !node || !source) { out.push(blocks[index]); continue }
-    const next: TiptapNode = { ...node, attrs: { ...node.attrs, caption: match[2], source: source[1] } }
+    const next: TiptapNode = { ...node, attrs: { ...node.attrs, caption: match[3], source: source[1] } }
     if (!chartData(next) && !diagramData(next)) { out.push(blocks[index]); continue }
     out.push(next)
     restored += 1

@@ -6,5 +6,5 @@ export function isNumberedSection(section: { title: string; kind: ManuscriptV1['
   if (section.kind === 'references') return false
   const role = sectionRole(section.title, section.kind)
   if (role === 'sazetak' || role === 'summary' || role === 'sazetak_strani' || role === 'literatura' || role === 'prilozi') return false
-  return !/^(kljucne rijeci|keywords|izjava|popis |zahval|posveta|zivotopis|predgovor|biografija)/.test(normalizeSectionTitle(section.title))
+  return !/^(kljucne rijeci|keywords|izjava|popis |zahval|posveta|zivotopis|predgovor|biografija|list of |declaration|acknowledg|preface|dedication|biography)/.test(normalizeSectionTitle(section.title))
 }

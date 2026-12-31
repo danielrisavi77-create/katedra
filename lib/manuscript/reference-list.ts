@@ -150,12 +150,12 @@ export function withCitedReferences(input: ManuscriptV1, options: ReferenceForma
   const manuscript: ManuscriptV1 = { ...input, sections: [...input.sections].sort((a, b) => a.order - b.order) }
   const list = citedReferenceList(citingText(manuscript), manuscript.sources, style.style)
   const position = numbersFrom(list.entries.map((source) => manuscript.sources.indexOf(source)))
-  const render = (text: string): string => (text.includes('[@') ? renderCitationKeys(text, manuscript.sources, list.numbered ? position : new Map(), style.style) : text)
+  const render = (text: string): string => (text.includes('[@') ? renderCitationKeys(text, manuscript.sources, list.numbered ? position : new Map(), style.style, style.language) : text)
   const sections = manuscript.sections.map((section) => ({ ...section, content: mapText(section.content, render) }))
   const target = manuscript.sections.findIndex((section) => sectionRole(section.title, section.kind) === 'literatura')
   if (target < 0 || countDocumentWords(manuscript.sections[target].content) > 0 || !list.entries.length) return { ...manuscript, sections }
   const rows = list.entries.map((source) => ({ text: referenceText(source, style), segments: referenceSegments(source, style) }))
-  if (!list.numbered) rows.sort((a, b) => a.text.localeCompare(b.text, 'hr'))
+  if (!list.numbered) rows.sort((a, b) => a.text.localeCompare(b.text, style.language ?? 'hr'))
   const paragraphs: TiptapNode[] = rows.map(({ segments }, index) => ({
     type: 'paragraph',
     content: [

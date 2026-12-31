@@ -14,6 +14,8 @@ import { DATA_MARKER, methodologyProtocol, protocolForData } from '../server/wri
 import { researchDesignOf } from '../server/writing-engine/paper-spec/research-kind'
 import { foreignAbstractLanguage } from '../server/writing-engine/foreign-abstract'
 import { buildWritingDoctrine } from '../server/writing-engine/writing-doctrine'
+import { ENGLISH_DOCTRINE } from '../server/writing-engine/english-work'
+import { workLanguage } from './work-language'
 import type { StudyLanguage } from '../server/sources/study-language'
 import { splitSentences } from '../language/segment'
 import type { FacultyOverlay } from '../server/writing-engine/faculties/types'
@@ -223,6 +225,8 @@ export function buildWritingBrief({
   const write = mode === 'write'
 
   const foreign = role === 'sazetak_strani' ? foreignAbstractLanguage(section.title) : null
+  // Rad na engleskom: hrvatska stilska doktrina i kućni stil ne vrijede za njegov tekst; hrvatski sažetak ih zadržava.
+  const english = workLanguage(profile?.writing) === 'en' && role !== 'sazetak'
   const lines: string[] = [write
     ? `BRIEF PISANJA (samo ovaj dio, ne cijeli rad; struka: ${pack.label}):`
     : `BRIEF RECENZIJE (struka: ${pack.label}):`]
@@ -261,7 +265,7 @@ export function buildWritingBrief({
   const footnotes = citation.footnotes
   if (!ROLES_NEEDING_CITATION.has(role)) lines.push(citationDirective(citation))
   lines.push(`STRUKA: ${disciplineRulesFor(disc, { languageStudy, hasData, branch, theoretical, design }).join(' ')}`)
-  if (overlay?.houseStyle?.length) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)
+  if (overlay?.houseStyle?.length && !english) lines.push(`KUĆNI STIL (${overlay.label}; ${overlay.source}): ${overlay.houseStyle.join(' ')}`)
   if (!write && overlay?.mentorExpectations?.length) lines.push(`OČEKIVANJA MENTORA (${overlay.label}): ${overlay.mentorExpectations.join(' ')}`)
 
   // Pravni, teorijski i pregledni rad bez podataka ne prikupljaju ništa, pa im se oznaka za podatke koji tek dolaze ne nudi.
@@ -269,7 +273,7 @@ export function buildWritingBrief({
   if (write) {
     // Prijevod sažetka na strani jezik: hrvatska stilska doktrina (veznici, odricanja, dvotočke) ne vrijedi za tekst na tom jeziku.
     const abstractRole = role === 'sazetak' || role === 'summary' || role === 'sazetak_strani'
-    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: collects, sourceMarkers: !abstractRole, rhythm: { workType: manuscript.workType, discipline: disc, role, authorStyle: meta.authorStyle } }))
+    lines.push(foreign ? 'STIL: prijevod, ne stilska obrada: vjeran hrvatskom sažetku, bez dodavanja i izostavljanja tvrdnji; hrvatska stilska pravila ne vrijede za tekst na tom jeziku.' : english ? ENGLISH_DOCTRINE : buildWritingDoctrine(overlay, { words: writingWords, footnotes, dataMarker: collects, sourceMarkers: !abstractRole, rhythm: { workType: manuscript.workType, discipline: disc, role, authorStyle: meta.authorStyle } }))
     lines.push(abstractRole ? 'ODLOMAK: povezan tekst, bez citata i bez uvodne definicije.' : 'ODLOMAK: jedna ideja: tematska rečenica, objašnjenje, primjer, citat uz tvrdnju, prijelaz; ne staj na definiciji. Citati samo iz priloženog konteksta.')
     // Samo za nov tekst: dorada i skraćivanje nose tekst sekcije, pa bi pravilo ondje istisnulo njegovo mjesto i građu.
     // Zaključak odgovara iz tijela rada i ne uvodi nove tvrdnje, pa citat u svakoj rečenici ondje ne traži.
