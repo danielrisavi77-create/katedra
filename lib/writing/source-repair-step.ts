@@ -10,7 +10,7 @@ import type { AutopilotPlan } from '../manuscript/autopilot'
 import type { LiveAction, LiveSession } from '../manuscript/live-writing'
 import { candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, fullTextTargets, newCandidates, requestDiscover, screenSnapshot } from '../manuscript/source-discovery'
 import { repairSources } from '../manuscript/source-repair/run'
-import { REPAIR_ACTIVITY, REPAIR_LIMITS, type NewSource, type RepairBudget } from '../manuscript/source-repair/types'
+import { REPAIR_ACTIVITY, REPAIR_LIMITS, REPAIR_SEARCH, type NewSource, type RepairBudget } from '../manuscript/source-repair/types'
 import { screeningFromRow, screenTopic, sourcesForAi } from '../manuscript/source-verdict'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
 import { abstractFirstPage, repairRules } from './rules'
@@ -100,7 +100,7 @@ export async function repairChapterSources(input: SourceRepairStepInput): Promis
           manuscript: withSources(list), task: { kind: 'citation_check', sectionId }, signal, onResponse: input.onResponse, onText: () => {},
           context: { chapterText, ...(evidence.length ? { evidence } : {}), ...(records.length ? { fullTextIds: records.map((record) => record.sourceId) } : {}) },
         }),
-        ...(addSources ? {
+        ...(addSources && REPAIR_SEARCH ? {
           search: (claim: string) => searchFor(claim, input),
           save: async (added: NewSource[]) => {
             if (!(await addSources(added.map((item) => item.source), manuscript.projectId))) return false

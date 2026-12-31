@@ -9,7 +9,7 @@
 // web pogotke i dopunjuju -> probir (source_screen) -> puni tekst samo za prihvacene. Web pretragu radi agent petlje svojim
 // pretplatnickim alatom WebSearch (format odgovora je u uputi zahtjeva, lib/quality/obranjeni/websearch.ts), ne API alatom;
 // presude probira nisu potpisane (benchmark ne cita nikakav kljuc), logika odluke je ista kao na serveru.
-// --popravak-teksta: pusti i popravke koji mijenjaju tvrdnju (u aplikaciji iskljuceni, REPAIR_TEXT_CHANGES), samo za mjerenje.
+// --popravak-teksta: pusti i popravke koji mijenjaju tvrdnju (REPAIR_TEXT_CHANGES) i kad su u aplikaciji iskljuceni.
 // --samo-popravak: spremljeni odgovori svih koraka prije popravka izvora vrijede i kad se njihova uputa promijenila (mjerenje popravka na istom radu).
 // --puni-tekst: koliko izvora s DOI-jem dohvatiti kao otvoreni puni tekst (zadano 12, 0 iskljucuje); odlomci idu u upute
 // za poglavlja istim putem kao u pregledniku (lib/evidence/snapshot.ts), a broj je u izvjescu (fullText). Pokreni iz korijena repoa.

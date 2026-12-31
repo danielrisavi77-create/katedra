@@ -136,7 +136,7 @@ export interface PaperEvidence {
 export interface PaperOptions {
   /** Najviše promjena plana u jednom pokretanju ; zadano kao u studiju (MAX_PLAN_REVISIONS). */
   maxPlanRevisions?: number
-  /** Samo mjerenje: pusti i popravke koji mijenjaju tvrdnju, koje aplikacija drži isključenima (REPAIR_TEXT_CHANGES). */
+  /** Samo mjerenje: pusti popravke koji mijenjaju tvrdnju i kad ih aplikacija drži isključenima (REPAIR_TEXT_CHANGES). */
   repairTextChanges?: boolean
 }
 

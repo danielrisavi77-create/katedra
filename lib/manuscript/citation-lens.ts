@@ -40,9 +40,10 @@ const YEAR = String.raw`(?:1[5-9]|20)\d{2}[a-z]?`
 const PARENS = /\(([^()]{1,200})\)/g
 const PAREN_NUMBERS = /^\s*\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*\s*$/
 const YEAR_ONLY = new RegExp(`^\\s*${YEAR}\\.?(?:\\s*[,:].*)?$`)
+/** Uvodna riječ rečenice nije dio imena autora; "Budući da Horvat (2020)" inače izgleda kao prezime s česticom "da". */
+const INTRO = /^(?:Budući\s+da|Prema|Kako|Kao|Sukladno|Vidi|Usporedi|Za|Uz|Kod|Po|Dok|Iako|Premda|Ako|Kad|Kada|Jer|I|Te|No|U|Na|Iz)\s+(?:i\s+)?(?=\p{Lu})/u
 /** Ime neposredno ispred "(2020)": "Horvat", "Horvat i Kovač", "Horvat i sur.". */
 const NAME_BEFORE = /\p{Lu}[\p{L}'’-]+(?:[\s,]+(?:i|te|sur\.|suradnici|dr\.|van|von|de|del|di|da|\p{Lu}[\p{L}'’-]+))*\s*$/u
-const INTRO = /^(?:Prema|Kako|Kao|Sukladno|Vidi|Usporedi|Za|Uz|Kod|Po|Dok|Iako|I|Te|No|U|Na|Iz)\s+(?=\p{Lu})/u
 /** Navod preko drugog izvora: student je čitao ovaj iza riječi "prema". */
 const SECONDARY = /(?:\bprema|\bcitirano (?:u|prema)|\bas cited in)\s+/i
 /** "Horvat i sur. (2020)": rez rečenica u provjeri citata dijeli tekst iza "sur.", pa se izvor traži bez te kratice. */

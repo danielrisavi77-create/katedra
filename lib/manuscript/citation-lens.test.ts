@@ -32,6 +32,11 @@ describe('citationSpots', () => {
     const [spot] = spots(text)
     expect(spot).toMatchObject({ kind: 'narativni', refs: [{ sourceId: 'h', pages: ['45'] }] })
     expect(text.slice(spot.start, spot.end)).toBe('Horvat i sur. (2020: 45)')
+    for (const lead of ['Budući da ', 'Premda ', 'Kako i ']) {
+      const other = `${lead}Horvat (2020) mjeri stres.`
+      const [found] = spots(other)
+      expect(other.slice(found.start, found.end)).toBe('Horvat (2020)')
+    }
   })
 
   it('negativna kontrola: obična zagrada, godina i brojka nisu citat', () => {

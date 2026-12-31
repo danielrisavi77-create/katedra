@@ -23,12 +23,15 @@ export const REPAIR_LIMITS = {
 } as const
 
 /**
- * Smije li popravak mijenjati tvrdnju ili dodati citat (sužavanje, uklanjanje, drugi i novi izvor). Isključeno dok mjerenje na
- * više radova ne pokaže nula štetnih izmjena (2026-12-22); potvrda stranice i odlomak koji nosi tvrdnju rade. Iznimka je citat
+ * Smije li popravak mijenjati tvrdnju ili dodati citat (sužavanje, drugi izvor). Uključeno 2026-12-31, nakon mjerenja na
+ * osam probnih radova; cijela rečenica se nikad ne uklanja. Potvrda stranice i odlomak rade i kad je isključeno, kao i citat
  * dodan rečenici koja ostaje ista (`citat_dodan`): provjera je uz nalaz navela izvor koji tvrdnju nosi (supportKey), popravak je
  * neovisno odabrao odlomak istog izvora, a ponovljena provjera nema prigovora.
  */
-export const REPAIR_TEXT_CHANGES = false
+export const REPAIR_TEXT_CHANGES = true
+
+/** Smije li popravak sam potražiti i dodati izvor kojeg u radu nema. Isključeno: mjerenje 2026-12-31 taj put nije obuhvatilo. */
+export const REPAIR_SEARCH = false
 
 /** 'uklonjeno' stoji samo u ranijim zapisima (vraćanje staroga): Katedra rečenice više ne uklanja. */
 export type RepairAction = 'stranica_potvrdena' | 'stranica_ispravljena' | 'stranica_uklonjena' | 'odlomak' | 'drugi_izvor' | 'citat_dodan' | 'novi_izvor' | 'ublazeno' | 'uklonjeno'

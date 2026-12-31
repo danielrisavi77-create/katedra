@@ -77,11 +77,13 @@ export function refuseChange(input: { text: string; before: string; after: strin
   if (!confirmed && cited.some((id) => !readInCroatian(id, material))) return 'izvor nije pročitan na hrvatskom'
   const droppedText = was.split(/\s+/).filter((word) => tokenize(word).some((token) => dropped.has(token))).join(' ')
   if (!confirmed && statedInMaterial(dropped, left, droppedText, material)) return 'sadržaj stoji u izvoru'
-  if (brokenCut(was, now)) return 'rez kvari rečenicu'
+  if (brokenCut(withoutCitations(before), withoutCitations(after))) return 'rez kvari rečenicu'
   return breaksNeighbours(text, before, dropped)
 }
 
 const SUBORDINATE = /^\P{L}*(?:budući da|s obzirom na to|iako|premda|makar|dok|ako|kad|kada|kako|jer|čim|nakon što|prije nego|zato što)(?!\p{L})/iu
+/** Oblik se gleda na cijeloj rečenici: `claimOf` uz narativni citat briše i riječi oko imena, a dulji navod donosi svoje zareze. */
+const withoutCitations = (text: string): string => text.replace(/\^\[[^\]]*(?:\[[^\]]*\][^\]]*)*\]/g, '').replace(/\s*\([^()]*\d{4}[^()]*\)/g, '').trim()
 const commas = (text: string): number => text.split(',').length
 
 /** Rez koji rečenici oduzme početak ili riječ na koju se nastavlja umetak iza zareza ("u indeks preko košarice, skupa dobara"). */

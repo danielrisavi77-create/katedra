@@ -476,6 +476,7 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
     ['umetak iza zareza bez svoje imenice', 'Motivacija ulazi u ocjenu preko upitnika, skupa pitanja koja ispunjavaju nastavnici (Horvat, 2020).', 'Motivacija ulazi u ocjenu, skupa pitanja koja ispunjavaju nastavnici ⟦1⟧.'],
     ['rečenicu bez početka', 'Trajanje semestra i motivaciju nastavnici procjenjuju prema istom mjerilu (Horvat, 2020).', 'motivaciju nastavnici procjenjuju prema istom mjerilu ⟦1⟧.'],
     ['samo zavisnu rečenicu', 'Budući da upitnik obuhvaća nastavnike do 2020. godine, njegov popis pitanja ne izdvaja učinak ocjene (Horvat, 2020).', 'Budući da upitnik obuhvaća nastavnike ⟦1⟧.'],
+    ['samo zavisnu rečenicu i kad u njoj stoji autor', 'Budući da Horvat (2020) obuhvaća nastavnike do 2020. godine, njegov popis pitanja ne izdvaja učinak ocjene.', 'Budući da ⟦1⟧ obuhvaća nastavnike.'],
   ])('odbija rez koji ostavlja %s', async (_name, sentence, next) => {
     const out = await repairSources(setup({ text: wrap(sentence), findings: [finding(sentence, 'izvor_ne_podupire', { relation: 'contradicts', sourceKey: 'I1' })] }, { propose: reply([{ radnja: 'ublazi', tekst: 'nastavnici procjenjivali', recenica: next }]) as RepairPorts['propose'] }).input)
     expect(out.text).toBe(wrap(sentence))
@@ -539,12 +540,13 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
     expect((await repairSources(missing.input)).log.repairs).toEqual([])
   })
 
-  it('u aplikaciji su izmjene tvrdnje isključene: ni sužavanje, ni uklanjanje, ni novi citat, a rečenica bez citata ne troši poziv', async () => {
-    expect(REPAIR_TEXT_CHANGES).toBe(false)
+  it('kad su izmjene tvrdnje isključene, nema ni sužavanja ni novog citata, a rečenica bez citata ne troši poziv', async () => {
+    // U aplikaciji su uključene.
+    expect(REPAIR_TEXT_CHANGES).toBe(true)
     const strong = 'Studenti koji planiraju učenje nikad ne odgađaju obveze (Horvat, 2020).'
     const plain = 'Planiranje učenja svima smanjuje odgađanje obveza.'
     for (const row of [{ radnja: 'ublazi', recenica: 'Studenti koji planiraju učenje često ne odgađaju obveze ⟦1⟧.' }, { radnja: 'ukloni' }, { radnja: 'podupire', tekst: 'redovito planiraju' }]) {
-      const { input, ports } = setup({ text: wrap(`${strong} ${plain}`), findings: [finding(strong, 'izvor_ne_podupire', { relation: 'contradicts' }), finding(plain, 'bez_izvora')], textChanges: undefined }, { propose: reply([row]) as RepairPorts['propose'], search: async () => [], save: async () => true })
+      const { input, ports } = setup({ text: wrap(`${strong} ${plain}`), findings: [finding(strong, 'izvor_ne_podupire', { relation: 'contradicts' }), finding(plain, 'bez_izvora')], textChanges: false }, { propose: reply([row]) as RepairPorts['propose'], search: async () => [], save: async () => true })
       const out = await repairSources(input)
       expect(out.text).toBe(input.text)
       expect(ports.propose.mock.calls[0][0]).toHaveLength(1)
@@ -557,7 +559,7 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
     const claim = 'Studenti koji redovito planiraju učenje rjeđe odgađaju obveze.'
     const cited = 'Studenti koji redovito planiraju učenje rjeđe odgađaju obveze (Kovač, 2021: 77).'
     const run = async (over: Partial<CitationFinding>, tekst: string, found: unknown[] = [], text = claim) => {
-      const { input, ports } = setup({ text: wrap(text), style: FPZG, findings: [finding(text, 'bez_izvora', over)], textChanges: undefined }, { propose: reply([{ radnja: 'podupire', tekst }]) as RepairPorts['propose'], check: async () => checkReply(found) })
+      const { input, ports } = setup({ text: wrap(text), style: FPZG, findings: [finding(text, 'bez_izvora', over)], textChanges: false }, { propose: reply([{ radnja: 'podupire', tekst }]) as RepairPorts['propose'], check: async () => checkReply(found) })
       return { out: await repairSources(input), ports }
     }
     const { out } = await run({ supportKey: 'I2' }, 'redovito planiraju')
@@ -574,7 +576,7 @@ describe('popravak nikad ne pogoršava (test engina 2026-12-22)', () => {
   it('ponovljena provjera ne otvara pregledanu nepromijenjenu rečenicu kao tvrdnju bez izvora, a novu grešku uz nju i dalje javlja', async () => {
     const claim = 'Studenti koji redovito planiraju učenje rjeđe odgađaju obveze.'
     const beside = 'Planiranje zato vrijedi uvesti već na početku studija.'
-    const run = (problem: string) => repairSources(setup({ text: wrap(`${claim} ${beside}`), style: FPZG, findings: [finding(claim, 'bez_izvora', { supportKey: 'I2' })], textChanges: undefined }, {
+    const run = (problem: string) => repairSources(setup({ text: wrap(`${claim} ${beside}`), style: FPZG, findings: [finding(claim, 'bez_izvora', { supportKey: 'I2' })], textChanges: false }, {
       propose: reply([{ radnja: 'podupire', tekst: 'redovito planiraju' }]) as RepairPorts['propose'],
       check: async () => checkReply([{ quote: beside, problem, note: 'Nalaz ponovljene provjere.', severity: 'vazno' }]),
     }).input)

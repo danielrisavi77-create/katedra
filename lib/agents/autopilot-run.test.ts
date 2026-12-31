@@ -1000,8 +1000,6 @@ function spec7(m = manuscript7(), plan = approved(), evidence?: unknown): Autopi
 }
 
 const PART_ONE = 'Građani podržavaju socijalnu Europu (Horvat, 2020). Potpora je u uzorku od 1200 ispitanika uvjetna.'
-// Izmjene tvrdnje su u aplikaciji isključene (REPAIR_TEXT_CHANGES); u ovoj se datoteci provjerava put kad su uključene.
-vi.mock('../manuscript/source-repair/types', async (original) => ({ ...(await original<Record<string, unknown>>()), REPAIR_TEXT_CHANGES: true }))
 
 const PART_TWO = 'Potpora ovisi o povjerenju u institucije (Horvat, 2020). Razlike među skupinama su umjerene.'
 const WHOLE = 'Zaključak odgovara na pitanje: potpora je uvjetna i ovisi o povjerenju.'
