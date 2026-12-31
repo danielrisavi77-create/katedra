@@ -1,20 +1,19 @@
 // Korak iza provjere citata u pregledniku: spaja popravak izvora (lib/manuscript/source-repair) s postojećim putevima.
 // Pozivi modela idu kroz /api/chat (prijava, proračun, naplata i pravila ustanove kao i pisanje), a novi izvor istom
 // pretragom registara, istim potpisanim probirom i istim dohvatom otvorenog teksta kao korak "Izvori".
-import { ownNumbers } from '../../../../lib/empirical/data/check'
-import { citationEvidence } from '../../../../lib/evidence/citation-evidence'
-import type { EvidenceStore } from '../../../../lib/evidence/store'
-import type { EvidenceSourceRecord } from '../../../../lib/evidence/types'
-import type { CitationStyleChoice } from '../../../../lib/academic/citation-style'
-import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-task-client'
-import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { LiveAction, LiveSession } from '../../../../lib/manuscript/live-writing'
-import { candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, fullTextTargets, newCandidates, requestDiscover, screenSnapshot } from '../../../../lib/manuscript/source-discovery'
-import { protectionFor } from '../../../../lib/manuscript/source-repair/policy'
-import { repairSources } from '../../../../lib/manuscript/source-repair/run'
-import { REPAIR_ACTIVITY, REPAIR_LIMITS, type NewSource, type RepairBudget } from '../../../../lib/manuscript/source-repair/types'
-import { screeningFromRow, screenTopic, sourcesForAi } from '../../../../lib/manuscript/source-verdict'
-import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+import { citationEvidence } from '../evidence/citation-evidence'
+import type { EvidenceStore } from '../evidence/store'
+import type { EvidenceSourceRecord } from '../evidence/types'
+import type { CitationStyleChoice } from '../academic/citation-style'
+import { screenSourcesTask, streamAiTask } from '../manuscript/ai-task-client'
+import type { AutopilotPlan } from '../manuscript/autopilot'
+import type { LiveAction, LiveSession } from '../manuscript/live-writing'
+import { candidateToManuscriptSource, discoverRequestBody, fetchFullTexts, fullTextTargets, newCandidates, requestDiscover, screenSnapshot } from '../manuscript/source-discovery'
+import { repairSources } from '../manuscript/source-repair/run'
+import { REPAIR_ACTIVITY, REPAIR_LIMITS, type NewSource, type RepairBudget } from '../manuscript/source-repair/types'
+import { screeningFromRow, screenTopic, sourcesForAi } from '../manuscript/source-verdict'
+import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
+import { abstractFirstPage, repairRules } from './rules'
 import { chapterEvidence, serverRunEvidence } from './source-stage'
 
 /** Koliko kandidata ciljane pretrage ide na probir (jedan poziv). */
@@ -92,9 +91,9 @@ export async function repairChapterSources(input: SourceRepairStepInput): Promis
       return extra.length ? { ...manuscript, sources: [...manuscript.sources, ...extra] } : manuscript
     }
     const result = await repairSources({
-      text: base, findings: chapter.citations.findings, material: { sources, records, abstractFirstPage: manuscript.meta?.unitId === 'fpzg' },
-      evidence: citationEvidence(base, own, other, sources), style: { key: style.key, pages: style.pages, footnotes: style.footnotes, numeric: style.numeric },
-      protection: protectionFor(manuscript), ...ownNumbers(manuscript), elsewhere: Object.entries(input.session().chapters).filter(([id]) => id !== taskId).map(([, other]) => other.text).join('\n\n'), previous: chapter.sourceRepair ?? null, budget: sessionBudget(manuscript.projectId, input.session, apply), signal,
+      text: base, findings: chapter.citations.findings, material: { sources, records, abstractFirstPage: abstractFirstPage(manuscript) },
+      evidence: citationEvidence(base, own, other, sources), ...repairRules(manuscript, style),
+      elsewhere: Object.entries(input.session().chapters).filter(([id]) => id !== taskId).map(([, other]) => other.text).join('\n\n'), previous: chapter.sourceRepair ?? null, budget: sessionBudget(manuscript.projectId, input.session, apply), signal,
       ports: {
         propose: (repairItems, evidence, list) => streamAiTask({ manuscript: withSources(list), task: { kind: 'source_repair', sectionId }, context: { repairItems, ...(evidence.length ? { evidence } : {}) }, signal, onResponse: input.onResponse, onText: () => {} }),
         check: (chapterText, evidence, list) => streamAiTask({

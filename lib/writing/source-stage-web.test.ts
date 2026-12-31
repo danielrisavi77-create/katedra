@@ -3,13 +3,13 @@
 // kraj koraka: registri traze sami.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { createMemoryEvidenceStore } from '../../../../lib/evidence/store'
-import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
-import { createManuscript } from '../../../../lib/manuscript/model'
-import { foundSources, proposedConceptCache, type SourceCandidate } from '../../../../lib/manuscript/source-discovery'
-import { WEB_SEARCH_FAILED_NOTE, type WebHit } from '../../../../lib/manuscript/source-web'
-import type { ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
-import { signedScreen } from '../../../../lib/server/sources/__fixtures__/signed-screen'
+import { createMemoryEvidenceStore } from '../evidence/store'
+import type { SourceScreenSnapshot } from '../manuscript/ai-task-contract'
+import { createManuscript } from '../manuscript/model'
+import { foundSources, proposedConceptCache, type SourceCandidate } from '../manuscript/source-discovery'
+import { WEB_SEARCH_FAILED_NOTE, type WebHit } from '../manuscript/source-web'
+import type { ManuscriptSourceV1 } from '../manuscript/types'
+import { signedScreen } from '../server/sources/__fixtures__/signed-screen'
 import { runSourceStage } from './source-stage'
 
 afterEach(() => { foundSources.resetForTests(); proposedConceptCache.resetForTests() })

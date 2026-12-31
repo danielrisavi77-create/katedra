@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createLiveSession, liveReducer, type LiveSession } from '../../../../lib/manuscript/live-writing'
-import { fixAuditFindings, reviewWholePaper } from './final-review-step'
+import { fixAuditFindings, reviewWholePaper } from '../../../../lib/writing/final-review-step'
 import { AuditCard } from './studio-reviews'
 
 afterEach(cleanup)

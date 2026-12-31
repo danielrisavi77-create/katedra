@@ -12,25 +12,25 @@
  * nijedan novi izvor ne ulazi u rad (autopilot staje), nikad dopuna sumnjivima ni prolaz bez ocjene.
  */
 
-import { planEvidence, sectionEvidence } from '../../../../lib/evidence/snapshot'
-import type { EvidenceStore } from '../../../../lib/evidence/store'
-import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../../../../lib/manuscript/ai-task-contract'
-import { compactAuthors } from '../../../../lib/manuscript/screen-meta'
-import { chapterSectionsToWrite, type AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../../../../lib/manuscript/server-autopilot'
-import type { SourceScreenSnapshot } from '../../../../lib/manuscript/ai-task-contract'
+import { planEvidence, sectionEvidence } from '../evidence/snapshot'
+import type { EvidenceStore } from '../evidence/store'
+import { WRITING_TASK_LIMITS, type EvidenceSnapshot } from '../manuscript/ai-task-contract'
+import { compactAuthors } from '../manuscript/screen-meta'
+import { chapterSectionsToWrite, type AutopilotPlan } from '../manuscript/autopilot'
+import { SERVER_AUTOPILOT_EVIDENCE_CHARS } from '../manuscript/server-autopilot'
+import type { SourceScreenSnapshot } from '../manuscript/ai-task-contract'
 import {
   candidateToManuscriptSource, countOpenCopies, DISCOVER_LIMIT, discoverRequestBody, discoverTopic, fetchFullTexts, foundSources, fullTextTargets, newCandidates, noteFullText, proposedConceptCache, requestDiscover,
   QUOTA_STUDENT_ADVICE, quotaLine, quotaShortfalls, reviewedMap, searchWarnings,
   screenMeta, screenSnapshot, sourceVerdict, type DiscoverResponse,
-} from '../../../../lib/manuscript/source-discovery'
-import { applyModelScreening, parseConceptAnswer, type ProposedConceptRow, type ScreenAnswerRow } from '../../../../lib/manuscript/source-screening'
+} from '../manuscript/source-discovery'
+import { applyModelScreening, parseConceptAnswer, type ProposedConceptRow, type ScreenAnswerRow } from '../manuscript/source-screening'
 import {
   applyScreeningUpdate, SCREEN_BATCH, screeningFromRow, screenTopic, sourceOrigin, sourcesForAi, sourcesToScreen, VERDICT_LABEL, yearKey,
   type ManuscriptSourceScreeningV1, type SourceScreeningUpdate, type VerdictFrame,
-} from '../../../../lib/manuscript/source-verdict'
-import { searchWebForSources, type WebHit } from '../../../../lib/manuscript/source-web'
-import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
+} from '../manuscript/source-verdict'
+import { searchWebForSources, type WebHit } from '../manuscript/source-web'
+import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
 
 /** Ispod ovoga broja izvora s punim tekstom poglavlja nemaju od čega nastati: kaže se prije pisanja. */
 const MIN_FULLTEXT_SOURCES = 3

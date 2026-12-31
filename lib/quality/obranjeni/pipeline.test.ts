@@ -3,15 +3,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import mammoth from 'mammoth'
 import { describe, expect, it } from 'vitest'
-import { writeCheckedChapter } from '../../../app/pisi/components/live-writing/checked-chapter'
+import { writeCheckedChapter } from '../../writing/checked-chapter'
 import { evaluatePlanGate } from '../../academic/plan-gate'
 import { parsePlan } from '../../manuscript/autopilot'
 import { paperDocx } from './docx'
-import { createFileProvider, extractPlanRevisionLimit, type PipelineSource } from './datoteke'
+import { createFileProvider, type PipelineSource } from './datoteke'
 import { planFixInstruction, runKatedraPaper, SIMULATED_APPROVAL_AT } from './pipeline'
 import { chapterEntry, renderFlow } from './report'
-
-const STUDIO = readFileSync(path.join(__dirname, '../../../app/pisi/components/live-writing/use-chat-live-writing.ts'), 'utf8')
 
 const PLAN = {
   thesis: 'Potpora socijalnoj Europi u Hrvatskoj uvjetna je i ovisi o povjerenju u institucije.',
@@ -77,11 +75,6 @@ const FULL: Answers = {
 }
 
 describe('benchmark u načinu datoteka ide produkcijskim tokom RP7', () => {
-  it('granica promjena plana dolazi iz studija; promijenjen oblik pada glasno', async () => {
-    expect(extractPlanRevisionLimit(STUDIO)).toBe(5)
-    expect(() => extractPlanRevisionLimit('const x = 1')).toThrow(/MAX_PLAN_REVISIONS/)
-  })
-
   it('plan koji ne prolazi PLAN GATE vodi u plan-popravak s razlozima provjere; popravljen plan se (simulirano) odobrava', async () => {
     const h = harness({ ...FULL, plan: 'bez plana', 'plan-popravak': JSON.stringify(PLAN) })
     let result = await h.run()

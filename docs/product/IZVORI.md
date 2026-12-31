@@ -246,7 +246,7 @@ službena tijela. Nema masovnog preuzimanja.
 
 ## Probir modelom u produkciji (odluka vlasnika 2026-12-12: 0 % nerelevantnih izvora)
 
-Korak izvora u autopilotu (`app/pisi/components/live-writing/source-stage.ts`) ima dva naplaćena poziva kroz
+Korak izvora u autopilotu (`lib/writing/source-stage.ts`) ima dva naplaćena poziva kroz
 `/api/chat`, isti put prijave, rezervacije i naplate kao provjera citata (`citation_check`): uloga `checks`
 (`claude-haiku-5-5`), mogućnost `contextual_ai`. Klijent šalje vrstu zadatka i podatke (`context.sourceScreen`),
 nikad uputu; uputu gradi server (`lib/server/sources/screen-prompt.ts`), podaci su ograda podataka, odgovor je strogi

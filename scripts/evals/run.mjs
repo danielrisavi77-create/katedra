@@ -36,12 +36,10 @@ async function loadEngine() {
   const dir = mkdtempSync(join(tmpdir(), 'katedra-evals-'))
   const outfile = join(dir, 'engine.mjs')
   const entry = [
-    `export { buildTaskMessages } from './lib/server/writing-engine/index.ts'`,
+    `export { buildTaskMessages, specFromProfile } from './lib/server/writing-engine/index.ts'`,
     `export { parseWritingTaskRequest } from './lib/server/writing-engine/request.ts'`,
-    `export { resolvePaperSpec } from './lib/server/writing-engine/paper-spec/index.ts'`,
     `export { resolveFacultyOverlay } from './lib/server/writing-engine/faculties/index.ts'`,
     `export { TASK_INPUT_CAP } from './lib/server/writing-engine/budget.ts'`,
-    `export { DEFAULT_LEVEL } from './lib/agents/doctrine.ts'`,
     `export { runRubric } from './lib/quality/rubric.ts'`,
   ].join('\n')
   await build({ stdin: { contents: entry, resolveDir: ROOT, loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile, logLevel: 'silent', tsconfig: join(ROOT, 'tsconfig.json') })
@@ -88,19 +86,15 @@ function check(list, name, ok, detail = '') {
 function invariantsFor(engine, testCase) {
   const out = []
   const overlay = engine.resolveFacultyOverlay({ unitId: testCase.unitId })
-  const spec = engine.resolvePaperSpec({
+  const spec = engine.specFromProfile({
     profile: null,
+    overlay,
     discipline: testCase.discipline,
     workType: testCase.workType,
     topic: testCase.title,
     // Isti ulazi kao u engineu: izbor studenta i rad bez priloženih podataka; bez toga specifikacija i uputa mjere dva rada.
     research: testCase.research ?? null,
-    hasData: false,
-    level: engine.DEFAULT_LEVEL[testCase.workType],
-    metaCitation: testCase.citationStyle || overlay?.citation,
-    overlayStructure: overlay?.structure?.[testCase.workType],
-    overlayWords: overlay?.wordRange?.[testCase.workType] ?? null,
-    overlayMinSources: overlay?.minSources?.[testCase.workType] ?? null,
+    citationStyle: testCase.citationStyle,
   })
   const expect = testCase.expect ?? {}
   if (expect.citationKey) check(out, 'spec: citatni dijalekt', spec.citation.key === expect.citationKey, `očekivano ${expect.citationKey}, dobiveno ${spec.citation.key}`)

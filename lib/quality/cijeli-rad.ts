@@ -5,19 +5,19 @@
 import { Packer } from 'docx'
 import mammoth from 'mammoth'
 
-import { writeCheckedChapter } from '../../app/pisi/components/live-writing/checked-chapter'
+import { writeCheckedChapter } from '../writing/checked-chapter'
+import { chapterCheckContext, previousChapterFor } from '../writing/rules'
 import { splitAnswerNotes } from '../academic/answer-notes'
 import { resolveDocumentFormat, type DocumentFacts } from '../academic/document-format'
 import { evaluatePlanGate, approvePlan } from '../academic/plan-gate'
 import { sectionRole } from '../academic/section-roles'
 import { workLanguage } from '../academic/work-language'
-import { priorChapterText, worstCategory } from '../agents/autopilot-checks'
+import { worstCategory } from '../agents/autopilot-checks'
 import { manuscriptCitationStyle } from '../academic/citation-style'
 import type { EvidenceSnapshot, WritingTask, WritingTaskContext } from '../manuscript/ai-task-contract'
 import { inlineFootnotes } from '../manuscript/footnote-citations'
-import { priorFootnotes } from '../manuscript/footnotes'
 import { manuscriptSnapshot } from '../manuscript/ai-task-client'
-import { applyPlanToManuscript, chapterSectionsToWrite, disciplineFor, parseAuditResponse, parsePlan, planTotalPages, summarySectionsToWrite, type AutopilotPlan } from '../manuscript/autopilot'
+import { applyPlanToManuscript, chapterSectionsToWrite, parseAuditResponse, parsePlan, planTotalPages, summarySectionsToWrite, type AutopilotPlan } from '../manuscript/autopilot'
 import { checkCitationsInParts } from '../manuscript/citation-chunks'
 import { parseCitationCheckResponse, scanChapterCitations } from '../manuscript/citation-check'
 import { buildManuscriptDocument, stripHeadingNumber } from '../manuscript/docx-document'
@@ -153,9 +153,8 @@ export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkRe
   let previousChapter: { title: string; text: string } | null = null
   for (const section of chapterSectionsToWrite(manuscript)) {
     const result = await writeCheckedChapter({
-      section, plan, previousChapter, evidence: testEvidence, fullTextIds: testSources.map((source) => source.id), sources: manuscript.sources, proposed: { ...proposed }, citationStyle,
-      priorFootnotes: priorFootnotes(manuscript.sections, section.id, proposed), priorText: priorChapterText(manuscript.sections, section.id, proposed),
-      discipline: disciplineFor(manuscript, engine.profile), isFatal: () => true, show: () => {}, stream: ask,
+      section, plan, previousChapter, evidence: testEvidence, fullTextIds: testSources.map((source) => source.id), proposed: { ...proposed }, citationStyle,
+      ...chapterCheckContext({ manuscript, sectionId: section.id, drafts: proposed, profile: engine.profile }), isFatal: () => true, show: () => {}, stream: ask,
     })
     if (result.kind !== 'done' || !result.text.trim()) { problems.push(`poglavlje "${section.title}" nije napisano (${result.kind === 'needs_author' ? result.checks.questions.join(' ') : result.kind === 'partial' ? String(result.error) : result.kind})`); continue }
     if (worstCategory(result.checks.hard)) problems.push(`poglavlje "${section.title}" staje: ${result.checks.hard.map((item) => item.message).join('; ')}`)
@@ -164,7 +163,7 @@ export async function writeWholeWork(input: WholeWorkInput): Promise<WholeWorkRe
     const checked = await checkCitationsInParts(result.text, (chapterText) => ask({ kind: 'citation_check', sectionId: section.id }, { chapterText }))
     if (!checked.ok || !parseCitationCheckResponse(checked.raw, result.text).ok) problems.push(`provjera citata "${section.title}" nije čitljiva`)
     proposed[section.id] = result.text
-    previousChapter = { title: section.title, text: result.text.slice(-1_400) }
+    previousChapter = previousChapterFor(section.title, result.text)
   }
 
   // 3. Sažeci, završni pregled i izjava.

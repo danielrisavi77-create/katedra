@@ -49,11 +49,11 @@ import {
 } from '../manuscript/autopilot'
 import { mergeCitationCheckOutputs } from '../manuscript/citation-chunks'
 import { reviewCitationCheck } from '../manuscript/citation-review'
-import { priorFootnotes } from '../manuscript/footnotes'
+import { chapterCheckContext, previousChapterFor } from '../writing/rules'
 import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
 import { isPlanApproved, planEvidenceEstimate } from '../academic/plan-gate'
 import {
-  acceptFix, acceptRevision, priorChapterText, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
+  acceptFix, acceptRevision, coverageBlocks, lengthFindings, shortChapterFindings, REVISION_NOT_FINISHED, revisionRemainder, draftParts, isAutopilotChecks, revisionPlan, fixFindings, fixUnit, previousPartTail, rewriteReasons,
   measureCoverage, runChapterChecks, stitchParts, summarizeChecks, worstCategory, type AutopilotChecksV1, type CoverageState, type DraftPart,
 } from './autopilot-checks'
 import { repairServerChapter, type ServerRepair } from './autopilot-source-repair'
@@ -90,7 +90,6 @@ export const AUTOPILOT_PIPELINE_VERSION = 2
 export const AUTOPILOT_PROVIDER = SERVER_AUTOPILOT_PROVIDER
 /** Najvise sekcija u jednom runu (create_agent_run prima do 100; vise od ovoga nije rad nego greska). */
 export const AUTOPILOT_MAX_SECTIONS = 60
-const PREVIOUS_CHAPTER_TAIL = 1_400
 const AUDIT_EMPTY = `${AUDIT_JSON_OPEN}{"findings":[],"summary":"Nema teksta za pregled."}${AUDIT_JSON_CLOSE}`
 const MAX_BILLING_REQUEST_ID_LENGTH = 100
 
@@ -369,7 +368,7 @@ export function planAutopilotStep(step: Pick<AgentStepRecord, 'agent' | 'section
       const evidence = autopilotEvidence(spec, sectionId)
       return model({ kind: 'chapter_draft', sectionId }, {
         plan: spec.plan,
-        previousChapter: previous && previousSection ? { title: previousSection.title, text: previous.text.slice(-PREVIOUS_CHAPTER_TAIL) } : null,
+        previousChapter: previous && previousSection ? previousChapterFor(previousSection.title, previous.text) : null,
         // Ranija poglavlja: engine iz njih vadi rezultate, tablice i odluke (carry-over.ts), a pisac vidi samo kraj prethodnog.
         ...(Object.keys(proposed).length ? { proposed } : {}),
         // Bez odlomaka kontekst ostaje istog oblika kao prije (isti payload, isti oporavak starih runova).
@@ -1049,13 +1048,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
 
     const citationStyle = citationStyleOf(input.manuscript, engine)
     // Fusnote ranijih poglavlja (spremljene ili napisane u ovom runu) i izvori rada za provjeru bilježaka.
-    const footnoteContext = {
-      priorFootnotes: priorFootnotes(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
-      priorText: priorChapterText(input.manuscript.sections, section.id, Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text]))),
-      sources: input.manuscript.sources,
-      studentData: input.manuscript.meta?.studentData,
-      discipline: disciplineFor(input.manuscript, engine.profile),
-    }
+    const footnoteContext = chapterCheckContext({ manuscript: input.manuscript, sectionId: section.id, drafts: Object.fromEntries(deliveredBefore.map((item) => [item.sectionId, item.text])), profile: engine.profile })
     let checked = runChapterChecks({ text, section, plan: input.spec.plan, parts: written, coverage, citationStyle, ...footnoteContext })
     let fix: AutopilotChecksV1['fix'] = null
     // Najvise jedan ciljani mehanicki popravak (pravilo 2: mehanicko), i samo kad nema strukturnog ni autorova nalaza.

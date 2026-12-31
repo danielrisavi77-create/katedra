@@ -9,12 +9,12 @@
 import {
   acceptFix, acceptRevision, coverageBlocks, draftParts, revisionPlan, revisionRemainder, fixFindings, fixUnit, measureCoverage, previousPartTail, rewriteReasons, runChapterChecks, stitchParts,
   summarizeChecks, worstCategory, MAX_CHECK_ATTEMPTS, type AutopilotChecksV1, type CoverageState, type DraftPart,
-} from '../../../../lib/agents/autopilot-checks'
-import { mergeAnswerNotes, splitAnswerNotes } from '../../../../lib/academic/answer-notes'
-import type { DisciplineId } from '../../../../lib/academic/disciplines'
-import type { WritingTask, WritingTaskContext } from '../../../../lib/manuscript/ai-task-contract'
-import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
-import type { ManuscriptMetaV1, ManuscriptSectionV1, ManuscriptSourceV1 } from '../../../../lib/manuscript/types'
+} from '../agents/autopilot-checks'
+import { mergeAnswerNotes, splitAnswerNotes } from '../academic/answer-notes'
+import type { DisciplineId } from '../academic/disciplines'
+import type { WritingTask, WritingTaskContext } from '../manuscript/ai-task-contract'
+import type { AutopilotPlan } from '../manuscript/autopilot'
+import type { ManuscriptMetaV1, ManuscriptSectionV1, ManuscriptSourceV1 } from '../manuscript/types'
 
 export type ChapterStream = (task: WritingTask, context: Omit<WritingTaskContext, 'manuscript'>, onText: (full: string) => void) => Promise<string>
 

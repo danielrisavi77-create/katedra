@@ -10,15 +10,15 @@ import { screenSourcesTask, streamAiTask } from '../../../../lib/manuscript/ai-t
 import { sourcesForAi, type SourceScreeningUpdate } from '../../../../lib/manuscript/source-verdict'
 import { citationEvidence, citationParts } from '../../../../lib/evidence/citation-evidence'
 import { createEvidenceStore, type EvidenceStore } from '../../../../lib/evidence/store'
-import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from './source-stage'
+import { chapterEvidence, planStepEvidence, readSourceIds, runSourceStage, serverRunEvidence, SOURCE_GRACE_MS } from '../../../../lib/writing/source-stage'
 import { discoverTopic } from '../../../../lib/manuscript/source-discovery'
 import { splitAnswerNotes } from '../../../../lib/academic/answer-notes'
 import { ChatStreamError, readBudgetHeaders, readMinSourcesHeader, readResearchHeaders } from '../../../../lib/manuscript/chat-stream'
 import type { StudioBudget } from './live-writing-studio'
-import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, disciplineFor, fallbackPlan, parsePlan, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
+import { applyPlanToManuscript, assembleBody, attachPlanToSections, buildAssumptions, aiStatementNeed, chapterSectionsToWrite, parsePlanLoose, planApplicability, summarySectionsToWrite } from '../../../../lib/manuscript/autopilot'
 import { explainLength } from '../../../../lib/academic/requested-length'
 import { approvalBlocks, approvePlan as approvedPlanFor, isPlanApproved, researchKindMismatch } from '../../../../lib/academic/plan-gate'
-import { citedShortfall, planConsistency, unreachableMinimum } from '../../../../lib/academic/plan-consistency'
+import { citedShortfall } from '../../../../lib/academic/plan-consistency'
 import { mergeFindings, parseCitationCheckResponse, scanChapterCitations } from '../../../../lib/manuscript/citation-check'
 import { ownNumbers } from '../../../../lib/empirical/data/check'
 import { checkCitationsInParts } from '../../../../lib/manuscript/citation-chunks'
@@ -26,7 +26,6 @@ import { reviewCitationCheck } from '../../../../lib/manuscript/citation-review'
 import { manuscriptCitationStyle } from '../../../../lib/academic/citation-style'
 import { loadCitationLayer, loadProfileHint } from '../../../../lib/academic/profile-hint-client'
 import { createLiveSession, isChapterTask, liveReducer, nextPendingTaskId, sessionDrafts, undecidedChapterIds, type LiveErrorKind, type LiveSession, type LiveTask } from '../../../../lib/manuscript/live-writing'
-import { priorFootnotes } from '../../../../lib/manuscript/footnotes'
 import { parseAcademicPolicyBlock, type AcademicPolicyBlock } from '../../../../lib/academic-suite/mentor-permission-client'
 import { sectionRole } from '../../../../lib/academic/section-roles'
 import { countDocumentWords } from '../../../../lib/manuscript/model'
@@ -34,16 +33,16 @@ import type { AutopilotPlan } from '../../../../lib/manuscript/autopilot'
 import type { LegacyWorkType, ManuscriptSectionV1, ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
 import type { LiveAcceptanceItem } from '../../../../lib/manuscript/live-acceptance'
 import { useServerAutopilotLink, type ServerStartOutcome } from './use-server-autopilot'
-import { writeCheckedRounds } from './checked-chapter'
-import { fixAuditFindings, reviewWholePaper } from './final-review-step'
-import { repairChapterSources } from './source-repair-step'
+import { writeCheckedRounds } from '../../../../lib/writing/checked-chapter'
+import { chapterCheckContext, MAX_PLAN_REVISIONS, planFromAnswer, planSignals, previousChapterFor } from '../../../../lib/writing/rules'
+import { fixAuditFindings, reviewWholePaper } from '../../../../lib/writing/final-review-step'
+import { repairChapterSources } from '../../../../lib/writing/source-repair-step'
 import { useLiveSessionKeeper } from './use-live-session-keeper'
 import { writingBasis, type LiveSessionStore } from '../../../../lib/manuscript/live-session-store'
-import { MAX_CHECK_ATTEMPTS, priorChapterText } from '../../../../lib/agents/autopilot-checks'
+import { MAX_CHECK_ATTEMPTS } from '../../../../lib/agents/autopilot-checks'
 
 const HOLD_MS = 450
 /** Najviše promjena plana (svaka je plaćeni poziv modela) u jednom pokretanju. */
-const MAX_PLAN_REVISIONS = 5
 
 /**
  * Plan čeka studentovu izričitu odluku (odluka vlasnika 2026-12-12, katedra-pkg plan.md §4): nema
@@ -427,16 +426,14 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
                 apply({ type: 'set_plan', plan: previousPlan, streaming: false })
                 return
               }
-              const parsed = parsePlan(raw, { workType: manuscript.workType, profile, requestedLength: manuscript.meta.requestedLength })
-              const built = parsed.ok ? parsed.plan : fallbackPlan(manuscript, profile)
               // Plan pamti za koju je vrstu istraživanja izgrađen: druga vrsta znači drugu strukturu, pa i novi plan.
-              drafted = { ...built, ...(research ? { research } : {}), ...(minSources ? { minSources } : {}) }
+              drafted = planFromAnswer(raw, { manuscript, profile, research, minSources })
             }
             apply({ type: 'set_plan', plan: drafted, streaming: false, basis: writingBasis(manuscript) })
             const blocks = approvalBlocks(drafted, manuscript.workType)
             // Savjet uz plan, ne uvjet odobrenja: student vidi što se isplati promijeniti prije pisanja.
-            const consistency = { meta: manuscript.meta, sources: sourcesForAi(manuscript), fullTextIds: new Set(planEvidence.map((item) => item.sourceId)), minCited: drafted.minSources ?? profile?.minReferences }
-            const signals = [...planConsistency(drafted, consistency), ...[unreachableMinimum(drafted, consistency)].filter((item): item is string => item !== null)]
+            const found = planSignals(drafted, { meta: manuscript.meta, sources: sourcesForAi(manuscript), evidence: planEvidence, profile })
+            const signals = [...found.consistency, ...found.unreachable]
             apply({ type: 'set_activity', taskId: task.id, activity: !blocks.length
               ? 'Plan čeka tvoje odobrenje. Pisanje počinje tek kad ga odobriš; prije toga ga možeš promijeniti.' + (signals.length ? ` Prije odobrenja pogledaj: ${signals.join(' ')}` : '')
               : 'Plan još ne može biti odobren (razlozi su uz plan). Promijeni ga pa ga odobri.' })
@@ -601,7 +598,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         // popravak. Blokirajući nalaz traži novi nacrt, najviše tri pokušaja (deadlock guard), pa pisanje staje.
         if (task.kind === 'chapter' && section) {
           const previous = sessionRef.current.tasks.filter((item) => item.kind === 'chapter' && item.id !== task.id && sessionRef.current.chapters[item.id]?.text && sessionRef.current.chapters[item.id].decision !== 'rejected').slice(-1)[0]
-          const previousChapter = previous ? { title: previous.title, text: sessionRef.current.chapters[previous.id].text.slice(-1400) } : null
+          const previousChapter = previous ? previousChapterFor(previous.title, sessionRef.current.chapters[previous.id].text) : null
           // Odlomci punog teksta izvora s popisa (dohvaćeni OA ili studentovi PDF-ovi), unutar granica zahtjeva.
           const evidence = await chapterEvidence(evidenceStore(), manuscript, sectionId, plan)
           const fullTextIds = await readSourceIds(evidenceStore(), manuscript)
@@ -614,15 +611,13 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           const citationStyle = manuscriptCitationStyle(manuscript.meta, profile, citationLayer).key
           const basis = writingBasis(manuscript, citationStyle)
           const done = sessionRef.current.chapters[task.id]?.parts?.filter((part) => part.basis === basis)
+          const drafts = sessionDrafts(sessionRef.current, task.id)
           const isFatal = (error: unknown) => aborted(error) || classifyChatError(error).kind !== 'generic'
           let delivered = false
           try {
             const result = await writeCheckedRounds({
-              section, plan, previousChapter, evidence, fullTextIds, sources: manuscript.sources, studentData: manuscript.meta?.studentData, citationStyle, isFatal, done,
-              priorFootnotes: priorFootnotes(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-              priorText: priorChapterText(manuscript.sections, sectionId, sessionDrafts(sessionRef.current, task.id)),
-              proposed: sessionDrafts(sessionRef.current, task.id),
-              discipline: disciplineFor(manuscript, profile),
+              section, plan, previousChapter, evidence, fullTextIds, citationStyle, isFatal, done, proposed: drafts,
+              ...chapterCheckContext({ manuscript, sectionId, drafts, profile }),
               onPart: (part) => apply({ type: 'set_part', taskId: task.id, part: { ...part, basis } }),
               show: (text) => apply({ type: 'set_text', taskId: task.id, text }),
               stream: (request, context, onText) => streamAiTask({

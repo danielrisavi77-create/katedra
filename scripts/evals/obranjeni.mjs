@@ -130,8 +130,6 @@ async function main() {
   if (fileMode && client) { console.error('--provider=datoteke i --client se isključuju.'); process.exit(2) }
   const available = list(opt('available')) ?? ['anthropic']
   const fileProvider = fileMode ? lib.createFileProvider({ outDir, constants: lib.extractRouteConstants(readFileSync(join(ROOT, 'app/api/chat/route.js'), 'utf8')), available }) : null
-  // Granica promjena plana iz studija (MAX_PLAN_REVISIONS), ne vlastiti broj.
-  const maxPlanRevisions = fileMode ? lib.extractPlanRevisionLimit(readFileSync(join(ROOT, 'app/pisi/components/live-writing/use-chat-live-writing.ts'), 'utf8')) : null
   const filePicks = fileMode ? { writer: lib.routerPick('writing', available).model, judge: lib.routerPick('final_review', available).model } : null
 
   // Procjena troska
@@ -169,7 +167,7 @@ async function main() {
     let usd = 0
 
     if (fileMode) {
-      const fe = await runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate: estimateOf(c).usd, izvoriDir: opt('izvori') ? resolve(ROOT, opt('izvori')) : null, fullTextMax: Number(opt('puni-tekst', String(lib.BENCHMARK_FULLTEXT_MAX))), maxPlanRevisions, started })
+      const fe = await runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate: estimateOf(c).usd, izvoriDir: opt('izvori') ? resolve(ROOT, opt('izvori')) : null, fullTextMax: Number(opt('puni-tekst', String(lib.BENCHMARK_FULLTEXT_MAX))), started })
       if (fe.stop) { stopped = true; entries.push(fe.entry); continue }
       if (fe.outcome) { push(outcomes, c.profileId, fe.outcome); writeFileSync(caseFile, JSON.stringify({ entry: fe.entry, outcome: fe.outcome }, null, 1)) }
       entries.push(fe.entry)
@@ -285,7 +283,7 @@ function priceOf(lib, model, usage) {
   return spec && usage ? lib.costUsd(spec, usage) : 0
 }
 
-async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate, izvoriDir, fullTextMax, maxPlanRevisions, started }) {
+async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, originalsDir, manuscriptsDir, profile, guard, estimate, izvoriDir, fullTextMax, started }) {
   const pending = (reason, steps) => ({ entry: { ...entry, status: 'ceka', reason, pending: steps } })
   const fresh = !existsSync(join(outDir, 'zahtjevi', c.id))
   if (fresh && !guard.canStart(estimate)) return { stop: true, entry: { ...entry, status: 'zaustavljeno', reason: 'proračun iscrpljen; pokreni ponovno za nastavak' } }
@@ -320,7 +318,7 @@ async function runFiles({ lib, c, spec, exclusion, entry, fileProvider, outDir, 
     const fullText = await caseFullText({ lib, c, kept, outDir, max: Number.isFinite(fullTextMax) && fullTextMax >= 0 ? fullTextMax : lib.BENCHMARK_FULLTEXT_MAX })
     entry.fullText = fullText.report
     const queries = found.result?.queries ?? stored?.queries ?? []
-    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', profileId: c.profileId, institution: c.faculty, program: c.programme, citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, sources, { records: fullText.records, queries }, { maxPlanRevisions, repairTextChanges: flag('popravak-teksta') })
+    const paper = await lib.runKatedraPaper(fileProvider, { id: c.id, title: c.title, topic: c.topic, researchQuestion: c.researchQuestion, workType: c.workType, unitId: profile?.unitId ?? '', profileId: c.profileId, institution: c.faculty, program: c.programme, citationStyle: c.citationStyle, wordCount: c.wordCount, studentData: c.studentData, profileHint: profile ? lib.packProfileHintOf(profile) : null }, sources, { records: fullText.records, queries }, { repairTextChanges: flag('popravak-teksta') })
     entry.fullText = { ...fullText.report, passagesPerChapter: paper.evidencePassages }
     // Tijek kao u produkciji: PLAN GATE, (simulirano) odobrenje, poglavlja s provjerama i popravkom.
     entry.plan = paper.plan

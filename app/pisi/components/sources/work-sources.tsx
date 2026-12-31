@@ -13,7 +13,7 @@ import {
   type SourceScreeningUpdate,
 } from '../../../../lib/manuscript/source-verdict'
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../../../../lib/manuscript/types'
-import { screenWorkSources, workScreeningNote, type ScreenCallResult } from '../live-writing/source-stage'
+import { screenWorkSources, workScreeningNote, type ScreenCallResult } from '../../../../lib/writing/source-stage'
 import { SourceFullTextActions } from './source-full-text-actions'
 import './work-sources.css'
 

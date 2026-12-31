@@ -5,10 +5,10 @@ import { withStudentData } from '../../academic/data-need'
 import { hasStudentData, type StudentDataV1 } from '../../empirical/data/student-data'
 import type { ManuscriptV1 } from '../../manuscript/types'
 import type { DisciplineId } from '../../academic/disciplines'
-import { DEFAULT_LEVEL } from '../../agents/doctrine'
 import { packProfileHintOf, type PackProfile } from '../../agents/pack-profile.server'
 import { resolveFacultyOverlay } from '../../server/writing-engine/faculties'
-import { resolvePaperSpec, type PaperSpec } from '../../server/writing-engine/paper-spec'
+import { specFromProfile } from '../../server/writing-engine'
+import type { PaperSpec } from '../../server/writing-engine/paper-spec'
 import type { ObranjeniCase } from './case'
 
 /** Ulazi koje produkcija (specForManuscript) ima iz rukopisa, a slučaj ih nema u metapodacima: prosljeđuje ih pozivatelj. */
@@ -27,9 +27,9 @@ export interface CaseSpecExtras {
 export const caseStudyText = (c: Partial<Pick<ObranjeniCase, 'profileId' | 'programme'>>): string => `${c.profileId ?? ''} ${c.programme ?? ''}`.trim()
 
 export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'topic' | 'citationStyle'> & Partial<Pick<ObranjeniCase, 'title' | 'researchQuestion' | 'profileId' | 'programme' | 'wordCount'>>, profile?: PackProfile | null, extras: CaseSpecExtras = {}): PaperSpec {
-  const overlay = resolveFacultyOverlay({ unitId: profile?.unitId ?? '' })
-  return resolvePaperSpec({
+  return specFromProfile({
     profile: profile ? packProfileHintOf(profile) : null,
+    overlay: resolveFacultyOverlay({ unitId: profile?.unitId ?? '' }),
     discipline: c.discipline as DisciplineId,
     workType: c.workType,
     topic: c.topic,
@@ -41,12 +41,8 @@ export function caseSpec(c: Pick<ObranjeniCase, 'discipline' | 'workType' | 'top
     studyText: caseStudyText(c) || null,
     outline: extras.outline ?? null,
     concepts: extras.concepts ?? null,
-    level: DEFAULT_LEVEL[c.workType],
-    metaCitation: c.citationStyle || overlay?.citation,
-    overlayStructure: overlay?.structure?.[c.workType],
+    citationStyle: c.citationStyle,
     requestedWords: c.wordCount ?? null,
-    overlayWords: overlay?.wordRange?.[c.workType] ?? null,
-    overlayMinSources: overlay?.minSources?.[c.workType] ?? null,
   })
 }
 

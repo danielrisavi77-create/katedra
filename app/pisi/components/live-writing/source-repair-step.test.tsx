@@ -9,7 +9,7 @@ import { createManuscript, createSection } from '../../../../lib/manuscript/mode
 import { sourceRepairViews } from '../../../../lib/manuscript/source-repair/view'
 import type { ManuscriptV1 } from '../../../../lib/manuscript/types'
 import { skipStudioHold } from '../../../../test/short-pacing'
-import { repairChapterSources } from './source-repair-step'
+import { repairChapterSources } from '../../../../lib/writing/source-repair-step'
 import { json, routeFetch, screenedTestSource, screenStream, streamOf, useApprovedPlan, type TaskBody } from './test-fetch'
 import { useChatLiveWriting } from './use-chat-live-writing'
 
