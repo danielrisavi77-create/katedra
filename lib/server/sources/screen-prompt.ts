@@ -12,6 +12,8 @@ export const SCREEN_STEP = 'probir'
 /** Prepoznatljivi retci upute (simulirani provider na stagingu prepoznaje zadatak po njima). */
 export const SCREEN_TASK_LINE = 'Zadatak: za SVAKI dani kandidat (id) odluči je li relevantan za temu i istraživačko pitanje rada.'
 export const CONCEPT_TASK_LINE = 'Zadatak: iz teme i istraživačkog pitanja izdvoji 2 do 6 POJMOVA koji nose temu (struka, pojava, metoda, slučaj), svaki s hrvatskim i engleskim oblikom kakav se koristi u znanstvenoj literaturi.'
+/** Bez ove upute model zna svih 40 kandidata ocijeniti dvaput, prvo u razmisljanju: 10.000 do 15.400 tokena umjesto oko 2.900 (2027-01-01). */
+export const SCREEN_DIRECT_LINE = 'Ocijeni svakog kandidata jednom, redom po popisu, bez razmatranja unaprijed i ponovne provjere.'
 /** Sazetak po kandidatu (znakova): dovoljno za presudu, malo za trosak. */
 export const SCREEN_ABSTRACT_CHARS = 500
 /**
@@ -44,18 +46,19 @@ export interface ScreenPrompt { system: string; messages: Array<{ role: 'user'; 
 
 export function buildScreenPrompt(request: ScreenRequest): ScreenPrompt {
   const system = [
-    'Ti si pomoćnik za probir literature za akademski rad. Ne pišeš tekst rada i ne predlažeš nove izvore.',
+    'Ti si pomoćnik za probir literature za akademski rad. Ne pišeš rad i ne predlažeš nove izvore.',
     DATA_RULE,
     SCREEN_TASK_LINE,
     '"da": izvor izravno nosi dio rada (teorijski okvir, pojam teme, slučaj ili pravni okvir koji tema imenuje). "mozda": dodiruje temu, ali nije jasno nosi li ijedan dio rada. "ne": druga tema ili samo opća riječ iz teme.',
     'Izravan je i rad o istoj pojavi u istoj regiji ili populaciji kao pitanje, iako ne ponavlja pitanje ni sve pojmove teme ("da"); druga regija, populacija ili pojava nije; ako je ipak "mozda", razlog sadrži izraz "druga regija", "druga populacija" ili "drugi jezik".',
     'Knjiga ili poglavlje koje cijelo obrađuje glavni pojam teme nosi teorijski okvir ("da").',
-    '"mozda" znači "moguće korisno", ne "odbaci": koristi ga kad izvor dodiruje temu pa ga student može uvrstiti nakon provjere; "ne" je samo za drugu temu. Budi strog s "da": dodijeli ga samo kad izvor izravno nosi dio rada. Rad o drugoj politici, zemlji ili pojavi koji samo spominje pojam teme je "ne".',
+    '"mozda" znači "moguće korisno", ne "odbaci": student ga može uvrstiti nakon provjere. Budi strog s "da". Rad o drugoj politici, zemlji ili pojavi koji samo spominje pojam teme je "ne".',
     'Kandidat s poljem "temeljno_djelo": true je temeljno djelo (klasik koji citiraju najcitiraniji radovi o pojmu teme). Za njega NE vrijedi vremenski prozor iz kriterija uključivanja (npr. "zadnjih N godina"): klasici su dopušteni kad su opravdani. Ocijeni ga samo po tome nosi li teorijski okvir ili pojam teme; starost nikad nije razlog za "mozda" ili "ne".',
     'Svaki kandidat nosi bibliografske podatke: "autori" (prva tri prezimena + "i sur."/"et al."), "izdanje" (časopis ili nakladnik), "vrsta" (članak, knjiga, poglavlje, pravni_akt, ocjenski_rad i sl.), "doi": true kad ga ima i "jezik". Kriteriji o autoru, godini, nakladniku ili časopisu primjenjuju se samo na ta polja. Vrijednost null znači da registar podatak nema: to je "mozda", nikad "ne" samo zbog toga. Kandidat bez autora je "ne" samo kad nije pravni akt ni službeni ili institucionalni dokument (zakoni, uredbe, direktive, presude i službeni dokumenti EU imaju institucionalno autorstvo, pa za njih nedostatak osobe-autora nije razlog za "ne"). Studentov ocjenski rad nije razlog za "ne" ako kriteriji to ne zabranjuju.',
     'Vremenski prozor iz kriterija uključivanja NIKAD sam nije razlog za "ne". Stariji rad koji je temeljno djelo (oznaka "temeljno_djelo", velika "citiranost" ili izvorni iskaz teorije koju tema imenuje, npr. Moravcsik 1993 za liberalni intergovernmentalizam) a relevantan je za temu je "da" s razlogom koji imenuje teoriju. Stariji relevantan rad koji nije očito temeljan je "mozda" uz razlog. "ne" je samo za nerelevantnost (druga tema) ili izvor bez autora koji nije pravni ni službeni dokument (v. gore); u razlogu "ne" nikad ne navodi starost ni vremenski prozor.',
     'Razlog (najviše 20 riječi, hrvatski) imenuje dio rada koji izvor nosi, jednim od zadanih pojmova teme ili dijelom pitanja, npr. "teorijski okvir: intergovernmentalizam" ili "pravni okvir: odlučivanje u ZVSP-u".',
     ...(request.discipline === 'pravo' ? LEGAL_SCREEN_LINES : []),
+    SCREEN_DIRECT_LINE,
     'Odgovori ISKLJUČIVO JSON-om oblika {"ocjene":[{"id":"...","ocjena":"da|mozda|ne","razlog":"..."}]}, bez ikakvog drugog teksta.',
   ].join('\n')
   const items = request.items.map((i) => JSON.stringify({ id: i.id, naslov: i.title, godina: i.year, autori: i.authors || null, izdanje: i.venue || null, ...(i.type && SCREEN_TYPE_LABEL[i.type as ScreenSourceType] ? { vrsta: SCREEN_TYPE_LABEL[i.type as ScreenSourceType] } : {}), ...(i.doi ? { doi: true } : {}), ...(i.language ? { jezik: i.language } : {}), ...(i.foundational ? { temeljno_djelo: true } : {}), ...(i.citedBy && i.citedBy > 0 ? { citiranost: i.citedBy } : {}), sazetak: (i.abstract ?? '').slice(0, SCREEN_ABSTRACT_CHARS) || null })).join('\n')

@@ -10,7 +10,7 @@ import { applyExclusion, type SourceExclusion } from '../../server/sources/exclu
 import { gatherPool, measureQuotas, QUOTA_ADVICE, quotaNeeds, screenItems, selectFromPool, type DiscoverOptions, type DiscoverPool, type DiscoverResult } from '../../server/sources/discover'
 import { inclusionWithStudyLanguages, studyLanguages } from '../../server/sources/study-language'
 import { screenCandidates, screenItemOf } from '../../server/sources/screen'
-import { THINKING_RESERVE_TOKENS } from '../../server/writing-engine/output-cap'
+import { SCREEN_THINKING_RESERVE_TOKENS, THINKING_RESERVE_TOKENS } from '../../server/writing-engine/output-cap'
 import { SCREEN_BATCH } from '../../manuscript/source-verdict'
 import { buildConceptPrompt, buildScreenPrompt, parseConceptAnswer, parseScreenAnswer, SCREEN_ROLE, SCREEN_STEP } from '../../server/sources/screen-prompt'
 import { SCREEN_REASON_MIN, type ScreenAnswerRow } from '../../manuscript/source-screening'
@@ -155,7 +155,7 @@ export async function runDiscoveryStep(input: DiscoveryInput): Promise<Discovery
         const batch = items.slice(at, at + SCREEN_BATCH)
         const step = at ? `${SCREEN_STEP}-${at / SCREEN_BATCH + 1}` : SCREEN_STEP
         const prompt = buildScreenPrompt({ ...info, items: batch.map(screenItemOf) })
-        const ask = provider.call({ caseId: testCase.id, step, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens + THINKING_RESERVE_TOKENS, effort: 'low' })
+        const ask = provider.call({ caseId: testCase.id, step, role: SCREEN_ROLE, messages: prompt.messages, system: prompt.system, maxOutputTokens: prompt.maxOutputTokens + SCREEN_THINKING_RESERVE_TOKENS, effort: 'low' })
         if (ask.status === 'ceka') { pending.push(step); continue }
         asks.push(ask)
         // Presude bez potpisa (vidi zaglavlje): ista odluka kao na serveru, ne cita se nikakav kljuc.

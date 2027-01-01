@@ -577,9 +577,13 @@ export const PART_MAX_MS = 150_000
 export const PART_MIN_MS = PART_MAX_MS
 
 export class AutopilotStepDeferredError extends AgentBillingReconciliationError {
-  constructor() {
+  override readonly plannedPause: boolean
+
+  /** `planned` je istina samo kad dio ne stane u lease; pad modela ili pravila ostaje vidljiv rasporedivacu. */
+  constructor(planned = true) {
     super('Sljedeći dio poglavlja ne stane u ostatak leasea; korak se nastavlja na istom pokušaju bez nove naplate gotovih dijelova.', 'released')
     this.name = 'AutopilotStepDeferredError'
+    this.plannedPause = planned
   }
 }
 
@@ -1049,7 +1053,7 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
             paid += 1
           }
           const rulesUnavailable = error instanceof FacultyRulesUnavailableError
-          if (rulesUnavailable && paid && lastPaidAt !== null && now() - lastPaidAt < AUTOPILOT_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError()
+          if (rulesUnavailable && paid && lastPaidAt !== null && now() - lastPaidAt < AUTOPILOT_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError(false)
           if (!paid || error instanceof AgentBillingReconciliationError) throw error
           stopped = true
           const reason = error instanceof AgentStepBlockedError ? error.message : rulesUnavailable ? RULES_UNAVAILABLE_PARTIAL : 'AI poziv nije uspio'
@@ -1161,13 +1165,13 @@ export function createAutopilotExecutor(input: AutopilotExecutorInput) {
         if (evaluation.state === 'blocked') throw new AcademicPolicyBlockedError(policyBlockFact(evaluation))
         if (evaluation.state !== 'allowed') {
           if (last === null) throw new FacultyRulesUnavailableError()
-          if (now() - Date.parse(last) < WHOLE_PAPER_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError()
+          if (now() - Date.parse(last) < WHOLE_PAPER_RULES_DEFERRAL_MAX_MS) throw new AutopilotStepDeferredError(false)
           throw new AgentStepBlockedError('provider_capability_unavailable', RULES_UNAVAILABLE_PARTIAL)
         }
         if (remainingMs() < WHOLE_PAPER_TURN_MIN_MS) throw new AutopilotStepDeferredError()
         started = true
       },
-      defer: () => new AutopilotStepDeferredError(),
+      defer: () => new AutopilotStepDeferredError(false),
     })
     const text = paperChapter(paper, step.sectionId)
     const notice = !started && (await policy()).state === 'blocked' ? { policyNotice: { kind: 'produced_before_policy_block' as const, message: PRODUCED_BEFORE_POLICY_BLOCK } } : {}

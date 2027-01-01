@@ -36,6 +36,15 @@ export function hasProductCapability(tier: ProductTier, capability: ProjectCapab
   return PRODUCT_CAPABILITIES[tier].includes(capability)
 }
 
+/**
+ * Nacin rada pod kojim se autopilot biljezi. Baza (enforce_katedra_agent_scope) `autonomous` prima samo za Passove s
+ * mogucnoscu `autonomous_run`; seminarski je nema, a pisanje po planu koji je student odobrio smije (`full_generation`),
+ * pa se ondje biljezi kao `accelerated`: sadrzajnu odluku, plan, student je donio sam.
+ */
+export function autopilotRunMode(tier: ProductTier): 'autonomous' | 'accelerated' {
+  return hasProductCapability(tier, 'autonomous_run') ? 'autonomous' : 'accelerated'
+}
+
 export type CapabilityDecision =
   | { allowed: true; tier: ProductTier; projectId: string; adminOverride?: boolean; unlimited?: boolean }
   | {

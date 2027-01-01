@@ -40,7 +40,7 @@ import { type PaperSpecInput, resolvePaperSpec, specSectionFor, type PaperSpec }
 import { REVIEW_SECTIONS } from './paper-spec/tables'
 import { requestedWords } from '../../academic/requested-length'
 import { foreignAbstractLanguage } from './foreign-abstract'
-import { BASE_OUTPUT_TOKENS, MAX_SIZED_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, sizedOutputTokens, withThinkingReserve } from './output-cap'
+import { BASE_OUTPUT_TOKENS, MAX_SIZED_OUTPUT_TOKENS, PLAN_RANGE_FACTOR, SCREEN_THINKING_RESERVE_TOKENS, sizedOutputTokens, withThinkingReserve } from './output-cap'
 import { resolveFacultyOverlay, type FacultyOverlay } from './faculties'
 import { buildSourceRepairPrompt, sourceRepairOutputTokens } from './source-repair'
 import { buildMentorPhotoPrompt, MENTOR_PHOTO_MAX_OUTPUT_TOKENS } from './mentor-photo'
@@ -337,7 +337,8 @@ export function chapterWordCeiling(task: ParsedWritingTask['task'], ctx: EngineC
  */
 export function taskOutputTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number; inputChars?: number }): number {
   const text = taskTextTokens(task, ctx, limits)
-  return limits.inputChars === undefined ? text : withThinkingReserve(text, { ceiling: limits.ceiling, inputChars: limits.inputChars })
+  if (limits.inputChars === undefined) return text
+  return withThinkingReserve(text, { ceiling: limits.ceiling, inputChars: limits.inputChars, ...(task.kind === 'source_screen' ? { reserve: SCREEN_THINKING_RESERVE_TOKENS } : {}) })
 }
 
 function taskTextTokens(task: ParsedWritingTask['task'], ctx: EngineContext, limits: { ceiling: number; base?: number }): number {

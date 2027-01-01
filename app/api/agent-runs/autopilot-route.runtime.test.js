@@ -68,7 +68,7 @@ beforeEach(() => {
   mocks.readProjectLock.mockResolvedValue({ ok: true, lock: {} })
   mocks.validateLockedProjectMutation.mockReturnValue({ ok: true })
   mocks.resolveCanonicalProjectPass.mockResolvedValue({ allowed: true })
-  mocks.resolveProjectCapability.mockResolvedValue({ allowed: true })
+  mocks.resolveProjectCapability.mockResolvedValue({ allowed: true, tier: 'seminarski' })
   mocks.cleanupStaleInitializingAgentRun.mockResolvedValue({ ok: true })
   mocks.createAgentRun.mockResolvedValue({ ok: true, runId: 'run-1' })
   mocks.activateAgentRun.mockResolvedValue({ ok: true, value: { runId: 'run-1', status: 'pending' } })
@@ -105,6 +105,16 @@ describe('POST /api/agent-runs with a server autopilot plan', () => {
     expect(stored.autopilot).toMatchObject({ schemaVersion: 1, kind: 'autopilot', sectionIds: created.sectionIds, plan: { thesis: 'Teza.' } })
     expect(stored.autopilot.planRevision).toMatch(/^[a-f0-9]{64}$/)
     expect(stored.autopilot.pipelineVersion).toBe(2)
+  })
+
+  it('records the run in a mode the database accepts for the locked Pass (enforce_katedra_agent_scope)', async () => {
+    const { POST } = await import('./route')
+    for (const [tier, mode] of [['seminarski', 'accelerated'], ['zavrsni', 'autonomous'], ['diplomski', 'autonomous']]) {
+      mocks.createAgentRun.mockClear()
+      mocks.resolveProjectCapability.mockResolvedValue({ allowed: true, tier })
+      expect((await POST(request(startBody()))).status, tier).toBe(200)
+      expect(mocks.createAgentRun.mock.calls[0][1].mode, tier).toBe(mode)
+    }
   })
 
   it('freezes the whole-paper flow with the server start time only while its own switch is on', async () => {
