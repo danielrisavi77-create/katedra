@@ -38,6 +38,15 @@ describe('jeftino nalaženje mjesta u izvoru', () => {
     expect(onCost.mock.calls[0][0]).toBeGreaterThan(0)
   })
 
+  it('dugačak dokument dijeli na pozive ispod praga skuplje cijene', async () => {
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => reply('1: -'))
+    const pick = createPassagePicker({ apiKey: 'k', fetchImpl, onCost: () => {} })
+    await pick(['Tko je platio most?'], Array.from({ length: 300 }, () => ({ text: 'č'.repeat(1_000) })))
+    expect(fetchImpl.mock.calls.length).toBeGreaterThan(1)
+    // Izmjereno na hrvatskom tekstu: oko 1,4 znaka po tokenu; iznad 100 000 tokena cijeli poziv je višestruko skuplji.
+    for (const [, init] of fetchImpl.mock.calls) expect(String(init?.body).length / 1.4).toBeLessThan(100_000)
+  })
+
   it('kad mali model ne odgovori, vraća null', async () => {
     const pick = createPassagePicker({ apiKey: 'k', fetchImpl: async () => new Response('{}', { status: 400 }), onCost: () => {} })
     expect(await pick(['a'], [{ text: 'b' }])).toBeNull()

@@ -6,7 +6,7 @@ import type { NormalizedUsage } from '../ai/providers'
 import { WEB_SEARCH_BLOCKED_DOMAINS, WEB_SEARCH_FEE_USD, WEB_SEARCH_TOOL_TYPE } from '../sources/web-search'
 import { applyFix, countPartWords, FIX_TOOL, paperText, SUBMIT_PART_TOOL, submitPart, type PaperChange, type PaperPart } from './paper-tools'
 import { runTurn, type Block, type TurnMessage, type TurnRequest, type TurnResult } from './model-turn'
-import { buildCheckTask, buildWriterTask, readingNote, WRITER_SYSTEM, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, checkNote, readingNote, WRITER_SYSTEM, type WriterBrief } from './prompts'
 import { buildDossier } from './dossier'
 import { createPassagePicker, type PassagePicker } from './passages'
 import { countWholePages, READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
@@ -139,10 +139,9 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
     try { return result(true, await read(request, pick)) } catch { return result(false, 'Izvor se nije otvorio.') }
   })
   const results = await Promise.all(pending)
-  if (next.phase !== 'write') return { state: next, results }
   const before = next.reads ?? 0
   const reads = before + content.filter((block) => block.type === 'tool_use' && block.name === READ_SOURCE_TOOL.name).length
-  const note = readingNote(brief.spec, before, reads)
+  const note = (next.phase === 'write' ? readingNote : checkNote)(brief.spec, before, reads)
   return { state: { ...next, reads }, results: note ? [...results, { type: 'text', text: note }] : results }
 }
 
@@ -192,7 +191,7 @@ function withSideCost(state: WriterState, model: ModelSpec, usd: number): Writer
 async function prepareCheck(state: WriterState, brief: WriterBrief, deps: WriterDeps, pick: PassagePicker): Promise<WriterState> {
   const { parts, sources } = state
   const dossier = await buildDossier({ text: paperText(parts, brief.sections), sources, copies: state.copies ?? {}, citation: brief.spec.citation, read: deps.read, pick, signal: deps.signal }).catch(() => '')
-  return { ...state, phase: 'check', retries: 0, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
+  return { ...state, phase: 'check', retries: 0, reads: 0, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
 }
 
 /** Jedan potez. Ulazno stanje se ne mijenja, pa ga pozivatelj smije ponoviti. */

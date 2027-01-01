@@ -5,7 +5,7 @@ import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
 import { applyFix, paperText, submitPart, type WriterSection } from './paper-tools'
-import { buildCheckTask, buildWriterTask, readTarget, sourceTarget, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, checkReadTarget, readTarget, sourceTarget, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
 import { submitSources } from './sources'
 
@@ -212,14 +212,14 @@ describe('upute piscu', () => {
   it('traži mjeru koja odgovara pitanju i podatak koji ruši tezu, i pri pisanju i pri provjeri', () => {
     const item = briefFor('s', null)
     const write = buildWriterTask(item)
-    expect(write).toMatch(/izravno mjeri ono što pitanje traži[^]*srušila/)
+    expect(write).toMatch(/izravno mjeri ono što pitanje traži[^]*srušili/)
     expect(write.indexOf('Pojam i mjera:')).toBeLessThan(write.indexOf('Teza: odgovara'))
     expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/nedostaje glavna mjera[^]*ruši tezu/)
   })
 
   it('brojka se prepisuje s onim što broji, a ne računa iz postotka kad je izvor sam daje', () => {
     const item = briefFor('s', null)
-    expect(buildWriterTask(item)).toMatch(/što se broji[^]*ne računaj iz postotka[^]*još jednom izvoru/)
+    expect(buildWriterTask(item)).toMatch(/što se broji[^]*ne računaj iz postotka[^]*neovisnom izvoru[^]*razilaze/)
     expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/onome što izvor broji i osnovici postotka/)
   })
 
@@ -256,6 +256,17 @@ describe('upute piscu', () => {
     const notes = requests.slice(1).map((request) => (request.messages.at(-1)!.content as Block[]).filter((block) => block.type === 'text').map((block) => block.text))
     expect(notes).toEqual([[], [expect.stringContaining(`otvorio ${target} puta`)], []])
     expect(state.reads).toBe(target + 1)
+  })
+
+  it('i provjera dobiva podsjetnik da prestane tražiti, a broji čitanja od početka provjere', async () => {
+    const target = checkReadTarget(brief.spec)
+    const reads = (from: number, count: number) => Array.from({ length: count }, (_, n) => call(`${from + n}`, { url: `https://a.hr/${from + n}` }))
+    const { deps, requests } = harness([said(reads(0, target - 1), 'tool_use'), said(reads(target, 1), 'tool_use'), said([text('{"neprovjereno":[]}')])])
+    let state = await stepWriter({ ...startWriter(brief), phase: 'prepare', reads: 99, parts: [{ id: 'u', tekst: 'tekst' }] }, brief, deps)
+    expect(state).toMatchObject({ phase: 'check', reads: 0 })
+    for (let turn = 0; turn < 3; turn += 1) state = await stepWriter(state, brief, deps)
+    const notes = requests.slice(1).map((request) => (request.messages.at(-1)!.content as Block[]).filter((block) => block.type === 'text').map((block) => block.text))
+    expect(notes).toEqual([[], [expect.stringContaining(`otvorio već ${target} puta`)]])
   })
 
   it('količina izvora prati opseg, a nikad ne pada ispod minimuma fakulteta', () => {
