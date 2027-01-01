@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createLiveSession, liveReducer, type LiveAction, type LiveSession } from '../../../../lib/manuscript/live-writing'
-import { activeReason, agentsHeadline, authorPlaces, leadAgent, mentorNote, neutralNote, openPlaces, paragraphNotes, studioAgents, studioRepairs, studioSteps } from './studio-model'
+import { activeReason, agentsHeadline, authorPlaces, failedCheckText, leadAgent, mentorNote, neutralNote, openPlaces, paragraphNotes, studioAgents, studioRepairs, studioSteps } from './studio-model'
 
 const init: LiveAction = { type: 'init', source: 'chat', tasks: [
   { id: 'sources', kind: 'sources', title: 'Izvori', status: 'pending' }, { id: 'plan', kind: 'plan', title: 'Plan', status: 'pending' },
@@ -131,5 +131,13 @@ describe('bilješke i popravci', () => {
     expect(studioRepairs(run(...write('c1'), { type: 'set_checks', taskId: 'c1', checks: checks(true) }))).toHaveLength(1)
     expect(studioRepairs(run(...write('c1'), { type: 'set_checks', taskId: 'c1', checks: checks(false) }))).toHaveLength(0)
     expect(studioRepairs(run(...write('c1')))).toHaveLength(0)
+  })
+})
+
+describe('failedCheckText', () => {
+  it('ne udvaja uvod ni točku iz poruke', () => {
+    expect(failedCheckText('AI provjera nije uspjela. Provjera nije dovršena.')).toBe('AI provjera nije uspjela: Provjera nije dovršena.')
+    expect(failedCheckText('AI provjera nije uspjela.')).toBe('AI provjera nije uspjela.')
+    expect(failedCheckText()).toBe('AI provjera nije uspjela.')
   })
 })

@@ -39,6 +39,12 @@ function checks(session: LiveSession) {
 }
 
 /** Pet koraka izrade s napretkom iz stanja zadataka. Korak za koji sesija nema nijedan zadatak se ne prikazuje. */
+/** Razlog zašto AI provjera nije uspjela, kao jedna rečenica (poruke sa servera već same počinju ili završavaju tako). */
+export function failedCheckText(message?: string): string {
+  const reason = (message ?? '').replace(/^AI provjera nije uspjela\.?:?\s*/, '').trim().replace(/\.$/, '')
+  return reason ? `AI provjera nije uspjela: ${reason}.` : 'AI provjera nije uspjela.'
+}
+
 export function studioSteps(session: LiveSession): StudioStep[] {
   const { tasks } = session
   const step = (key: StudioStepKey, label: string, list: LiveTask[], extra = { total: 0, settled: 0, running: false }): Omit<StudioStep, 'current'> | null => {
