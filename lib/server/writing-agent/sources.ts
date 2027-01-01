@@ -33,7 +33,7 @@ export const SUBMIT_SOURCES_TOOL = {
             broj: { type: 'integer', description: 'Broj već upisanog djela koje se mijenja ili briše.' },
             ukloni: { type: 'boolean' },
             vrsta: { type: 'string', enum: [...TYPES], description: 'Mrežni članak, vijest ili stranica je other; propis i sudska odluka legal; službeno izvješće report.' },
-            autori: field('"Prezime, Ime; Prezime, Ime" ili puni naziv tijela. Autor je osoba potpisana na djelu; kad nitko nije potpisan, ustanova ili portal koji ga je objavio. Samo propis nema autora.'),
+            autori: field('"Prezime, Ime; Prezime, Ime" ili puni naziv tijela, bez kratice i zagrada. Autor je osoba potpisana na djelu; kad nitko nije potpisan, ustanova ili portal koji ga je objavio. Samo propis nema autora.'),
             urednici: { type: 'boolean', description: 'Navedene osobe su urednici knjige.' },
             godina: field('Godina objave.'),
             naslov: field('Cijeli naslov točno kako stoji na djelu, zajedno s podnaslovom.'),

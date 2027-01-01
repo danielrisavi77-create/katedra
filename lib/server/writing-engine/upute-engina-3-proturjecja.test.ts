@@ -116,6 +116,12 @@ describe('proturječja: pravo, FPZG, bez podataka', () => {
     expect(text).toContain('Nema zasebnog poglavlja Metodologija')
   })
 
+  it('ustanova se navodi punim nazivom, a ne kao "GZ (Grad Zagreb)"', () => {
+    const style = FPZG_OVERLAY.houseStyle.join(' ')
+    expect(style).toContain('ustanova kao autor punim nazivom')
+    expect(style).not.toContain('AKRONIM')
+  })
+
   it('zaključak bez podataka: pitanje i plan odgovora, ne odgovor u prvoj rečenici (FPZG)', () => {
     const rules = FPZG_OVERLAY.writingRules?.join(' ') ?? JSON.stringify(FPZG_OVERLAY)
     expect(rules).toContain('rad bez podataka: pitanjem i planom odgovora')
