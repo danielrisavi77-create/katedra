@@ -155,6 +155,8 @@ describe('literatura', () => {
     const again = submitSources(first.value, { izvori: [anic, { broj: 2, ukloni: true }, { broj: 1, ...anic, naslov: 'Radio i kampanje' }] }, options)
     expect(again.ok && again.value).toMatchObject([{ id: first.value[0]!.id, title: 'Radio i kampanje' }, null])
     expect(submitSources([], { izvori: [{ broj: 7, naslov: 'x' }] }, options).ok).toBe(false)
+    const town = submitSources([], { izvori: [{ naslov: 'Plan', autori: 'Grad Karlovac', vrsta: 'other', adresa: 'https://primjer.hr/plan 2.pdf' }] }, options)
+    expect(town.ok && town.value[0]).toMatchObject({ authors: 'Grad Karlovac', urlOrDoi: 'https://primjer.hr/plan%202.pdf' })
   })
 
   it('u brojčanom stilu vraća ključ kojim se djelo citira', () => {

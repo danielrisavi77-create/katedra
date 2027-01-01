@@ -76,7 +76,8 @@ function toSource(raw: Record<string, unknown>, at: string, id?: string): Manusc
   const title = text('naslov')
   if (!title) return null
   const authors = normalizeAuthorList(text('autori')) ?? ''
-  const address = text('adresa')
+  // Razmak u adresi prekida poveznicu u popisu literature.
+  const address = /^https?:\/\//i.test(text('adresa')) ? text('adresa').replace(/ /g, '%20') : text('adresa')
   // Mrežna stranica koju je objavio sam autor (ustanova, portal) ne ponavlja njegovo ime kao mjesto objave.
   const venue = raw.vrsta === 'other' && text('objavljeno').toLowerCase() === text('autori').toLowerCase() ? '' : text('objavljeno')
   const optional = Object.entries({ authors, year: text('godina'), urlOrDoi: address, venue, place: text('mjesto'), volume: text('svezak'), issue: text('broj_casopisa'), pages: text('stranice') })
