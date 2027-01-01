@@ -9,7 +9,7 @@ import { runTurn, type Block, type TurnMessage, type TurnRequest, type TurnResul
 import { buildCheckTask, buildWriterTask, WRITER_SYSTEM, type WriterBrief } from './prompts'
 import { buildDossier } from './dossier'
 import { createPassagePicker, type PassagePicker } from './passages'
-import { READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
+import { countWholePages, READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
 import { citationsWithoutSource, SUBMIT_SOURCES_TOOL, submitSources, type SourceSlots } from './sources'
 
 export type WriterFailure = 'model' | 'refused' | 'truncated' | 'too_short' | 'cost_limit' | 'turn_limit' | 'interrupted' | 'unreadable'
@@ -34,6 +34,8 @@ export interface WriterState {
   /** Rad je napisan, ali provjera nije dovršena: rad se predaje i to se kaže studentu. */
   checkFailed: WriterFailure | null
   failure: WriterFailure | null
+  /** Čitanja cijelih stranica po dokumentu u ovom razgovoru. */
+  wholePages?: Record<string, number>
   turns: number
   retries: number
   searches: number
@@ -128,6 +130,9 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
     if (block.name !== READ_SOURCE_TOOL.name) { const outcome = change(block); return result(outcome.ok, outcome.message) }
     const request = readRequest(block.input)
     if (!request) return result(false, 'Neispravan poziv alata: potrebno je polje url.')
+    const counted = countWholePages(next.wholePages ?? {}, request)
+    next = { ...next, wholePages: counted.reads }
+    if (counted.answer) return result(true, counted.answer)
     try { return result(true, await read(request, pick)) } catch { return result(false, 'Izvor se nije otvorio.') }
   })
   const results = await Promise.all(pending)
@@ -166,7 +171,7 @@ function finish(state: WriterState, brief: WriterBrief, content: Block[]): Write
   if (open.length) return { ...state, reminded: true, messages: [...state.messages, { role: 'user', content: `Rad još nije gotov. ${open.join(' ')} Dopuni to, pa odgovori: gotovo.` }] }
   if (countPartWords(state.parts) < brief.spec.totalWords.min * MIN_DRAFT_SHARE) return interruptWriter(state, 'too_short')
   const { parts, sources } = state
-  return { ...state, phase: 'prepare', draft: { parts, sources }, messages: [] }
+  return { ...state, phase: 'prepare', draft: { parts, sources }, messages: [], wholePages: {} }
 }
 
 /** Trošak malog modela pribraja se kao jednako skup ulaz glavnog, jer se odsječak naplaćuje po jednom modelu. */

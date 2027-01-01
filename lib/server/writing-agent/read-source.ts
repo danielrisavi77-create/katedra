@@ -16,7 +16,9 @@ import { isLinkAllowed } from '../sources/web-pdf-policy'
 import { PICKER_CHUNK_CHARS, PICKER_MAX_CHUNKS, splitPassage, type PassagePicker } from './passages'
 
 /** Najviše znakova teksta u jednom odgovoru alata; ostatak pisac traži po stranicama. */
-export const READ_MAX_CHARS = 8_000
+export const READ_MAX_CHARS = 6_000
+/** Koliko se puta iz istog dokumenta smiju tražiti cijele stranice: svaka ostaje u razgovoru i plaća se u svakom idućem potezu. */
+export const WHOLE_PAGE_READS = 4
 const READ_MAX_PAGES = 1_000
 const READ_MAX_TEXT_CHARS = 2_500_000
 const READ_EXTRACT_TIMEOUT_MS = 30_000
@@ -342,9 +344,20 @@ export function createSourceReader(options: Pick<FullTextOptions, 'http' | 'env'
   return reader
 }
 
+const asksWholePages = (request: ReadRequest): boolean => Boolean(request.stranice?.trim()) && !questionsOf(request.trazi ?? '').length
+
+/** Broji čitanja cijelih stranica po dokumentu; `answer` je odgovor umjesto čitanja kad je mjera puna. */
+export function countWholePages(reads: Readonly<Record<string, number>>, request: ReadRequest): { reads: Record<string, number>; answer: string | null } {
+  if (!asksWholePages(request)) return { reads: { ...reads }, answer: null }
+  const key = request.url.trim().replace(/^https?:\/\/(?:www\.)?/i, '').replace(/#.*$/, '')
+  const used = reads[key] ?? 0
+  if (used >= WHOLE_PAGE_READS) return { reads: { ...reads }, answer: `Iz ovog si dokumenta već ${WHOLE_PAGE_READS} puta otvorio cijele stranice. Postavi pitanja u polju trazi; uz stranice se pretražuju samo one.` }
+  return { reads: { ...reads, [key]: used + 1 }, answer: null }
+}
+
 export const READ_SOURCE_TOOL = {
   name: 'procitaj_izvor',
-  description: 'Otvara izvor (web stranicu ili PDF) po adresi iz rezultata pretrage. U polju trazi postavi pitanja na koja izvor treba odgovoriti ili tvrdnje koje želiš potvrditi: dobivaš doslovne odlomke iz cijelog dokumenta s tiskanim brojem stranice, bez obzira na jezik izvora. Postavi odjednom sve što te iz tog izvora zanima (do 6 pitanja, svako u svom retku). Cijele stranice (stranice) traži samo kad ti za razumijevanje odlomka treba okolni tekst.',
+  description: 'Otvara izvor (web stranicu ili PDF) po adresi iz rezultata pretrage. U polju trazi postavi pitanja na koja izvor treba odgovoriti ili tvrdnje koje želiš potvrditi: dobivaš doslovne odlomke iz cijelog dokumenta s tiskanim brojem stranice, bez obzira na jezik izvora. Postavi odjednom sve što te iz tog izvora zanima (do 6 pitanja, svako u svom retku). Cijele stranice (stranice bez trazi) traži samo kad ti za razumijevanje odlomka treba okolni tekst, najviše 4 puta po dokumentu.',
   input_schema: {
     type: 'object',
     properties: {
