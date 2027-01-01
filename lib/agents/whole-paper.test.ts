@@ -228,9 +228,10 @@ describe('odsječci cijelog rada', () => {
     expect(paper).toMatchObject({ status: 'unchecked', texts: [{ sectionId: 'u' }, { sectionId: 'm' }], unchecked: [{ place: '', reason: expect.stringMatching(/nema dovoljno sredstava/) }] })
   })
 
-  it('provjera prema izvorima rezervira manje od pisanja, pa prolazi i kad Pass više ne pokriva rezervu za pisanje', async () => {
+  // 45 s: odsječak pisanja stane usred provjere. 100 s: stane odmah nakon pisanja, prije pripreme izvora.
+  it.each([45_000, 100_000])('provjera prema izvorima rezervira manje od pisanja, pa prolazi i kad Pass više ne pokriva rezervu za pisanje (potez %i ms)', async (turnMs) => {
     const reading = said([{ type: 'tool_use', id: '9', name: 'procitaj_izvor', input: { url: 'https://a.hr' } }], 'tool_use')
-    const { fixture, lease, deferred } = setup([parts(), finished(), reading, checked()], { turnMs: 45_000 })
+    const { fixture, lease, deferred } = setup([parts(), finished(), reading, checked()], { turnMs })
     const reserve = fixture.rpc.getMockImplementation()!
     const reserved: number[] = []
     fixture.rpc.mockImplementation(async (name, params) => {
