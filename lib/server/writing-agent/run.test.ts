@@ -5,7 +5,7 @@ import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
 import { applyFix, paperText, submitPart, type WriterSection } from './paper-tools'
-import { buildCheckTask, buildWriterTask, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, sourceTarget, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
 import { submitSources } from './sources'
 
@@ -200,6 +200,15 @@ describe('upute piscu', () => {
     const task = buildWriterTask(briefFor('d', FACULTY_OVERLAYS[0], { citation: 'apa', writing: { accessDate: true } }))
     expect(task).toContain('mrežni izvor s datumom pristupa')
     expect(task.indexOf('Pravila fakulteta')).toBeLessThan(task.indexOf('Običaji fakulteta'))
+  })
+
+  it('količina izvora prati opseg, a nikad ne pada ispod minimuma fakulteta', () => {
+    const words = (target: number) => ({ min: target, max: target, target })
+    const target = (total: number, length: number) => sourceTarget({ minSources: { total }, totalWords: words(length) } as Parameters<typeof sourceTarget>[0])
+    expect(target(7, 3_250)).toBe(13)
+    expect(target(10, 5_500)).toBe(20)
+    expect(target(40, 5_000)).toBe(40)
+    expect(buildWriterTask(brief)).toContain(`dovoljno je oko ${sourceTarget(brief.spec)}`)
   })
 
   it('upute imenuju alate kojima se rad predaje i ispravlja', () => {
