@@ -196,14 +196,23 @@ describe('jedan potez', () => {
 })
 
 describe('upute piscu', () => {
-  it('tezu u zaključku ne traži istim riječima kao u uvodu, samo pitanje', () => {
+  it('zaključak ne prepisuje ni pitanje ni tezu iz uvoda', () => {
     for (const overlay of [null, ...FACULTY_OVERLAYS]) {
       const item = briefFor('z', overlay)
       for (const task of [buildWriterTask(item), buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])]) {
-        expect(task).not.toMatch(/teza stoje istim riječima/)
+        expect(task).not.toMatch(/istim riječima[^.;]*zaključku/)
+        expect(task).toMatch(/ne prepisuje (ni )?pitanje ni tezu/)
       }
       expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/portal ili ustanova[^]*potpisa i datuma/)
     }
+  })
+
+  it('traži mjeru koja odgovara pitanju i podatak koji ruši tezu, i pri pisanju i pri provjeri', () => {
+    const item = briefFor('s', null)
+    const write = buildWriterTask(item)
+    expect(write).toMatch(/izravno mjeri ono što pitanje traži[^]*srušila/)
+    expect(write.indexOf('Mjera i slučajevi:')).toBeLessThan(write.indexOf('Teza: odgovara'))
+    expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/nedostaje glavna mjera[^]*ruši tezu/)
   })
 
   it('opseg, izvore i citiranje uzima iz specifikacije, pa vrijede za svaki fakultet i vrstu rada', () => {
