@@ -228,6 +228,24 @@ describe('odsječci cijelog rada', () => {
     expect(paper).toMatchObject({ status: 'unchecked', texts: [{ sectionId: 'u' }, { sectionId: 'm' }], unchecked: [{ place: '', reason: expect.stringMatching(/nema dovoljno sredstava/) }] })
   })
 
+  it('provjera prema izvorima rezervira manje od pisanja, pa prolazi i kad Pass više ne pokriva rezervu za pisanje', async () => {
+    const reading = said([{ type: 'tool_use', id: '9', name: 'procitaj_izvor', input: { url: 'https://a.hr' } }], 'tool_use')
+    const { fixture, lease, deferred } = setup([parts(), finished(), reading, checked()], { turnMs: 45_000 })
+    const reserve = fixture.rpc.getMockImplementation()!
+    const reserved: number[] = []
+    fixture.rpc.mockImplementation(async (name, params) => {
+      if (name !== 'katedra_reserve_request') return reserve(name, params)
+      const estimate = Number(params.p_estimated_charge)
+      if (reserved.length && estimate >= reserved[0]) return { data: { status: 'budget', scope: 'pass' }, error: null } as never
+      reserved.push(estimate)
+      return reserve(name, params)
+    })
+    await expect(lease()).rejects.toBe(deferred)
+    expect((await lease()).paper.status).toBe('checked')
+    expect(reserved).toHaveLength(2)
+    expect(reserved[1]).toBeLessThan(reserved[0] * 0.6)
+  })
+
   it('zaustavljen nakon predanih dijelova predaje što postoji, a prije njih blokira i nosi potrošnju', async () => {
     const stop = new AgentStepBlockedError('provider_capability_unavailable', 'Isključeno.')
     const partial = setup([said([hand('1', 'Uvod', 'Uvodni odlomak.')], 'tool_use'), said([text('tražim')], 'max_tokens')], { turnMs: 200_000 })

@@ -26,6 +26,11 @@ export const WHOLE_PAPER_TURN_MIN_MS = 150_000
 const TURN_OUTPUT_TOKENS = 32_000
 /** Izlaz po kojem se rezervira odsječak od nekoliko poteza; rezervacija mora pokriti i ulaz koji nije u otisku. */
 const CHUNK_OUTPUT_TOKENS = 64_000
+/**
+ * Odsječak koji počinje provjerom prema izvorima piše malo, pa rezervira samo jedan pun potez: s rezervom za pisanje provjera
+ * bi otpala i kad Pass pokriva njezin stvarni trošak. Ovisi samo o zapisanom stanju, pa je pri oporavku ista.
+ */
+const CHECK_CHUNK_OUTPUT_TOKENS = TURN_OUTPUT_TOKENS
 /** Odgovor izvođenja smije imati 1.500.000 bajtova; odsječak se zatvara ranije, a potez koji bi prešao granicu odbacuje. */
 const CHUNK_SOFT_CHARS = 600_000
 const CHUNK_MAX_CHARS = 1_300_000
@@ -157,7 +162,7 @@ async function billedChunk(run: WholePaperRun, n: number, previous: WriterState 
     runId: run.runId, attempt: run.attempt, userId: run.userId, projectId: run.projectId,
     requestId: run.requestId(`${n}${replacement ? `:r${replacement}` : ''}`),
     // Ulaz je namjerno samo oznaka: sadržaj razgovora ovisi o odgovorima modela, a otisak mora biti isti pri oporavku.
-    payload: { kind: 'whole_paper', version: 1, chunk: n, replacement }, maxOutputTokens: CHUNK_OUTPUT_TOKENS,
+    payload: { kind: 'whole_paper', version: 1, chunk: n, replacement }, maxOutputTokens: previous?.phase === 'check' ? CHECK_CHUNK_OUTPUT_TOKENS : CHUNK_OUTPUT_TOKENS,
     authorizeStart: () => run.authorize(last),
     recoverRecorded: (startedAt) => { refused = waited(startedAt); return !refused },
     execute: () => { fresh = true; return writeChunk(run, previous) },
