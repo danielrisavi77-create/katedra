@@ -43,6 +43,7 @@ export const SUBMIT_SOURCES_TOOL = {
             broj_casopisa: field('Broj časopisa.'),
             stranice: field('Stranice članka ili poglavlja, npr. "15-32".'),
             adresa: field('DOI ili mrežna adresa.'),
+            citano: field('Adresa na kojoj si djelo stvarno pročitao alatom procitaj_izvor, ako nije ista kao adresa.'),
           },
           required: ['naslov'],
           additionalProperties: false,
@@ -91,19 +92,20 @@ function toSource(raw: Record<string, unknown>, at: string, id?: string): Manusc
 }
 
 /** Redak popisa kako ga vidi pisac: broj za ispravke, ključ kad se citira ključem, pa zapis. */
-function sourceLine(source: ManuscriptSourceV1, number: number, citation: Citation): string {
+export function sourceLine(source: ManuscriptSourceV1, number: number, citation: Citation): string {
   return `${number}. ${numericFamily(citation.key) ? `${citationKeyTag(source)} ` : ''}${referenceText(source, { style: citation.key })}`
 }
 
 export const sourceLines = (slots: SourceSlots, citation: Citation): string =>
   slots.flatMap((source, index) => (source ? [sourceLine(source, index + 1, citation)] : [])).join('\n')
 
-export type SourcesOutcome = { ok: true; value: SourceSlots; message: string } | { ok: false; message: string }
+export type SourcesOutcome = { ok: true; value: SourceSlots; /** Adresa pročitane kopije po oznaci djela. */ copies: Record<string, string>; message: string } | { ok: false; message: string }
 
 export function submitSources(slots: SourceSlots, input: unknown, options: { at: string; citation: Citation }): SourcesOutcome {
   const rows = (input && typeof input === 'object' ? input as { izvori?: unknown } : {}).izvori
   if (!Array.isArray(rows) || !rows.length) return { ok: false, message: 'Ništa nije upisano: polje izvori mora biti popis djela.' }
   const value = [...slots]
+  const copies: Record<string, string> = {}
   const lines: string[] = []
   let failed = 0
   const reject = (reason: string) => { failed += 1; lines.push(`Nije upisano: ${reason}`) }
@@ -124,9 +126,10 @@ export function submitSources(slots: SourceSlots, input: unknown, options: { at:
     if (at < 0 && value.length >= MAX_SOURCES) { reject('popis je pun.'); continue }
     const index = at < 0 ? value.length : at
     value[index] = source
+    if (typeof raw.citano === 'string' && /^https?:\/\//i.test(raw.citano)) copies[source.id] = raw.citano.trim().slice(0, 2_000)
     lines.push(sourceLine(source, index + 1, options.citation))
   }
-  return failed === rows.length ? { ok: false, message: lines.join('\n') } : { ok: true, value, message: lines.join('\n') }
+  return failed === rows.length ? { ok: false, message: lines.join('\n') } : { ok: true, value, copies, message: lines.join('\n') }
 }
 
 /** Citati u tekstu za koje u literaturi nema djela. */

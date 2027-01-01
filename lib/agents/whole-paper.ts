@@ -70,7 +70,7 @@ const FAILURE_TEXT: Readonly<Record<WriterFailure, string>> = {
   unreadable: 'Popis mjesta koja provjera nije uspjela potvrditi nije čitljiv, pa provjera ne vrijedi kao dovršena.',
 }
 
-const isActive = (state: WriterState): boolean => state.phase === 'write' || state.phase === 'check'
+const isActive = (state: WriterState): boolean => state.phase !== 'done' && state.phase !== 'failed'
 /** Razgovor se potpisuje zadnji: spremljeno stanje ima isti sadržaj, ali drukčiji red ključeva od onoga u memoriji. */
 const digest = (state: WriterState | null): string => {
   if (!state) return 'start'

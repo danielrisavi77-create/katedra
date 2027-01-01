@@ -1,12 +1,14 @@
 // Pisanje cijelog rada u jednom potezu: razgovor u kojem model traži, čita i piše (write), pa nov razgovor koji rad provjerava prema
 // izvorima (check). Stanje je običan JSON i svaki potez ga vraća novim: posao od desetak minuta tako se dijeli na naplaćene odsječke
 // (lib/agents/whole-paper.ts), a prekid gubi najviše jedan potez. Uključuje ga samo KATEDRA_WHOLE_PAPER (availability.ts).
-import { costUsd, type ModelSpec } from '../ai/model-registry'
+import { costUsd, priceTierAt, type ModelSpec } from '../ai/model-registry'
 import type { NormalizedUsage } from '../ai/providers'
 import { WEB_SEARCH_BLOCKED_DOMAINS, WEB_SEARCH_FEE_USD, WEB_SEARCH_TOOL_TYPE } from '../sources/web-search'
 import { applyFix, countPartWords, FIX_TOOL, paperText, SUBMIT_PART_TOOL, submitPart, type PaperChange, type PaperPart } from './paper-tools'
 import { runTurn, type Block, type TurnMessage, type TurnRequest, type TurnResult } from './model-turn'
 import { buildCheckTask, buildWriterTask, WRITER_SYSTEM, type WriterBrief } from './prompts'
+import { buildDossier } from './dossier'
+import { createPassagePicker, type PassagePicker } from './passages'
 import { READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
 import { citationsWithoutSource, SUBMIT_SOURCES_TOOL, submitSources, type SourceSlots } from './sources'
 
@@ -14,13 +16,16 @@ export type WriterFailure = 'model' | 'refused' | 'truncated' | 'too_short' | 'c
 export interface CheckReport { promjene: PaperChange[]; neprovjereno: Array<{ mjesto: string; razlog: string }> }
 export interface WriterState {
   version: 1
-  phase: 'write' | 'check' | 'done' | 'failed'
+  /** prepare skuplja građu za provjeru, bez poziva glavnom modelu. */
+  phase: 'write' | 'prepare' | 'check' | 'done' | 'failed'
   /** Razgovor tekuće faze; samo se dodaje. */
   messages: TurnMessage[]
   /** Tekst rada po poglavljima; provjera ga mijenja na mjestu. */
   parts: PaperPart[]
   /** Literatura rada; mjesto u polju je broj djela. */
   sources: SourceSlots
+  /** Adresa kopije koju je pisac čitao, po oznaci djela; ne ulazi u rad. */
+  copies?: Record<string, string>
   /** Pisac je već jednom upozoren da rad nije cijel. */
   reminded: boolean
   /** Rad prije provjere, za slučaj da provjera tekst izbriše. */
@@ -52,6 +57,8 @@ export interface WriterDeps {
   onSpent?: (state: WriterState) => void
   fetchImpl?: TurnRequest['fetchImpl']
   turn?: (request: TurnRequest) => Promise<TurnResult>
+  /** Jeftino nalaženje mjesta u izvoru; bez polja mali model s istim ključem. */
+  pick?: PassagePicker
 }
 
 export const WRITER_MAX_OUTPUT_TOKENS = 64_000
@@ -91,12 +98,12 @@ function parseUnchecked(text: string): CheckReport['neprovjereno'] | null {
 function readRequest(input: unknown): ReadRequest | null {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   if (typeof raw.url !== 'string' || !raw.url) return null
-  const text = (key: string) => (typeof raw[key] === 'string' && raw[key] ? { [key]: String(raw[key]).slice(0, 400) } : {})
-  return { url: raw.url, ...text('stranice'), ...text('trazi'), ...text('prva_stranica') }
+  const text = (key: string, max = 400) => (typeof raw[key] === 'string' && raw[key] ? { [key]: String(raw[key]).slice(0, max) } : {})
+  return { url: raw.url, ...text('stranice'), ...text('trazi', 2_000), ...text('prva_stranica') }
 }
 
 /** Čitanja idu usporedno, a predaja i ispravci redom kojim ih je model poslao jer mijenjaju rad. */
-async function runTools(state: WriterState, brief: WriterBrief, content: Block[], read: SourceReader): Promise<{ state: WriterState; results: Block[] }> {
+async function runTools(state: WriterState, brief: WriterBrief, content: Block[], read: SourceReader, pick: PassagePicker): Promise<{ state: WriterState; results: Block[] }> {
   let next = state
   const change = (block: Block): { ok: boolean; message: string } => {
     if (block.name === SUBMIT_PART_TOOL.name && next.phase === 'write') {
@@ -106,7 +113,7 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
     }
     if (block.name === SUBMIT_SOURCES_TOOL.name) {
       const outcome = submitSources(next.sources, block.input, { at: brief.today, citation: brief.spec.citation })
-      if (outcome.ok) next = { ...next, sources: outcome.value }
+      if (outcome.ok) next = { ...next, sources: outcome.value, copies: { ...next.copies, ...outcome.copies } }
       return outcome
     }
     if (block.name === FIX_TOOL.name && next.phase === 'check') {
@@ -121,7 +128,7 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
     if (block.name !== READ_SOURCE_TOOL.name) { const outcome = change(block); return result(outcome.ok, outcome.message) }
     const request = readRequest(block.input)
     if (!request) return result(false, 'Neispravan poziv alata: potrebno je polje url.')
-    try { return result(true, await read(request)) } catch { return result(false, 'Izvor se nije otvorio.') }
+    try { return result(true, await read(request, pick)) } catch { return result(false, 'Izvor se nije otvorio.') }
   })
   const results = await Promise.all(pending)
   return { state: next, results }
@@ -129,7 +136,7 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
 
 /** Neuspjeh pisanja zaustavlja rad; prekinuta provjera predaje rad s dosadašnjim ispravcima uz oznaku. */
 export function interruptWriter(state: WriterState, code: WriterFailure): WriterState {
-  return state.phase === 'check' ? { ...state, phase: 'done', messages: [], checkFailed: code } : { ...state, phase: 'failed', failure: code }
+  return state.phase === 'check' || state.phase === 'prepare' ? { ...state, phase: 'done', messages: [], checkFailed: code } : { ...state, phase: 'failed', failure: code }
 }
 
 const openCitations = (state: WriterState, brief: WriterBrief): string[] => citationsWithoutSource(paperText(state.parts, brief.sections), state.sources)
@@ -159,7 +166,21 @@ function finish(state: WriterState, brief: WriterBrief, content: Block[]): Write
   if (open.length) return { ...state, reminded: true, messages: [...state.messages, { role: 'user', content: `Rad još nije gotov. ${open.join(' ')} Dopuni to, pa odgovori: gotovo.` }] }
   if (countPartWords(state.parts) < brief.spec.totalWords.min * MIN_DRAFT_SHARE) return interruptWriter(state, 'too_short')
   const { parts, sources } = state
-  return { ...state, phase: 'check', draft: { parts, sources }, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources) }] }
+  return { ...state, phase: 'prepare', draft: { parts, sources }, messages: [] }
+}
+
+/** Trošak malog modela pribraja se kao jednako skup ulaz glavnog, jer se odsječak naplaćuje po jednom modelu. */
+function withSideCost(state: WriterState, model: ModelSpec, usd: number): WriterState {
+  if (!usd) return state
+  const inputTokens = state.usage.inputTokens + Math.ceil((usd * 1_000_000) / priceTierAt(model, new Date(), 0).inputPerM)
+  return { ...state, costUsd: state.costUsd + usd, usage: { ...state.usage, inputTokens } }
+}
+
+/** Građa za provjeru; kad ne uspije, provjera izvore otvara sama. */
+async function prepareCheck(state: WriterState, brief: WriterBrief, deps: WriterDeps, pick: PassagePicker): Promise<WriterState> {
+  const { parts, sources } = state
+  const dossier = await buildDossier({ text: paperText(parts, brief.sections), sources, copies: state.copies ?? {}, citation: brief.spec.citation, read: deps.read, pick, signal: deps.signal }).catch(() => '')
+  return { ...state, phase: 'check', messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
 }
 
 /** Jedan potez. Ulazno stanje se ne mijenja, pa ga pozivatelj smije ponoviti. */
@@ -167,6 +188,16 @@ export async function stepWriter(state: WriterState, brief: WriterBrief, deps: W
   if (state.phase === 'done' || state.phase === 'failed') return state
   if (state.costUsd >= deps.maxCostUsd) return interruptWriter(state, 'cost_limit')
   if (state.turns >= WRITER_MAX_TURNS) return interruptWriter(state, 'turn_limit')
+  let side = 0
+  let counted = state
+  const pick = deps.pick ?? createPassagePicker({
+    apiKey: deps.apiKey, fetchImpl: deps.fetchImpl,
+    onCost: (usd) => { side += usd; deps.onSpent?.(withSideCost(counted, deps.model, side)) },
+  })
+  if (state.phase === 'prepare') {
+    const ready = await prepareCheck(state, brief, deps, pick)
+    return withSideCost(ready, deps.model, side)
+  }
   const result = await (deps.turn ?? runTurn)({
     model: deps.model, apiKey: deps.apiKey, system: WRITER_SYSTEM, messages: state.messages, tools: TOOLS[state.phase], effort: 'medium',
     maxOutputTokens: Math.min(deps.maxOutputTokens ?? WRITER_MAX_OUTPUT_TOKENS, deps.model.maxOutputTokens), signal: deps.signal, fetchImpl: deps.fetchImpl,
@@ -180,6 +211,7 @@ export async function stepWriter(state: WriterState, brief: WriterBrief, deps: W
     usage: { inputTokens: state.usage.inputTokens + usage.inputTokens, outputTokens: state.usage.outputTokens + usage.outputTokens, cachedInputTokens: state.usage.cachedInputTokens + usage.cachedInputTokens, cacheWriteInputTokens: state.usage.cacheWriteInputTokens + usage.cacheWriteInputTokens },
     costUsd: state.costUsd + costUsd(deps.model, usage) + searches * WEB_SEARCH_FEE_USD,
   }
+  counted = next
   deps.onSpent?.(next)
   if (result.ok === false) return result.retry && state.retries < WRITER_MAX_RETRIES ? { ...next, retries: state.retries + 1 } : interruptWriter(next, result.code === 'refused' ? 'refused' : 'model')
   if (result.stop === 'max_tokens') return interruptWriter(next, 'truncated')
@@ -187,8 +219,8 @@ export async function stepWriter(state: WriterState, brief: WriterBrief, deps: W
   const messages: TurnMessage[] = [...state.messages, { role: 'assistant', content: result.content }]
   if (result.stop === 'pause_turn') return { ...next, retries: 0, messages }
   if (result.stop === 'tool_use') {
-    const done = await runTools({ ...next, retries: 0 }, brief, result.content, deps.read)
-    return { ...done.state, messages: [...messages, { role: 'user', content: done.results }] }
+    const done = await runTools({ ...next, retries: 0 }, brief, result.content, deps.read, pick)
+    return { ...withSideCost(done.state, deps.model, side), messages: [...messages, { role: 'user', content: done.results }] }
   }
   return finish({ ...next, retries: 0, messages }, brief, result.content)
 }
@@ -197,7 +229,7 @@ export async function stepWriter(state: WriterState, brief: WriterBrief, deps: W
 export async function advanceWriter(state: WriterState, brief: WriterBrief, deps: WriterDeps, save?: (state: WriterState) => Promise<void>): Promise<WriterState> {
   const clock = deps.clock ?? (() => Date.now())
   let current = state
-  while (current.phase === 'write' || current.phase === 'check') {
+  while (current.phase !== 'done' && current.phase !== 'failed') {
     if (deps.signal?.aborted || (deps.deadline !== undefined && clock() >= deps.deadline)) return current
     current = await stepWriter(current, brief, deps)
     await save?.(current)

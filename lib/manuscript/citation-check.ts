@@ -652,6 +652,19 @@ export function citedSourceOrder(chapterText: string, sources: readonly Manuscri
   return Array.from(seen)
 }
 
+/** Rečenica s citatom i djela (indeksi) na koja upućuje. */
+export interface CitedClaim { sentence: string; claimText: string; sources: number[] }
+
+export function citedClaims(text: string, sources: readonly ManuscriptSourceV1[]): CitedClaim[] {
+  const all = sentenceCitations(text, sources)
+  return all.flatMap(({ sentence, claimText, sources: cited }, index) => {
+    if (!cited.length) return []
+    // "ukinuta je 1990. (Anić, 2020)": točka iza godine odvoji zagradu od tvrdnje, pa tvrdnja ostane u prethodnoj rečenici.
+    const before = /\p{L}{3,}/u.test(claimText) ? undefined : all[index - 1]
+    return [before ? { sentence: `${before.sentence} ${sentence}`, claimText: before.claimText, sources: cited } : { sentence, claimText, sources: cited }]
+  })
+}
+
 export interface CitationUsage {
   /** Indeksi izvora s popisa koje tekst citira (i uz razliku u godini: citat ipak upućuje na taj izvor). */
   cited: number[]

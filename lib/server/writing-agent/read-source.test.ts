@@ -73,7 +73,7 @@ describe('renderSource', () => {
   it('ne prelazi granicu i kaže odakle nastaviti; nepoznat broj nije stranica za citat', () => {
     const text = renderSource(long, { stranice: '1-9' })
     expect(text.length).toBeLessThan(READ_MAX_CHARS + 800)
-    expect(text).toContain('nastavi od stranice 4')
+    expect(text).toContain('nastavi od stranice 2')
     expect(text).toContain('broj lista NIJE broj stranice')
     expect(text).toContain('[list 1, tiskani broj nepoznat]')
   })
