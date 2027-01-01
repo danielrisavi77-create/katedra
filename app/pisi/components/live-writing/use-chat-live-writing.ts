@@ -186,6 +186,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
    * sekciju odbacenu prije prvog i napisao je (i naplatio) ponovno.
    */
   const excludedRef = useRef(new Set<string>())
+  /** Student je nastavio prekinuto pisanje uz ukljucen server: prvo nenapisano poglavlje ide serveru. */
+  const handoffRef = useRef(false)
   /** Nastavak ceka render u kojem rukopis vec sadrzi upravo prihvacena poglavlja. */
   const [continueTick, setContinueTick] = useState(0)
   const continueHandledRef = useRef(0)
@@ -358,6 +360,36 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       apply({ type: workLeft ? 'pause' : 'finish' })
       return true
     }
+    /** Predaja pisanja serveru s odobrenim planom; true kad ovdje vise nema posla, false kad pise preglednik. */
+    const handToServer = async (manuscript: ManuscriptV1, plan: AutopilotPlan): Promise<boolean> => {
+      const evidence = await serverRunEvidence(evidenceStore(), manuscript, plan, excludedRef.current)
+      if (signal.aborted) return true
+      const outcome = await serverRef.current.startServer(manuscript, plan, signal, { excludeSectionIds: [...excludedRef.current], evidence })
+      const nextId = nextPendingTaskId(sessionRef.current)
+      if (outcome.kind === 'started' || outcome.kind === 'cancelled' || signal.aborted) return true
+      if (outcome.kind === 'uncertain') {
+        uncertainRef.current = true
+        if (nextId) {
+          apply({ type: 'start_task', taskId: nextId })
+          apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'generic' })
+        }
+        return true
+      }
+      if (outcome.kind === 'policy' && nextId) {
+        apply({ type: 'start_task', taskId: nextId })
+        apply({ type: 'fail_task', taskId: nextId, message: outcome.info.message, kind: 'policy' })
+        policyRef.current = true
+        optionsRef.current.onPolicyBlock?.({ taskId: nextId, ...outcome.info })
+        return true
+      }
+      if (outcome.kind === 'billing' && nextId) {
+        apply({ type: 'start_task', taskId: nextId })
+        apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'billing' })
+        optionsRef.current.onNeedPass?.()
+        return true
+      }
+      return false
+    }
     /** Korak izvora iz registara; true kad run mora stati (prekid ili premalo izvora). */
     const sourceStep = async (taskId: string, manuscript: ManuscriptV1): Promise<boolean> => {
       apply({ type: 'start_task', taskId, activity: 'Tražim izvore…' })
@@ -492,32 +524,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
           }
           // Autopilot na serveru: predaja tek nakon studentova odobrenja plana (gore); poglavlja pise server i kad se kartica zatvori.
           if (committedPlan && serverRef.current.serverMode && optionsRef.current.signedIn && !signal.aborted) {
-            const evidence = await serverRunEvidence(evidenceStore(), working as ManuscriptV1, committedPlan)
-            if (signal.aborted) return
-            const outcome = await serverRef.current.startServer(working as ManuscriptV1, committedPlan, signal, { evidence })
-            const nextId = nextPendingTaskId(sessionRef.current)
-            if (outcome.kind === 'started' || outcome.kind === 'cancelled' || signal.aborted) return
-            if (outcome.kind === 'uncertain') {
-              uncertainRef.current = true
-              if (nextId) {
-                apply({ type: 'start_task', taskId: nextId })
-                apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'generic' })
-              }
-              return
-            }
-            if (outcome.kind === 'policy' && nextId) {
-              apply({ type: 'start_task', taskId: nextId })
-              apply({ type: 'fail_task', taskId: nextId, message: outcome.info.message, kind: 'policy' })
-              policyRef.current = true
-              optionsRef.current.onPolicyBlock?.({ taskId: nextId, ...outcome.info })
-              return
-            }
-            if (outcome.kind === 'billing' && nextId) {
-              apply({ type: 'start_task', taskId: nextId })
-              apply({ type: 'fail_task', taskId: nextId, message: outcome.message, kind: 'billing' })
-              optionsRef.current.onNeedPass?.()
-              return
-            }
+            if (await handToServer(working as ManuscriptV1, committedPlan)) return
             apply({ type: 'set_activity', taskId: task.id, activity: 'Pisanje na serveru trenutno nije dostupno, pa pišem ovdje. Ostavi karticu otvorenom.' })
           }
           if (settlePause()) return
@@ -540,6 +547,18 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
         }
         if (!optionsRef.current.signedIn) { apply({ type: 'start_task', taskId: task.id }); apply({ type: 'fail_task', taskId: task.id, message: 'Prijavi se kako bi Katedra mogla pisati.', kind: 'auth' }); return }
         const plan = sessionRef.current.plan?.plan ?? null
+        // Nastavak prekinutog pisanja uz ukljucen server: plan je vec odobren, pa se ostatak predaje serveru kao i pri pokretanju.
+        if (handoffRef.current && plan && isChapterTask(task)) {
+          handoffRef.current = false
+          for (const item of sessionRef.current.tasks) {
+            const text = sessionRef.current.chapters[item.id]?.text
+            if (item.sectionId && item.status !== 'pending' && item.status !== 'error' && text?.trim()) excludedRef.current.add(item.sectionId)
+          }
+          if (await handToServer(freshest(), plan)) return
+          apply({ type: 'set_activity', taskId: 'plan', activity: 'Pisanje na serveru trenutno nije dostupno, pa pišem ovdje. Ostavi karticu otvorenom.' })
+          if (settlePause()) return
+          continue
+        }
         if (task.kind === 'statement') {
           const { need } = aiStatementNeed(profile)
           // Bez AI poziva: izjava se slaže iz evidencije na uređaju. Student je dopunjuje i potvrđuje u Predaji.
@@ -753,6 +772,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     uncertainRef.current = false
     continueRef.current = false
     excludedRef.current = new Set()
+    handoffRef.current = false
     changeRef.current = ''
     apply({ type: 'init', source: 'chat', tasks })
     void run()
@@ -941,6 +961,16 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     if (serverRef.current.serverRunId) { void serverRef.current.control('resume'); apply({ type: 'resume' }); return }
     if (runningRef.current && sessionRef.current.phase === 'pausing') { pauseRef.current = false; apply({ type: 'resume' }); return }
     if (runningRef.current) return
+    if (serverRef.current.serverMode && sessionRef.current.tasks.some((task) => task.kind === 'plan' && task.status === 'done')) {
+      // Kao i nakon mentorove potvrde: run sa servera zamjenjuje poglavlja u studiju, pa neodlucena prvo cekaju odluku.
+      const undecided = undecidedChapterIds(sessionRef.current)[0]
+      if (undecided) {
+        continueRef.current = true
+        apply({ type: 'set_activity', taskId: undecided, activity: 'Odluči o napisanim poglavljima i pisanje se nastavlja samo.' })
+        return
+      }
+      handoffRef.current = true
+    }
     apply({ type: 'resume' })
     void run()
   }, [apply, dismiss, recheckServer, run])

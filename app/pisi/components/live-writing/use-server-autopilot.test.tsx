@@ -210,6 +210,50 @@ describe('server autopilot in the studio', () => {
     expect(result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('pišem ovdje')
   }, 15000)
 
+  /** Student je zaustavio pisanje u pregledniku i nastavlja ga s ukljucenim serverom. */
+  async function interruptedInBrowser(create?: (body: Record<string, unknown>) => Response) {
+    const routed = routeServer({ create })
+    const original = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>
+    let broken = true
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const kind = init?.body && url.startsWith('/api/chat') ? (JSON.parse(String(init.body)) as { task?: { kind?: string } }).task?.kind : null
+      if (broken && kind === 'chapter_draft') throw new TypeError('Failed to fetch')
+      return original(url, init)
+    })
+    const hook = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
+    act(() => hook.result.current.start())
+    await waitFor(() => expect(hook.result.current.session.phase).toBe('failed'), { timeout: 8000 })
+    broken = false
+    const posts = () => routed.sent.filter((call) => call.method === 'POST' && call.url.startsWith('/api/agent-runs?'))
+    return { ...routed, ...hook, posts }
+  }
+
+  it('hands interrupted writing to the server when the student resumes with the server turned on', async () => {
+    const { result, sent, posts } = await interruptedInBrowser()
+    expect(posts()).toHaveLength(0)
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.resume())
+    await waitFor(() => expect(result.current.serverRunId).toBe('run-1'))
+    expect(posts()).toHaveLength(1)
+    expect(posts()[0].body?.autopilot).toMatchObject({ plan: expect.anything() })
+    expect(chatDrafts(sent)).toHaveLength(0)
+  }, 15000)
+
+  it('resumes in the browser when the server is off, and when it is on but unavailable', async () => {
+    const off = await interruptedInBrowser()
+    act(() => off.result.current.resume())
+    await waitFor(() => expect(chatDrafts(off.sent).length).toBeGreaterThan(0), { timeout: 8000 })
+    expect(off.posts()).toHaveLength(0)
+    off.unmount()
+    window.localStorage.clear()
+    const down = await interruptedInBrowser(() => json(503, { error: 'Pisanje na serveru još nije uključeno.', reason: 'server_autopilot_unavailable' }))
+    act(() => down.result.current.setServerMode(true))
+    act(() => down.result.current.resume())
+    await waitFor(() => expect(chatDrafts(down.sent).length).toBeGreaterThan(0), { timeout: 8000 })
+    expect(down.posts()).toHaveLength(1)
+    expect(down.result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('pišem ovdje')
+  }, 20000)
+
   it('never contacts the server path while the flag is off (negative control)', async () => {
     const { sent } = routeServer()
     const { result } = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: false, onAccept: async () => true, onApplyPlan: async () => true })))
