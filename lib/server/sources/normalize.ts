@@ -53,10 +53,18 @@ function hasCorporateShape(name: string): boolean {
   return content.length >= 2 && lower.some((w) => PARTICLES.has(w))
 }
 
+/** Grad ili općina kao izdavač ("Grad Rijeka"). Prezime "Grad" uz inicijal ili iza imena ("Franc Grad") nije ustanova. */
+const TOWN = /^(?:grad|općina|županija)\s\p{Lu}\p{Ll}{2,}/iu
+/** "Novi list", "Večernji list": malo slovo na kraju razlikuje novine od prezimena ("Friedrich List"). */
+const PAPER = /\slist$/u
+const TOWN_ONLY = /^(?:Grad|Općina|Županija)$/u
+/** Mediji koje registar ili pisac navodi kao autora nepotpisane objave ("Glas Istre", "Dubrovnik Insider", "Radio Mrežnica"). */
+const MEDIA = /^(?:glas|radio|televizija|portal)\s\p{Lu}|\s(?:insider|portal|news|press|express|tv)$/iu
+
 /** Naziv ustanove ili tijela, ne osobe: ne smije se razdvojiti na ime i prezime ("podataka, Agencija za zaštitu osobnih"). */
 export function isCorporateName(name: string): boolean {
   const text = name.replace(/\s+/g, ' ').trim()
-  return !text.includes(',') && text.includes(' ') && (CORPORATE_START.test(text) || CORPORATE_WORD.test(text) || CORPORATE_END.test(text) || hasCorporateShape(text))
+  return !text.includes(',') && text.includes(' ') && (CORPORATE_START.test(text) || CORPORATE_WORD.test(text) || CORPORATE_END.test(text) || TOWN.test(text) || MEDIA.test(text) || PAPER.test(text) || hasCorporateShape(text))
 }
 
 /**
@@ -71,6 +79,7 @@ export function institutionName(raw: string): string | null {
   const head = name.slice(0, at).trim()
   const rest = name.slice(at + 1).trim()
   if (isCorporateName(head)) return name
+  if (TOWN_ONLY.test(rest)) return `${rest} ${head}`
   const cutMidName = /^\p{Ll}/u.test(head) || /\s(?:za|of|for|u|the)$/u.test(rest)
   return cutMidName && isCorporateName(rest) ? `${rest} ${head}` : null
 }

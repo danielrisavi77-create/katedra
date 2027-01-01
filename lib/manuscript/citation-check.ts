@@ -13,6 +13,7 @@ import { institutionName } from '../server/sources/normalize'
 import { MARKERS } from '../academic/markers'
 import { keyGroups, maskEquationNumbers, parenthesizedNumbers, squareNumbers, unmaskEquationNumbers } from './citation-keys'
 import { describeOnly } from './finding-note'
+import { literalCitations } from './literal-citation'
 import { citedFamilies, footnotePieces, resolveFootnotePiece, type FootnotePiece } from './footnote-citations'
 import { checkNumbersInSources, sourceMaterials, type CitedSentence, type NumberFinding } from '../quality/claims/number-in-source'
 import type { ManuscriptSourceV1, ManuscriptV1 } from './types'
@@ -741,6 +742,10 @@ export function citationUsage(text: string, sources: readonly ManuscriptSourceV1
     }
   }
   for (const act of introducedActs(text, sources)) { cited.add(act.index); exact.add(act.index); recognized.add(act.raw) }
+  for (const { index, raw } of literalCitations(text, sources, cited)) {
+    cited.add(index); exact.add(index); recognized.add(raw)
+    for (const item of Array.from(unmatched)) if (item.includes(raw) && !item.includes(';')) unmatched.delete(item)
+  }
   return { recognized: Array.from(recognized), wrongYear: Array.from(wrongYear), mismatched: Array.from(cited).filter((index) => !exact.has(index)), cited: Array.from(cited).sort((a, b) => a - b), unmatched: Array.from(unmatched), ambiguous: Array.from(ambiguous.values()), numeric, keyed }
 }
 

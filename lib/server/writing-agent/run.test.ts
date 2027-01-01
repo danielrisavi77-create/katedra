@@ -155,6 +155,8 @@ describe('literatura', () => {
     const again = submitSources(first.value, { izvori: [anic, { broj: 2, ukloni: true }, { broj: 1, ...anic, naslov: 'Radio i kampanje' }] }, options)
     expect(again.ok && again.value).toMatchObject([{ id: first.value[0]!.id, title: 'Radio i kampanje' }, null])
     expect(submitSources([], { izvori: [{ broj: 7, naslov: 'x' }] }, options).ok).toBe(false)
+    const town = submitSources([], { izvori: [{ naslov: 'Plan', autori: 'Grad Karlovac', vrsta: 'other', adresa: 'https://primjer.hr/plan 2.pdf' }] }, options)
+    expect(town.ok && town.value[0]).toMatchObject({ authors: 'Grad Karlovac', urlOrDoi: 'https://primjer.hr/plan%202.pdf' })
   })
 
   it('u brojčanom stilu vraća ključ kojim se djelo citira', () => {
@@ -196,14 +198,29 @@ describe('jedan potez', () => {
 })
 
 describe('upute piscu', () => {
-  it('tezu u zaključku ne traži istim riječima kao u uvodu, samo pitanje', () => {
+  it('zaključak ne prepisuje ni pitanje ni tezu iz uvoda', () => {
     for (const overlay of [null, ...FACULTY_OVERLAYS]) {
       const item = briefFor('z', overlay)
       for (const task of [buildWriterTask(item), buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])]) {
-        expect(task).not.toMatch(/teza stoje istim riječima/)
+        expect(task).not.toMatch(/istim riječima[^.;]*zaključku/)
+        expect(task).toMatch(/ne prepisuje (ni )?pitanje ni tezu/)
       }
       expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/portal ili ustanova[^]*potpisa i datuma/)
     }
+  })
+
+  it('traži mjeru koja odgovara pitanju i podatak koji ruši tezu, i pri pisanju i pri provjeri', () => {
+    const item = briefFor('s', null)
+    const write = buildWriterTask(item)
+    expect(write).toMatch(/izravno mjeri ono što pitanje traži[^]*srušila/)
+    expect(write.indexOf('Pojam i mjera:')).toBeLessThan(write.indexOf('Teza: odgovara'))
+    expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/nedostaje glavna mjera[^]*ruši tezu/)
+  })
+
+  it('brojka se prepisuje s onim što broji, a ne računa iz postotka kad je izvor sam daje', () => {
+    const item = briefFor('s', null)
+    expect(buildWriterTask(item)).toMatch(/što se broji[^]*ne računaj iz postotka[^]*još jednom izvoru/)
+    expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/onome što izvor broji i osnovici postotka/)
   })
 
   it('opseg, izvore i citiranje uzima iz specifikacije, pa vrijede za svaki fakultet i vrstu rada', () => {

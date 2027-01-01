@@ -74,6 +74,18 @@ describe('ustanova kao autor', () => {
     expect(normalizeAuthorList('podataka, Agencija za zaštitu osobnih')).toBe('Agencija za zaštitu osobnih podataka')
   })
 
+  it.each(['Grad Karlovac', 'Općina Medulin', 'Glas Istre', 'Radio Mrežnica', 'Dubrovnik Insider', 'Novi list', 'Večernji list'])('grad i medij kao autor: %s se ne okreće', (name) => {
+    expect(normalizeAuthorList(name)).toBe(name)
+    expect(familyNames(name)).toEqual([name])
+  })
+
+  it('ranije okrenut grad vraća se u naziv, a osoba prezimena Grad ostaje osoba', () => {
+    expect(normalizeAuthorList('Karlovac, Grad')).toBe('Grad Karlovac')
+    expect(normalizeAuthorList('Franc Grad')).toBe('Grad, Franc')
+    expect(normalizeAuthorList('Grad, Franc')).toBe('Grad, Franc')
+    expect(normalizeAuthorList('Friedrich List')).toBe('List, Friedrich')
+  })
+
   it('titule se i dalje uklanjaju, a kratica tijela nije titula', () => {
     expect(normalizeAuthorList('Dr. Fouzia Naz')).toBe('Naz, Fouzia')
     expect(normalizeAuthorList('Horvat, Ivan, dr. sc.')).toBe('Horvat, Ivan')
