@@ -213,6 +213,13 @@ describe('odsječci cijelog rada', () => {
     expect(requests[1].messages).toEqual(requests[0].messages)
   })
 
+  it('predan samo početak zadnjeg poglavlja pri prekidu ne prolazi kao cijel rad', async () => {
+    const { lease } = setup([parts()], { turnMs: 200_000 })
+    const long = { ...brief, sections: brief.sections.map((section) => (section.id === 'm' ? { ...section, words: brief.spec.totalWords.target * 2 } : section)) }
+    const { paper } = await lease({ brief: long, authorize: async (last) => { if (last) throw new AgentStepBlockedError('pass_budget_exhausted', 'Budžet je potrošen.') } })
+    expect(paper.status).toBe('incomplete')
+  })
+
   it('rad sa svim dijelovima ostaje cijel i kad za provjeru nema sredstava, a razlog je imenovan', async () => {
     const { lease, requests } = setup([parts()], { turnMs: 200_000 })
     const stop = new AgentStepBlockedError('pass_budget_exhausted', 'Budžet je potrošen.')

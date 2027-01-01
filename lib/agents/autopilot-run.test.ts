@@ -1191,7 +1191,7 @@ describe('RP7: pisanje po potpoglavlju (pisanje.md §1.2)', () => {
     })
     const built = executor7(fixture.db, { writer, now: () => clock })
     expect(stepBudgetMs(analizaStep(), CLAIMED_AT + 130_000)).toBeLessThan(PART_MAX_MS)
-    await expect(built.execute(analizaStep())).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    await expect(built.execute(analizaStep())).rejects.toMatchObject({ name: 'AutopilotStepDeferredError', plannedPause: true })
     expect(writer.run).toHaveBeenCalledTimes(1)
     expect(fixture.debitCount()).toBe(1)
   })
@@ -1875,7 +1875,8 @@ describe('autopilot: cijeli rad u jednom razgovoru (pipelineVersion 3)', () => {
     const turn = vi.fn(async () => ({ ok: true as const, stop: 'tool_use' as const, usage, searches: 0, content: [{ type: 'text', text: noise }, { type: 'tool_use', id: '1', name: 'predaj_dio', input: { naslov: 'Uvod', tekst: 'Uvodni tekst.' } }] }))
     const loadGenerationPolicy = vi.fn(async () => (loadGenerationPolicy.mock.calls.length > 1 ? 'unavailable' as const : 'allowed' as const))
     const { execute, fixture } = run3([], { loadGenerationPolicy, wholePaper: { model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '', turn, enabled: () => true } })
-    await expect(execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))).rejects.toBeInstanceOf(AutopilotStepDeferredError)
+    // Nedostupna pravila nisu planirana stanka, pa ostaju vidljiva rasporedivacu.
+    await expect(execute(step({ agent: 'writing', order: 5, sectionId: 'sec-uvod' }))).rejects.toMatchObject({ name: 'AutopilotStepDeferredError', plannedPause: false })
     expect(loadGenerationPolicy).toHaveBeenCalledTimes(2)
     expect(fixture.debitCount()).toBe(1)
   })

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { WRITING_TASK_KINDS, WRITING_TASK_LIMITS as L } from '../../manuscript/ai-task-contract'
 import { roleForTask } from '../ai/model-router'
-import { screenMaxOutputTokens } from '../sources/screen-prompt'
+import { SCREEN_DIRECT_LINE, screenMaxOutputTokens } from '../sources/screen-prompt'
 import { buildTaskMessages, capabilityForTask, parseWritingTaskRequest, taskOutputTokens, type EngineContext } from './index'
 
 const manuscript = { title: 'Intergovernmentalizam i ZVSP', workType: 'd', sections: [{ id: 's1', title: '1. Uvod', kind: 'chapter', text: '' }], sources: [], meta: {} }
@@ -66,8 +66,8 @@ describe('upute i granica izlaza', () => {
     const message = buildTaskMessages(task, ctx)[0].content
     // Cijeli odgovori istog probira trošili su do 15.411 tokena; stara granica od 10.858 rezala ih je prije prve ocjene.
     expect(taskOutputTokens(task, ctx, { ceiling: 64_000, inputChars: 31_600 })).toBeGreaterThan(15_411)
-    expect(message.indexOf('odmah piši JSON')).toBeGreaterThan(-1)
-    expect(message.indexOf('odmah piši JSON')).toBeLessThan(message.indexOf('ISKLJUČIVO JSON-om'))
+    expect(message.indexOf(SCREEN_DIRECT_LINE)).toBeGreaterThan(-1)
+    expect(message.indexOf(SCREEN_DIRECT_LINE)).toBeLessThan(message.indexOf('ISKLJUČIVO JSON-om'))
   })
   it('citiranost kandidata prolazi provjeru tijela do upute (Moravcsik 1993), a bez nje nema polja; neispravna vrijednost se odbija', () => {
     const { task, ctx } = engine('source_screen', screen({ candidates: [cand(1, { foundational: true, year: 1993, citedBy: 9000 }), cand(2)] }))

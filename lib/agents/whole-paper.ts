@@ -204,6 +204,14 @@ const changedSources = (state: WriterState, own: readonly ManuscriptSourceV1[]):
 const stopText = (code: WriterFailure, stop: AgentStepBlockedError | null): string =>
   stop?.code === 'pass_budget_exhausted' ? 'Pass za ovaj rad nema dovoljno sredstava za nastavak.' : FAILURE_TEXT[code]
 
+/** Najmanji udio planiranih riječi uz koji predano poglavlje pri prekidu pisanja vrijedi kao cijelo. */
+const WHOLE_SECTION_SHARE = 0.8
+
+/** Dugo poglavlje stiže u više predaja, pa predan početak još nije cijelo poglavlje ni kad je ukupan opseg dosegnut. */
+const writtenOut = (state: WriterState, brief: WriterBrief): boolean =>
+  countPartWords(state.parts) >= brief.spec.totalWords.min
+  && brief.sections.every((section) => countPartWords(state.parts.filter((part) => part.id === section.id)) >= (section.words ?? 0) * WHOLE_SECTION_SHARE)
+
 export function toWholePaper(state: WriterState, brief: WriterBrief, provider: string, stop: AgentStepBlockedError | null = null): WholePaperV1 {
   const texts = brief.sections.flatMap((section) => {
     const text = state.parts.find((part) => part.id === section.id)?.tekst
@@ -211,7 +219,7 @@ export function toWholePaper(state: WriterState, brief: WriterBrief, provider: s
   })
   const stopped = state.failure ?? state.checkFailed
   // Prekid nakon zadnjeg predanog dijela ne čini rad necijelim: nedostaje mu samo provjera prema izvorima.
-  const whole = texts.length === brief.sections.length && (!state.failure || (state.failure !== 'too_short' && countPartWords(state.parts) >= brief.spec.totalWords.min))
+  const whole = texts.length === brief.sections.length && (!state.failure || (state.failure !== 'too_short' && writtenOut(state, brief)))
   return {
     schemaVersion: 1,
     provider,
