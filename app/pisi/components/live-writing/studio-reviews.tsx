@@ -2,7 +2,7 @@
 
 import { SEVERITY_LABEL } from '../../../../lib/manuscript/citation-check'
 import type { LiveChapter, LiveSession } from '../../../../lib/manuscript/live-writing'
-import { citationLine, findingLabel, findingText, mentorNote } from './studio-model'
+import { citationLine, failedCheckText, findingLabel, findingText, mentorNote } from './studio-model'
 
 export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
   const check = chapter.citations
@@ -18,7 +18,7 @@ export function CitationPanel({ chapter }: { chapter: LiveChapter }) {
       </header>
       <p className="lws-cite-scope">Sadržajna potpora tvrdnji. Oblik citata i popis literature provjerava Lekta.</p>
       {check.status === 'running' && <p className="lws-note">Provjeravam citate…</p>}
-      {check.aiFailed && <p className="lws-note is-error">AI provjera nije uspjela{check.message ? `: ${check.message.replace(/^AI provjera nije uspjela\.?:?\s*/, '')}` : ''}. Prikazani su samo nalazi lokalnog skeniranja, pa tekst nije potpuno provjeren.</p>}
+      {check.aiFailed && <p className="lws-note is-error">{failedCheckText(check.message)} Prikazani su samo nalazi lokalnog skeniranja, pa tekst nije potpuno provjeren.</p>}
       {check.stale && <p className="lws-note">Tekst je uređen nakon provjere, nalazi su možda zastarjeli.</p>}
       {noFindings && !check.aiFailed && <p className="lws-note">Nema nalaza. To nije potvrda da su citati točni, samo da provjera nije našla problem.</p>}
       {check.findings.length > 0 && (
