@@ -213,6 +213,14 @@ describe('odsječci cijelog rada', () => {
     expect(requests[1].messages).toEqual(requests[0].messages)
   })
 
+  it('rad sa svim dijelovima ostaje cijel i kad za provjeru nema sredstava, a razlog je imenovan', async () => {
+    const { lease, requests } = setup([parts()], { turnMs: 200_000 })
+    const stop = new AgentStepBlockedError('pass_budget_exhausted', 'Budžet je potrošen.')
+    const { paper } = await lease({ authorize: async (last) => { if (last) throw stop } })
+    expect(requests).toHaveLength(1)
+    expect(paper).toMatchObject({ status: 'unchecked', texts: [{ sectionId: 'u' }, { sectionId: 'm' }], unchecked: [{ place: '', reason: expect.stringMatching(/nema dovoljno sredstava/) }] })
+  })
+
   it('zaustavljen nakon predanih dijelova predaje što postoji, a prije njih blokira i nosi potrošnju', async () => {
     const stop = new AgentStepBlockedError('provider_capability_unavailable', 'Isključeno.')
     const partial = setup([said([hand('1', 'Uvod', 'Uvodni odlomak.')], 'tool_use'), said([text('tražim')], 'max_tokens')], { turnMs: 200_000 })

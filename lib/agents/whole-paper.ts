@@ -8,6 +8,7 @@ import { WHOLE_PAPER_LIMITS, type WholePaperV1 } from '../manuscript/whole-paper
 import type { ManuscriptSourceV1, ManuscriptV1 } from '../manuscript/types'
 import type { WholePaperModel } from '../server/writing-agent/availability'
 import type { WriterBrief } from '../server/writing-agent/prompts'
+import { countPartWords } from '../server/writing-agent/paper-tools'
 import type { SourceReader } from '../server/writing-agent/read-source'
 import { interruptWriter, startWriter, stepWriter, WRITER_MAX_RETRIES, type WriterDeps, type WriterFailure, type WriterState } from '../server/writing-agent/run'
 import { listedSources } from '../server/writing-agent/sources'
@@ -199,22 +200,28 @@ const changedSources = (state: WriterState, own: readonly ManuscriptSourceV1[]):
   return listedSources(state.sources).filter((source) => known.get(source.id) !== JSON.stringify(source))
 }
 
-export function toWholePaper(state: WriterState, brief: WriterBrief, provider: string): WholePaperV1 {
+/** Zašto rad nije dovršen; potrošen Pass nije isto što i kvar. */
+const stopText = (code: WriterFailure, stop: AgentStepBlockedError | null): string =>
+  stop?.code === 'pass_budget_exhausted' ? 'Pass za ovaj rad nema dovoljno sredstava za nastavak.' : FAILURE_TEXT[code]
+
+export function toWholePaper(state: WriterState, brief: WriterBrief, provider: string, stop: AgentStepBlockedError | null = null): WholePaperV1 {
   const texts = brief.sections.flatMap((section) => {
     const text = state.parts.find((part) => part.id === section.id)?.tekst
     return text ? [{ sectionId: section.id, text }] : []
   })
   const stopped = state.failure ?? state.checkFailed
+  // Prekid nakon zadnjeg predanog dijela ne čini rad necijelim: nedostaje mu samo provjera prema izvorima.
+  const whole = texts.length === brief.sections.length && (!state.failure || (state.failure !== 'too_short' && countPartWords(state.parts) >= brief.spec.totalWords.min))
   return {
     schemaVersion: 1,
     provider,
-    status: state.failure || texts.length < brief.sections.length ? 'incomplete' : state.checkFailed ? 'unchecked' : 'checked',
+    status: !whole ? 'incomplete' : stopped ? 'unchecked' : 'checked',
     texts,
     sourceIds: listedSources(state.sources).map((source) => source.id),
     sources: changedSources(state, brief.sources ?? []),
     changes: (state.report?.promjene ?? []).slice(0, WHOLE_PAPER_LIMITS.changes).map((item) => ({ before: clip(item.prije), after: clip(item.poslije), why: clip(item.zasto) })),
     unchecked: [
-      ...(stopped ? [{ place: '', reason: FAILURE_TEXT[stopped] }] : []),
+      ...(stopped ? [{ place: '', reason: stopText(stopped, stop) }] : []),
       ...(state.report?.neprovjereno ?? []).map((item) => ({ place: clip(item.mjesto), reason: clip(item.razlog) })),
     ].slice(0, WHOLE_PAPER_LIMITS.unchecked),
   }
@@ -239,7 +246,7 @@ export async function runWholePaper(run: WholePaperRun): Promise<{ paper: WholeP
       state = interruptWriter(state, 'interrupted')
     }
   }
-  if (state.parts.length) return { paper: toWholePaper(state, run.brief, run.writer.model.provider), usage }
+  if (state.parts.length) return { paper: toWholePaper(state, run.brief, run.writer.model.provider, stopped), usage }
   const blocked = stopped ?? new AgentStepBlockedError('invalid_output', FAILURE_TEXT[state.failure ?? 'interrupted'])
   blocked.billed = { output: '', citations: [], provider: run.writer.model.provider, usage, billingState: 'settled' }
   throw blocked

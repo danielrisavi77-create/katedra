@@ -773,7 +773,7 @@ function numberFinding(finding: NumberFinding, label: (id: string) => string): C
     number: finding.number, sourceId: finding.cited[0],
     note: finding.citedFullText
       ? `Brojke ${finding.number} nema u sažetku ni u pročitanim odlomcima izvora ${cited}.`
-      : `Brojke ${finding.number} nema u sažetku izvora ${cited}; puni tekst nije pročitan.`,
+      : `Brojke ${finding.number} nema u sažetku izvora ${cited}; s punim tekstom ovdje nije uspoređena.`,
   })
 }
 
