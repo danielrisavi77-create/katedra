@@ -44,12 +44,18 @@ export const MAX_SIZED_OUTPUT_TOKENS = 11_264
 export const THINKING_RESERVE_TOKENS = 6_144
 
 /**
+ * Probir izvora za istih 40 kandidata trosi od 300 do 12.800 tokena razmisljanja (izmjereno 2027-01-01, uz `low`), pa je
+ * opca rezerva rezala odgovor prije prve ocjene i pisanje je stalo. Naplacuje se samo potroseno.
+ */
+export const SCREEN_THINKING_RESERVE_TOKENS = 12_288
+
+/**
  * Granica prema provideru: granica teksta uvecana za razmisljanje, ali najvise koliko rezervacija smije uz ovaj ulaz
  * (dnevni strop, Lekta 0079). Nikad manje od granice teksta ni vise od izlaza modela.
  */
-export function withThinkingReserve(textTokens: number, input: { ceiling: number; inputChars: number }): number {
+export function withThinkingReserve(textTokens: number, input: { ceiling: number; inputChars: number; reserve?: number }): number {
   const affordable = Math.floor((AI_COST_LIMITS.maxDailyCharge - reservationInputTokens(input.inputChars)) / LEGACY_OUTPUT_WEIGHT)
-  return Math.max(1, Math.min(input.ceiling, Math.max(textTokens, Math.min(textTokens + THINKING_RESERVE_TOKENS, affordable))))
+  return Math.max(1, Math.min(input.ceiling, Math.max(textTokens, Math.min(textTokens + (input.reserve ?? THINKING_RESERVE_TOKENS), affordable))))
 }
 
 /** Najdulji dio (potpoglavlje ili poglavlje bez njih) koji jedan poziv napiše do kraja uz rezervu, zaokruženo na 500 riječi. */

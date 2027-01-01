@@ -61,6 +61,14 @@ describe('upute i granica izlaza', () => {
     expect(message.content).toMatch(/ISKLJUČIVO JSON-om oblika \{"ocjene"/)
     expect(taskOutputTokens(task, ctx, { ceiling: 64_000, base: 8_192 })).toBe(screenMaxOutputTokens(ctx.sourceScreen?.candidates ?? []))
   })
+  it('probir 40 kandidata: granica nosi i najdulje izmjereno razmišljanje (12.800), a uputa traži izravne odluke', () => {
+    const { task, ctx } = engine('source_screen', screen({ candidates: Array.from({ length: 40 }, (_, n) => cand(n + 1)) }))
+    const message = buildTaskMessages(task, ctx)[0].content
+    // Cijeli odgovori istog probira trošili su do 15.411 tokena; stara granica od 10.858 rezala ih je prije prve ocjene.
+    expect(taskOutputTokens(task, ctx, { ceiling: 64_000, inputChars: 31_600 })).toBeGreaterThan(15_411)
+    expect(message.indexOf('odmah piši JSON')).toBeGreaterThan(-1)
+    expect(message.indexOf('odmah piši JSON')).toBeLessThan(message.indexOf('ISKLJUČIVO JSON-om'))
+  })
   it('citiranost kandidata prolazi provjeru tijela do upute (Moravcsik 1993), a bez nje nema polja; neispravna vrijednost se odbija', () => {
     const { task, ctx } = engine('source_screen', screen({ candidates: [cand(1, { foundational: true, year: 1993, citedBy: 9000 }), cand(2)] }))
     const lines = buildTaskMessages(task, ctx)[0].content.split('\n')
