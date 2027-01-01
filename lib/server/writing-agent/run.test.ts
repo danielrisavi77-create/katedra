@@ -192,6 +192,7 @@ describe('upute piscu', () => {
       for (const task of [buildWriterTask(item), buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])]) {
         expect(task).not.toMatch(/teza stoje istim riječima/)
       }
+      expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/portal ili ustanova[^]*potpisa i datuma/)
     }
   })
 
