@@ -211,13 +211,15 @@ describe('server autopilot in the studio', () => {
   }, 15000)
 
   /** Student je zaustavio pisanje u pregledniku i nastavlja ga s ukljucenim serverom. */
-  async function interruptedInBrowser(create?: (body: Record<string, unknown>) => Response) {
+  async function interruptedInBrowser(create?: (body: Record<string, unknown>) => Response, breaks: (kind: string | null | undefined, draft: number) => boolean = (kind) => kind === 'chapter_draft') {
     const routed = routeServer({ create })
     const original = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>
     let broken = true
+    let drafts = 0
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       const kind = init?.body && url.startsWith('/api/chat') ? (JSON.parse(String(init.body)) as { task?: { kind?: string } }).task?.kind : null
-      if (broken && kind === 'chapter_draft') throw new TypeError('Failed to fetch')
+      if (kind === 'chapter_draft') drafts += 1
+      if (broken && breaks(kind, drafts)) throw new TypeError('Failed to fetch')
       return original(url, init)
     })
     const hook = renderHook(() => useApprovedPlan(useChatLiveWriting({ manuscript: fixed, signedIn: true, serverAutopilot: true, onAccept: async () => true, onApplyPlan: async () => true })))
@@ -253,6 +255,63 @@ describe('server autopilot in the studio', () => {
     expect(down.posts()).toHaveLength(1)
     expect(down.result.current.session.tasks.find((task) => task.id === 'plan')?.activity).toContain('pišem ovdje')
   }, 20000)
+
+  const pause = (ms: number) => act(() => new Promise<void>((resolve) => { setTimeout(resolve, ms) }))
+  /** Kao u studiju: dok rad nije gotov, prihvaca se poglavlje po poglavlje. */
+  async function acceptWritten(result: { current: ReturnType<typeof useChatLiveWriting> }) {
+    const written = result.current.session.tasks.filter((task) => task.kind === 'chapter' && task.status === 'needs_decision')
+    expect(written.length).toBeGreaterThan(0)
+    for (const task of written) await act(async () => { await result.current.accept(task.id) })
+  }
+  const secondDraftBreaks = (kind: string | null | undefined, draft: number) => kind === 'chapter_draft' && draft > 1
+
+  it('continues on the server once the written chapter is decided, if nothing else took over the writing', async () => {
+    const { result, posts } = await interruptedInBrowser(undefined, secondDraftBreaks)
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.resume())
+    await pause(50)
+    expect(posts()).toHaveLength(0)
+    await acceptWritten(result)
+    await waitFor(() => expect(posts()).toHaveLength(1))
+  }, 15000)
+
+  it('never starts a second, server writer after the student retried a chapter in the browser', async () => {
+    const { result, posts, sent } = await interruptedInBrowser(undefined, secondDraftBreaks)
+    const failed = result.current.session.tasks.find((task) => task.status === 'error')
+    const before = chatDrafts(sent).length
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.resume())
+    act(() => result.current.retry(failed?.id ?? ''))
+    await waitFor(() => expect(chatDrafts(sent).length).toBeGreaterThan(before), { timeout: 8000 })
+    await acceptWritten(result)
+    await pause(300)
+    expect(posts()).toHaveLength(0)
+  }, 15000)
+
+  it.each([['stopped', true], ['turned the server off', false]])('a decision starts nothing after the student %s', async (_name, stops) => {
+    const { result, posts, sent } = await interruptedInBrowser(undefined, secondDraftBreaks)
+    const before = chatDrafts(sent).length
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.resume())
+    act(() => { if (stops) result.current.stop(); else result.current.setServerMode(false) })
+    await acceptWritten(result)
+    await pause(200)
+    expect(posts()).toHaveLength(0)
+    expect(chatDrafts(sent)).toHaveLength(before)
+    expect(result.current.session.tasks.filter((task) => task.status === 'error')).toHaveLength(1)
+  }, 15000)
+
+  it('finishes only the review in the browser when every chapter is already written', async () => {
+    const { result, posts, sent } = await interruptedInBrowser(undefined, (kind) => kind === 'final_review')
+    const written = chatDrafts(sent).length
+    expect(result.current.session.tasks.some((task) => task.status === 'needs_decision')).toBe(true)
+    act(() => result.current.setServerMode(true))
+    act(() => result.current.resume())
+    await waitFor(() => expect(result.current.session.phase).toBe('completed'), { timeout: 8000 })
+    expect(result.current.session.tasks.find((task) => task.kind === 'audit')?.status).toBe('done')
+    expect(chatDrafts(sent)).toHaveLength(written)
+    expect(posts()).toHaveLength(0)
+  }, 15000)
 
   it('never contacts the server path while the flag is off (negative control)', async () => {
     const { sent } = routeServer()

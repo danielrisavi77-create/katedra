@@ -315,6 +315,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     let working = optionsRef.current.manuscript
     if (!working) return
     runningRef.current = true
+    // Pisanje ovdje ponistava nastavak na serveru koji ceka odluke: dva pisca istog rada znace dvostruku naplatu.
+    continueRef.current = false
     const controller = new AbortController()
     controllerRef.current = controller
     pauseRef.current = false
@@ -754,6 +756,7 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
       }
     } finally {
       runningRef.current = false
+      handoffRef.current = false
       approvalRef.current = null
       approvedPlanRef.current = null
       setAwaitingPlanApproval(false)
@@ -794,6 +797,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   }, [apply])
   const stop = useCallback(() => {
     pauseRef.current = false
+    // Nakon zaustavljanja odluka o poglavlju vise nista ne pokrece.
+    continueRef.current = false
     controllerRef.current?.abort()
     // Zaustavljanje na serveru: run se otkazuje; sto je stiglo ostaje na pregledu.
     if (serverRef.current.serverRunId) void serverRef.current.control('cancel')
@@ -948,6 +953,8 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
   const continueWhenDecided = useCallback(() => {
     if (!continueRef.current || undecidedChapterIds(sessionRef.current).length > 0) return
     continueRef.current = false
+    // Server je u meduvremenu iskljucen ili se vec pise ovdje: nastavak bira student.
+    if (runningRef.current || !serverRef.current.serverMode) return
     // Ne odmah: rukopis u opcijama jos nema upravo prihvacena poglavlja (azurira se tek u sljedecem
     // renderu), a nastavak zamrzava rukopis za sazetak, pregled i izjavu novog runa.
     setContinueTick((tick) => tick + 1)
@@ -963,8 +970,10 @@ export function useChatLiveWriting(options: ChatLiveWritingOptions) {
     if (runningRef.current) return
     if (serverRef.current.serverMode && sessionRef.current.tasks.some((task) => task.kind === 'plan' && task.status === 'done')) {
       // Kao i nakon mentorove potvrde: run sa servera zamjenjuje poglavlja u studiju, pa neodlucena prvo cekaju odluku.
+      // Kad su sva poglavlja napisana, ostaje samo provjera: ona ide ovdje i ne ceka odluke.
       const undecided = undecidedChapterIds(sessionRef.current)[0]
-      if (undecided) {
+      const unwritten = sessionRef.current.tasks.some((task) => isChapterTask(task) && !sessionRef.current.chapters[task.id]?.text.trim())
+      if (undecided && unwritten) {
         continueRef.current = true
         apply({ type: 'set_activity', taskId: undecided, activity: 'Odluči o napisanim poglavljima i pisanje se nastavlja samo.' })
         return
