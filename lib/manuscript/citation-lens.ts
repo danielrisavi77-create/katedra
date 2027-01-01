@@ -65,8 +65,10 @@ function resolve(text: string, raw: string, sources: readonly ManuscriptSourceV1
   const usage = citationUsage(text, sources)
   const pages = pagesOf(raw)
   if (!usage.cited.length) return usage.unmatched.length || usage.numeric ? { raw, sourceId: null, alsoMatches: [], pages } : null
-  const source = sources[usage.cited[0]]
-  if (!citedSourceOrder(text, sources).length) return { raw, sourceId: source.id, listYear: source.year?.trim().slice(0, 4), alsoMatches: [], pages }
+  // `cited` ide redom popisa literature; navod je djelo koje u tekstu stoji prvo.
+  const order = citedSourceOrder(text, sources)
+  const source = sources[order[0] ?? usage.cited[0]]
+  if (!order.length) return { raw, sourceId: source.id, listYear: source.year?.trim().slice(0, 4), alsoMatches: [], pages }
   // "2020a" i "2020b" istog autora parser ne razlikuje: prešutan izbor prvog pokazao bi krivi izvor kao siguran.
   const family = firstFamily(source)
   const alsoMatches = usage.numeric || !family ? [] : sources.filter((other) => other.id !== source.id && firstFamily(other) === family && citedSourceOrder(text, [other]).length > 0).map((other) => other.id)

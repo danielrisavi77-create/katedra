@@ -5,7 +5,7 @@ import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
 import { applyFix, paperText, submitPart, type WriterSection } from './paper-tools'
-import { buildCheckTask, buildWriterTask, readTarget, sourceTarget, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, checkReadTarget, readTarget, sourceTarget, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
 import { submitSources } from './sources'
 
@@ -120,10 +120,12 @@ describe('petlja pisca', () => {
 })
 
 describe('predaja i ispravci', () => {
-  it('citat bez djela u literaturi vraća piscu jednom, a poslije ga javlja studentu', async () => {
-    const { deps, requests } = harness([said(whole('1', ' Radio je važan (Babić, 2020: 4).'), 'tool_use'), said([text('gotovo')]), said([text('gotovo')]), said([text('{"neprovjereno":[]}')])])
+  it('citat bez djela u literaturi vraća jednom piscu i jednom provjeri, a poslije ga javlja studentu', async () => {
+    const { deps, requests } = harness([said(whole('1', ' Radio je važan (Babić, 2020: 4).'), 'tool_use'), said([text('gotovo')]), said([text('gotovo')]), said([text('{"neprovjereno":[]}')]), said([text('{"neprovjereno":[]}')])])
     const done = await advanceWriter(startWriter(brief), brief, deps)
     expect(requests[2].messages.at(-1)!.content).toMatch(/nemaju djelo u literaturi: [^]*Babić, 2020/)
+    expect(requests).toHaveLength(5)
+    expect(requests[4].messages.at(-1)!.content).toMatch(/nemaju djelo u literaturi: [^]*Babić, 2020/)
     expect(done.report?.neprovjereno).toEqual([{ mjesto: expect.stringContaining('Babić, 2020'), razlog: 'Citat nema djelo u literaturi rada.' }])
   })
 
@@ -256,6 +258,17 @@ describe('upute piscu', () => {
     const notes = requests.slice(1).map((request) => (request.messages.at(-1)!.content as Block[]).filter((block) => block.type === 'text').map((block) => block.text))
     expect(notes).toEqual([[], [expect.stringContaining(`otvorio ${target} puta`)], []])
     expect(state.reads).toBe(target + 1)
+  })
+
+  it('i provjera dobiva podsjetnik da prestane tražiti, a broji čitanja od početka provjere', async () => {
+    const target = checkReadTarget(brief.spec)
+    const reads = (from: number, count: number) => Array.from({ length: count }, (_, n) => call(`${from + n}`, { url: `https://a.hr/${from + n}` }))
+    const { deps, requests } = harness([said(reads(0, target - 1), 'tool_use'), said(reads(target, 1), 'tool_use'), said([text('{"neprovjereno":[]}')])])
+    let state = await stepWriter({ ...startWriter(brief), phase: 'prepare', reads: 99, parts: [{ id: 'u', tekst: 'tekst' }] }, brief, deps)
+    expect(state).toMatchObject({ phase: 'check', reads: 0 })
+    for (let turn = 0; turn < 3; turn += 1) state = await stepWriter(state, brief, deps)
+    const notes = requests.slice(1).map((request) => (request.messages.at(-1)!.content as Block[]).filter((block) => block.type === 'text').map((block) => block.text))
+    expect(notes).toEqual([[], [expect.stringContaining(`otvorio već ${target} puta`)]])
   })
 
   it('količina izvora prati opseg, a nikad ne pada ispod minimuma fakulteta', () => {

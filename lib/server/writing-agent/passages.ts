@@ -15,9 +15,9 @@ export interface Passage { text: string }
 export type PassagePicker = (questions: string[], passages: Passage[], signal?: AbortSignal) => Promise<number[][] | null>
 
 const PICKER_MODEL = 'claude-haiku-5-5'
-/** Ispod 100 000 tokena čitač je pet puta jeftiniji, a gust hrvatski tekst troši i manje od dva znaka po tokenu. */
-export const PICKER_CHUNK_CHARS = 170_000
-export const PICKER_MAX_CHUNKS = 5
+/** Ispod 100 000 tokena čitač je pet puta jeftiniji, a gust hrvatski tekst troši samo oko 1,4 znaka po tokenu (izmjereno). */
+export const PICKER_CHUNK_CHARS = 120_000
+export const PICKER_MAX_CHUNKS = 7
 const PICKS_PER_QUESTION = 4
 const MAX_QUESTIONS = 30
 const PICKER_OUTPUT_TOKENS = 4_000

@@ -93,13 +93,28 @@ export function sourceTarget({ minSources, totalWords }: Pick<PaperSpec, 'minSou
 /** Koliko otvaranja izvora traži tolika građa: djelo se u prosjeku čita dva do tri puta. */
 export const readTarget = (spec: Pick<PaperSpec, 'minSources' | 'totalWords'>): number => Math.round(sourceTarget(spec) * 2.5)
 
+/** Podsjetnik dolazi na cilju i zatim nakon svake četvrtine cilja, a ne uz svako čitanje. */
+function reminderDue(target: number, before: number, after: number): boolean {
+  const step = Math.ceil(target / 4)
+  const level = (reads: number) => (reads < target ? 0 : 1 + Math.floor((reads - target) / step))
+  return level(after) !== level(before)
+}
+
 /** Podsjetnik uz rezultat čitanja kad je građe dovoljno; `before` i `after` su brojevi čitanja prije i poslije poteza. */
 export function readingNote(spec: Pick<PaperSpec, 'minSources' | 'totalWords'>, before: number, after: number): string | null {
   const target = readTarget(spec)
-  const step = Math.ceil(target / 4)
-  const level = (reads: number) => (reads < target ? 0 : 1 + Math.floor((reads - target) / step))
-  if (level(after) === level(before)) return null
+  if (!reminderDue(target, before, after)) return null
   return `Dosad si izvore otvorio ${after} puta, a za ovaj opseg dovoljno je oko ${target}. Ako neki korak argumenta još nema dokaz, potraži samo njega ili suzi tvrdnju; inače prestani tražiti, upiši djela i piši.`
+}
+
+/** Čitanja u provjeri: dosje već nosi mjesta za svaku tvrdnju, pa se otvara samo sporno. */
+export const checkReadTarget = (spec: Pick<PaperSpec, 'minSources' | 'totalWords'>): number => Math.round(sourceTarget(spec) * 1.5)
+
+/** Podsjetnik u provjeri: traženje podatka kojeg nema troši više nego što popravlja. */
+export function checkNote(spec: Pick<PaperSpec, 'minSources' | 'totalWords'>, before: number, after: number): string | null {
+  const target = checkReadTarget(spec)
+  if (!reminderDue(target, before, after)) return null
+  return `U provjeri si izvore otvorio već ${after} puta. Prestani tražiti nove podatke: što je dosad ostalo nepotvrđeno suzi, poveži s izvorom koji to potvrđuje ili izostavi, pošalji ispravke i završi.`
 }
 
 export function buildWriterTask(brief: WriterBrief): string {
@@ -135,12 +150,12 @@ export function buildCheckTask(brief: WriterBrief, parts: readonly PaperPart[], 
   return [
     `Pred tobom je studentski rad koji je napisao netko drugi. Provjeri ga i popravi prije predaje mentoru. Današnji datum: ${brief.today}.`,
     [
-      ...(dossier ? ['Uz rad dobivaš građu za provjeru: uz svako djelo zapis iz registra (ako postoji), početak dokumenta i uz svaku tvrdnju mjesta iz tog dokumenta s tiskanim brojem stranice [str. N]. Mjesta je našao pomoćni alat, pa uvijek sam prosudi podupiru li tvrdnju. Što je u građi potvrđeno, ne otvaraj ponovno. Alatom procitaj_izvor otvori samo ono što nije potvrđeno, i to s pitanjem u polju trazi. Najprije prođi cijelu građu i popiši sva otvorena mjesta, pa sva čitanja i pretrage pošalji u istom odgovoru, sa svim pitanjima za isti izvor u jednom pozivu; drugi krug otvori samo za ono što je nakon toga ostalo sporno.'] : []),
+      ...(dossier ? ['Uz rad dobivaš građu za provjeru: uz svako djelo zapis iz registra (ako postoji), početak dokumenta i uz svaku tvrdnju mjesta iz tog dokumenta s tiskanim brojem stranice [str. N]. Mjesta je našao pomoćni alat, pa uvijek sam prosudi podupiru li tvrdnju. Što je u građi potvrđeno, ne otvaraj ponovno. Alatom procitaj_izvor otvori samo ono što nije potvrđeno, i to s pitanjem u polju trazi. Najprije prođi cijelu građu i popiši sva otvorena mjesta, pa sva čitanja i pretrage pošalji u istom odgovoru, sa svim pitanjima za isti izvor u jednom pozivu; drugi krug otvori samo za ono što je nakon toga ostalo sporno. Adresu koja se nije otvorila ne pokušavaj ponovno, a adrese ne pogađaj.'] : []),
       '1) Za svako djelo iz literature provjeri autora, naslov, godinu, časopis, svezak, broj, stranice i adresu prema zapisu iz registra i početku dokumenta. Gdje je kao autor upisan portal ili ustanova ili stoji da godine nema, provjeri nema li na stranici potpisa i datuma (u građi redak Podaci stranice, ako postoji). Pogrešan ili nepotpun upis ispravi alatom predaj_izvore uz broj djela.',
-      '2) Za svaku citiranu tvrdnju provjeri podupire li je mjesto u izvoru u cijelosti, a ne samo djelomično: tko, što, kada, koliko i koliko sigurno. Dodaj stranicu gdje nedostaje, a djelo ima stranice; krivu ispravi. Mjesto koje nije nađeno potraži drukčijim pitanjem. Ne pogađaj.',
-      '3) Tvrdnju koju izvor ne podupire ili podupire samo dijelom ispravi prema izvoru, poveži s pravim izvorom ili, ako ne ide drukčije, izostavi, tako da odlomak ostane cjelovit. Provjeri i brojke i izračune: odgovara li svaka onome što izvor broji i osnovici postotka, daje li izvor sam broj koji je u radu izračunat, slaže li se nosiva brojka s drugim izvorima u građi, uspoređuju li se iste mjere (što se broji, osnovica, razdoblje), podupiru li podaci u radu zaključak koji se iz njih izvodi, mjeri li glavna mjera ono o čemu teza govori te slažu li se uvod, tablice i zaključak. Ako uspoređenom slučaju nedostaje glavna mjera ili ga rad uzima kao kontrast bez podatka, potraži taj podatak; ako ruši tezu, uvrsti ga i tezu suzi.',
+      '2) Za svaku citiranu tvrdnju provjeri podupire li je mjesto u izvoru u cijelosti, a ne samo djelomično: tko, što, kada, koliko i koliko sigurno. Dodaj stranicu gdje nedostaje, a djelo ima stranice; krivu ispravi. Mjesto koje nije nađeno potraži još jednom, drukčijim pitanjem. Ne pogađaj.',
+      '3) Tvrdnju koju izvor ne podupire ili podupire samo dijelom ispravi prema izvoru, poveži s pravim izvorom ili, ako ne ide drukčije, izostavi, tako da odlomak ostane cjelovit. Provjeri i brojke i izračune: odgovara li svaka onome što izvor broji i osnovici postotka, daje li izvor sam broj koji je u radu izračunat, slaže li se nosiva brojka s drugim izvorima u građi (neslaganje mora pisati u tekstu), nosi li svaki stupac tablice jednu mjeru (što se broji, osnovica, razdoblje), podupiru li podaci u radu zaključak koji se iz njih izvodi, mjeri li glavna mjera ono o čemu teza govori te slažu li se uvod, tablice i zaključak. Nosivu brojku kojoj osnovica nije jasna ili se izvori oko nje razilaze razriješi prije svega drugoga. Podatak koji se broji drukčije premjesti iz tablice u tekst, a omjer izveden iz njega, iz izjave o porastu ili iz zaokružene procjene ukloni zajedno sa zaključkom koji na njemu počiva. Ako uspoređenom slučaju nedostaje glavna mjera, potraži je jednom; ako ruši tezu, uvrsti je i tezu suzi, a ako je ne nađeš, ne traži dalje, nego suzi tvrdnju ili izostavi slučaj iz usporedbe.',
       '4) Djelo koje se ne da otvoriti ostavi samo ako mu tvrdnju potvrđuje drugi pouzdan izvor koji to izrijekom kaže; tada navedi i njega.',
-      '5) Pročitaj rad i kao mentor: rečenicu koja je nejasna, dvosmislena, jezično kriva ili bez pokrića sigurna napiši jasnije, a tezu koja je samo po sebi razumljiva ili ishod objašnjava njime samim izoštri prema onome što rad stvarno dokazuje; tezu koja tvrdi više od dokaza suzi, i u uvodu i u zaključku. Uvod i zaključak moraju se slagati u tvrdnji, ali zaključak ne prepisuje ni pitanje ni tezu iz uvoda, nego odgovara nalazima. Preopterećenu tezu razlomi u dvije kratke rečenice. Nalaz iz jednog slučaja ili razdoblja ne iznosi kao opći, a isti izraz u cijelom radu ima jedno značenje i isto tijelo svuda isti naziv. Nalaz ili ogradu koji se ponavljaju ostavi na jednom mjestu, a drugdje skrati.',
+      '5) Pročitaj rad i kao mentor: rečenicu koja je nejasna, dvosmislena, jezično kriva ili bez pokrića sigurna napiši jasnije, a tezu koja je samo po sebi razumljiva ili ishod objašnjava njime samim izoštri prema onome što rad stvarno dokazuje; tezu koja tvrdi više od dokaza suzi, i u uvodu i u zaključku. Uvod i zaključak moraju se slagati u tvrdnji, ali zaključak ne prepisuje ni pitanje ni tezu iz uvoda, nego odgovara nalazima. Preopterećenu tezu razlomi u dvije kratke rečenice. Nalaz iz jednog slučaja ili razdoblja ne iznosi kao opći, a isti izraz u cijelom radu ima jedno značenje i isto tijelo svuda isti naziv. Nalaz ili ogradu koji se ponavljaju ostavi na jednom mjestu, a drugdje izbriši. Slučaj koji tezi ne ide u prilog mora dobiti odgovor i u zaključku.',
       `6) Svaku izmjenu teksta pošalji alatom ispravi i ne diraj ono što je dobro; više izmjena pošalji u istom odgovoru. Zadrži argument, dijelove i duljinu (${brief.spec.totalWords.min} do ${brief.spec.totalWords.max} riječi od Uvoda do Zaključka).`,
     ].join('\n'),
     ...facultyRules(brief),
