@@ -309,3 +309,17 @@ describe('citedClaims', () => {
     expect(claims[0].claimText).toContain('Mjera je uvedena')
   })
 })
+
+describe('ustanova zapisana kraticom i punim nazivom', () => {
+  const src = (id: string, authors: string, year: string): ManuscriptSourceV1 => ({ id, title: `Dokument ${id}`, authors, year, origin: 'registry', verified: true })
+  const refs = [src('a', 'GP (Grad Primjer)', '2025'), src('b', 'Ured za primjere (UZP)', 'b.g.'), src('c', 'GP (Grad Primjer)', '2024'), src('d', 'GD (Grad Drugi)', '2025')]
+  it('citat kraticom ili punim nazivom nalazi izvor iste godine', () => {
+    for (const [text, index] of [['(GP, 2025: 3)', 0], ['(Grad Primjer, 2024)', 2], ['(UZP, b.g.)', 1], ['(Ured za primjere, b.g.)', 1], ['(GD, 2025)', 3]] as const) {
+      const usage = citationUsage(`Tvrdnja je potvrđena ${text}.`, refs)
+      expect([text, usage.cited, usage.unmatched]).toEqual([text, [index], []])
+    }
+  })
+  it('nepoznata kratica ostaje bez izvora', () => {
+    expect(citationUsage('Tvrdnja je potvrđena (GX, 2025).', refs).unmatched).toHaveLength(1)
+  })
+})
