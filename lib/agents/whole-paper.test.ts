@@ -186,6 +186,20 @@ describe('odsječci cijelog rada', () => {
     expect(fixture.executions.get('r:s:1:rad:1')).toMatchObject({ inputTokens: 1000, outputTokens: 100 })
   })
 
+  it('trošak poziva koji je prekinut krajem leasea ulazi u obračun i kad stigne tek nakon prekida', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers()
+    const { fixture, lease, deferred } = setup([])
+    const writer: WholePaperRun['writer'] = {
+      model: getModelSpec('claude-opus-5-6')!, apiKey: 'k', read: async () => '',
+      turn: ({ signal }) => new Promise((resolve) => signal!.addEventListener('abort', () => setTimeout(() => resolve(said([text('kasno')])), 50))),
+    }
+    const outcome = expect(lease({ writer })).rejects.toBe(deferred)
+    await vi.advanceTimersByTimeAsync(273_000)
+    await outcome
+    expect(fixture.executions.get('r:s:1:rad:1')).toMatchObject({ inputTokens: 1000, outputTokens: 100 })
+  })
+
   it('nečitljiv odgovor provjere nije potvrda: rad se predaje kao neprovjeren', async () => {
     const { lease } = setup([parts(), finished(), said([text('Nisam stigao provjeriti stranice.')])], { turnMs: 1 })
     expect((await lease()).paper).toMatchObject({ status: 'unchecked', unchecked: [{ place: '', reason: expect.stringMatching(/nije čitljiv/) }] })

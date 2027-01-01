@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { MARKERS } from '../academic/markers'
-import { citationUsage, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
+import { citationUsage, citedClaims, CITATION_JSON_CLOSE, CITATION_JSON_OPEN, DATA_MARKER_TEMPLATE, MARKER_LIST, citationSummaryLine, countFindings, mergeFindings, parseCitationCheckResponse, relationForProblem, scanChapterCitations, splitMarkers, splitSentences } from './citation-check'
 import { createManuscript, createSection } from './model'
 import type { ManuscriptSourceV1 } from './types'
 
@@ -299,4 +299,27 @@ it('razlikuje zapisnike iste ustanove po datumu', () => {
   const meetings = ['25. listopada', '15. studenoga'].map(day => ({ id: day, authors: 'Senat Sveučilišta u Zagrebu',
     title: 'Zapisnik ' + day + ' 2022.', year: '2022', verified: false }))
   expect(citationUsage('Upisi (Senat Sveučilišta u Zagrebu, 2022, 15. studenoga, PDF 5, t. 1.).', meetings).cited).toEqual([1])
+})
+
+describe('citedClaims', () => {
+  it('daje samo rečenice s izvorom, a zagradi iza godine s točkom vraća njezinu tvrdnju', () => {
+    const claims = citedClaims('Ovo je uvod. Mjera je uvedena 2010. (Horvat, 2020). Odluke se donose postupno (Lindblom, 1959: 81).', sources)
+    expect(claims.map((claim) => claim.sources)).toEqual([[1], [0]])
+    expect(claims[0].sentence).toBe('Mjera je uvedena 2010. (Horvat, 2020).')
+    expect(claims[0].claimText).toContain('Mjera je uvedena')
+  })
+})
+
+describe('ustanova zapisana kraticom i punim nazivom', () => {
+  const src = (id: string, authors: string, year: string): ManuscriptSourceV1 => ({ id, title: `Dokument ${id}`, authors, year, origin: 'registry', verified: true })
+  const refs = [src('a', 'GP (Grad Primjer)', '2025'), src('b', 'Ured za primjere (UZP)', 'b.g.'), src('c', 'GP (Grad Primjer)', '2024'), src('d', 'GD (Grad Drugi)', '2025')]
+  it('citat kraticom ili punim nazivom nalazi izvor iste godine', () => {
+    for (const [text, index] of [['(GP, 2025: 3)', 0], ['(Grad Primjer, 2024)', 2], ['(UZP, b.g.)', 1], ['(Ured za primjere, b.g.)', 1], ['(GD, 2025)', 3]] as const) {
+      const usage = citationUsage(`Tvrdnja je potvrđena ${text}.`, refs)
+      expect([text, usage.cited, usage.unmatched]).toEqual([text, [index], []])
+    }
+  })
+  it('nepoznata kratica ostaje bez izvora', () => {
+    expect(citationUsage('Tvrdnja je potvrđena (GX, 2025).', refs).unmatched).toHaveLength(1)
+  })
 })

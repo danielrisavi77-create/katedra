@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildPdf } from '../../evidence/test-pdf'
 import { testClient, type FakeRoute } from '../sources/testing'
-import { createSourceReader, edgeOffset, parsePages, printedLabels, READ_MAX_CHARS, renderSource, type ReadSource } from './read-source'
+import { countWholePages, createSourceReader, edgeOffset, parsePages, printedLabels, READ_MAX_CHARS, renderSource, WHOLE_PAGE_READS, type ReadSource } from './read-source'
 
 const HOST = 'casopis.example.org'
 const robots: FakeRoute = { match: `${HOST}/robots.txt`, status: 404, body: '' }
@@ -73,12 +73,28 @@ describe('renderSource', () => {
   it('ne prelazi granicu i kaže odakle nastaviti; nepoznat broj nije stranica za citat', () => {
     const text = renderSource(long, { stranice: '1-9' })
     expect(text.length).toBeLessThan(READ_MAX_CHARS + 800)
-    expect(text).toContain('nastavi od stranice 4')
+    expect(text).toContain('nastavi od stranice 2')
     expect(text).toContain('broj lista NIJE broj stranice')
     expect(text).toContain('[list 1, tiskani broj nepoznat]')
   })
   it('rasponi stranica', () => {
     expect(parsePages('str. 45–48, 52')).toEqual([[45, 48], [52, 52]])
     expect(parsePages('prva')).toBeNull()
+  })
+})
+
+describe('mjera čitanja cijelih stranica', () => {
+  it('nakon četvrtog otvaranja istog dokumenta upućuje na pitanja, a pitanja i drugi dokumenti ostaju slobodni', () => {
+    const url = 'https://primjer.hr/rad.pdf'
+    let reads: Record<string, number> = {}
+    for (let n = 0; n < WHOLE_PAGE_READS; n++) {
+      const counted = countWholePages(reads, { url: n % 2 ? url : 'http://www.primjer.hr/rad.pdf#page=3', stranice: `${n + 1}` })
+      expect(counted.answer).toBeNull()
+      reads = counted.reads
+    }
+    expect(countWholePages(reads, { url, stranice: '9' }).answer).toContain('trazi')
+    expect(countWholePages(reads, { url, stranice: '9', trazi: 'Koliki je odaziv?' }).answer).toBeNull()
+    expect(countWholePages(reads, { url }).answer).toBeNull()
+    expect(countWholePages(reads, { url: 'https://primjer.hr/drugi.pdf', stranice: '9' }).answer).toBeNull()
   })
 })

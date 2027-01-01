@@ -338,6 +338,21 @@ function gazetteIssue(text: string): string | undefined {
   return match ? match[1] + '/' + match[2].slice(-2) : undefined
 }
 
+/** "GT (Grad Trogir)" i "Grad Trogir (GT)": kratica i puni naziv ustanove isti su autor, a citat navodi jedno od njih. */
+const ACRONYM = /^\p{Lu}[\p{Lu}\p{N}-]{1,11}$/u
+const ALIAS_CACHE = new WeakMap<ManuscriptSourceV1, string[]>()
+function acronymNames(source: ManuscriptSourceV1): string[] {
+  let value = ALIAS_CACHE.get(source)
+  if (!value) {
+    value = (source.authors ?? '').split(';').flatMap((part) => {
+      const match = /^([^()]+?)\s*\(([^()]+)\)$/u.exec(part.trim())
+      return match && (ACRONYM.test(match[1]) || ACRONYM.test(match[2].trim())) ? [fold(match[1]), fold(match[2].trim())] : []
+    })
+    ALIAS_CACHE.set(source, value)
+  }
+  return value
+}
+
 function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourceV1[], form: 'zagrada' | 'narativni' | 'padež' = 'zagrada'): SourceMatch | null {
   // Keep the old ambiguity warning when a letter is omitted, but an explicit
   // 1919b must never select 1919a from the same collected edition.
@@ -357,8 +372,11 @@ function matchSource(citation: ParsedCitation, sources: readonly ManuscriptSourc
   const issueOf = (s: ManuscriptSourceV1) => gazetteIssue([s.title, s.venue].join(' '))
   const distinguishActs = issue && sources.some(s => matchesYear(yearOf(s)) && issueOf(s))
   const institution = institutionName(citation.author ?? '')
-  if (institution) {
-    const own = sources.map((source, index) => ({ index, year: yearOf(source) })).filter(({ index }) => familyNames(sources[index].authors).some((family) => fold(family) === fold(institution)))
+  const alias = fold((citation.author ?? '').trim())
+  const aliased = sources.some((source) => acronymNames(source).includes(alias))
+  if (institution || aliased) {
+    const own = sources.map((source, index) => ({ index, year: yearOf(source) })).filter(({ index }) => acronymNames(sources[index]).includes(alias) ||
+      (institution !== null && familyNames(sources[index].authors).some((family) => fold(family) === fold(institution))))
     let exact = own.filter((item) => matchesYear(item.year))
     const day = calendarDay(citation.raw)
     if (day && exact.some(item => calendarDay(sources[item.index].title))) {
@@ -650,6 +668,19 @@ export function citedSourceOrder(chapterText: string, sources: readonly Manuscri
   const seen = new Set<number>()
   for (const item of sentenceCitations(chapterText, sources)) for (const index of item.sources) seen.add(index)
   return Array.from(seen)
+}
+
+/** Rečenica s citatom i djela (indeksi) na koja upućuje. */
+export interface CitedClaim { sentence: string; claimText: string; sources: number[] }
+
+export function citedClaims(text: string, sources: readonly ManuscriptSourceV1[]): CitedClaim[] {
+  const all = sentenceCitations(text, sources)
+  return all.flatMap(({ sentence, claimText, sources: cited }, index) => {
+    if (!cited.length) return []
+    // "ukinuta je 1990. (Anić, 2020)": točka iza godine odvoji zagradu od tvrdnje, pa tvrdnja ostane u prethodnoj rečenici.
+    const before = /\p{L}{3,}/u.test(claimText) ? undefined : all[index - 1]
+    return [before ? { sentence: `${before.sentence} ${sentence}`, claimText: before.claimText, sources: cited } : { sentence, claimText, sources: cited }]
+  })
 }
 
 export interface CitationUsage {

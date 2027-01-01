@@ -70,7 +70,7 @@ const FAILURE_TEXT: Readonly<Record<WriterFailure, string>> = {
   unreadable: 'Popis mjesta koja provjera nije uspjela potvrditi nije čitljiv, pa provjera ne vrijedi kao dovršena.',
 }
 
-const isActive = (state: WriterState): boolean => state.phase === 'write' || state.phase === 'check'
+const isActive = (state: WriterState): boolean => state.phase !== 'done' && state.phase !== 'failed'
 /** Razgovor se potpisuje zadnji: spremljeno stanje ima isti sadržaj, ali drukčiji red ključeva od onoga u memoriji. */
 const digest = (state: WriterState | null): string => {
   if (!state) return 'start'
@@ -102,6 +102,9 @@ function lostTurn(before: WriterState, spent: WriterState = before): WriterState
   return before.retries < WRITER_MAX_RETRIES ? { ...state, retries: before.retries + 1 } : interruptWriter(state, 'interrupted')
 }
 
+/** Koliko se nakon prekida čeka da potez javi trošak poziva koji su bili u tijeku. */
+const SETTLE_MS = 1_000
+
 /** Prekid čeka i alate: čitanje izvora koje visi ne smije nadživjeti lease. */
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -125,7 +128,11 @@ async function writeChunk(run: WholePaperRun, previous: WriterState | null): Pro
     do {
       const before = current
       spentState = before
-      const next = await untilAborted(stepWriter(before, run.brief, deps), controller.signal).catch(() => lostTurn(before, spentState))
+      const step = stepWriter(before, run.brief, deps)
+      const next = await untilAborted(step, controller.signal).catch(async () => {
+        if (controller.signal.aborted) await Promise.race([step.catch(() => null), new Promise((resolve) => setTimeout(resolve, SETTLE_MS))])
+        return lostTurn(before, spentState)
+      })
       const encoded = encodeChunk(previous, next)
       current = encoded.data.length > CHUNK_MAX_CHARS ? lostTurn(before, next) : next
       value = current === next ? encoded : encodeChunk(previous, current)
