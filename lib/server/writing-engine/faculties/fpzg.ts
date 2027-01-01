@@ -10,7 +10,7 @@ export const FPZG_OVERLAY: FacultyOverlay = {
   source: 'izvedeno iz obranjenih radova i FPZG profila u Lekti; gdje se razlikuje od službenih uputa, vrijede upute i mentor',
   citation: 'fpzg',
   houseStyle: [
-    'Citat u tekstu (Prezime, godina: stranica): dvotočka pred stranicom, bez "str.", iza godine nema točke; bez stranice samo kad se upućuje na djelo u cjelini; više radova istog autora iste godine 2013a, 2013b; institucionalni autor AKRONIM (Puni naziv) (godina).',
+    'Citat u tekstu (Prezime, godina: stranica): dvotočka pred stranicom, bez "str.", iza godine nema točke; bez stranice samo kad se upućuje na djelo u cjelini; više radova istog autora iste godine 2013a, 2013b; ustanova kao autor punim nazivom (Grad Zagreb, 2026).',
     'Fusnote nose samo objašnjenja, nikad citate (zapis ^[tekst]).',
     'Dvotočka samo kad uvodi nabrajanje ili definiciju; kad iza nje dolazi samostalna rečenica koja razrađuje prethodnu tvrdnju, prepiši je zavisnom rečenicom ili kao dvije rečenice, prema ritmu odlomka.',
     'Ista formulacija se ne ponavlja u različitim poglavljima; iznimka: pitanje i teza stoje istim riječima u uvodu, zaključku i sažetku.',

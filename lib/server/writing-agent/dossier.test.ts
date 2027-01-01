@@ -26,8 +26,25 @@ describe('građa za provjeru', () => {
     const text = await buildDossier(data)
     expect(data.read.open).toHaveBeenCalledWith('https://kopija.example/a.pdf')
     expect(text).toContain('REGISTAR: Anić, Ana | Točan naslov | 2019 | Mostovi | sv. 3')
-    expect(text).toMatch(/- Mostarina je ukinuta[^]*> \[?str\. 7\]?[^]*The toll was abolished in 1990\./)
+    expect(text).toMatch(/- Mostarina je ukinuta[^]*> \(1\) \[?str\. 7\]?[^]*The toll was abolished in 1990\./)
     expect(text).not.toContain('Ovo je uvod')
+  })
+
+  it('isto mjesto za više tvrdnji ispisuje jednom', async () => {
+    const text = await buildDossier(input({ text: 'Mostarina je ukinuta 1990. (Anić, 2020). Ukidanje je bilo trajno (Anić, 2020).' }))
+    expect(text.match(/> \(1\)[^\n]*The toll/g)).toHaveLength(1)
+    expect(text).toContain('> isto mjesto kao (1)')
+  })
+
+  it('četrdeset djela diplomskog stane u građu', async () => {
+    const names = Array.from({ length: 40 }, (_, n) => `Autor${String.fromCharCode(97 + (n % 20), 97 + Math.floor(n / 20))}`)
+    const read = Object.assign(async () => '', { open: async (url: string): Promise<ReadSource> => ({ url, kind: 'pdf', title: null, pages: [{ list: 1, label: '7', section: null, paragraphs: [`${url} `.padEnd(600, 'a'), ...Array.from({ length: 12 }, (_, n) => `${n} `.padEnd(450, 'b'))] }] }) }) as SourceReader
+    const text = await buildDossier(input({
+      read, text: names.flatMap((name) => Array.from({ length: 5 }, (_, n) => `Tvrdnja ${n} o mostu (${name}, 2020).`)).join(' '),
+      sources: names.map((name) => source(name, `${name}, Ana`, `https://a.example/${name}`)), copies: {}, pick: async (questions) => questions.map((_, n) => [n * 2 + 1, n * 2 + 2]),
+    }))
+    expect(text.length).toBeGreaterThan(180_000)
+    expect(text).not.toContain('NIJE PROVJERENO')
   })
 
   it('djelo koje se ne otvara ostaje neprovjereno, pod svojim brojem', async () => {

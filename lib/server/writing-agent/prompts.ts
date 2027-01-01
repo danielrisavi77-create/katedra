@@ -35,6 +35,14 @@ function citationRules(spec: PaperSpec): string {
   return dialect ? `Citiranje: ${dialect}` : 'Citiranje: autor i godina (Prezime, godina: stranica).'
 }
 
+/**
+ * Stari način piše poglavlje po poglavlje, pa tezu drži na okupu doslovnim ponavljanjem. Ovdje isti pisac vidi cijeli rad:
+ * u zaključku se ponavlja samo pitanje, a teza se izriče prema nalazima.
+ */
+function houseRules(rules: readonly string[]): string {
+  return rules.join(' ').replace('pitanje i teza stoje istim riječima', 'istraživačko pitanje stoji istim riječima')
+}
+
 /** Pravila rada redom prednosti; vrijede i za pisanje i za provjeru. */
 function facultyRules(brief: WriterBrief): string[] {
   const { spec, overlay } = brief
@@ -44,7 +52,7 @@ function facultyRules(brief: WriterBrief): string[] {
     'Literatura: članak s časopisom, sveskom, brojem i stranicama; propis s brojem glasila; mrežni izvor s adresom. Svako djelo koje citiraš upisano je u literaturu, a prezime i godina u tekstu isti su kao u upisu.',
     ...(writing.length ? [`Pravila fakulteta: ${[...new Set(writing)].join('; ')}.`] : []),
     ...(spec.profileNotes?.length ? [`Napomene fakulteta uz tekst rada: ${spec.profileNotes.join(' ')}`] : []),
-    ...(overlay?.houseStyle?.length ? [`Običaji fakulteta (kad se razlikuju, vrijede pravila iznad): ${overlay.houseStyle.join(' ')}`] : []),
+    ...(overlay?.houseStyle?.length ? [`Običaji fakulteta (kad se razlikuju, vrijede pravila iznad): ${houseRules(overlay.houseStyle)}`] : []),
   ]
 }
 
@@ -77,6 +85,23 @@ const evidenceLines = (brief: WriterBrief): string[] => (brief.evidence ? [
   fenceData('odlomci', brief.evidence),
 ] : [])
 
+/** Koliko djela treba opsegu rada: najviše dvostruki minimum i otprilike jedno na 250 riječi, da se građa ne skuplja preko potrebe. */
+export function sourceTarget({ minSources, totalWords }: Pick<PaperSpec, 'minSources' | 'totalWords'>): number {
+  return Math.max(minSources.total, Math.min(minSources.total * 2, Math.round(totalWords.target / 250)))
+}
+
+/** Koliko otvaranja izvora traži tolika građa: djelo se u prosjeku čita dva do tri puta. */
+export const readTarget = (spec: Pick<PaperSpec, 'minSources' | 'totalWords'>): number => Math.round(sourceTarget(spec) * 2.5)
+
+/** Podsjetnik uz rezultat čitanja kad je građe dovoljno; `before` i `after` su brojevi čitanja prije i poslije poteza. */
+export function readingNote(spec: Pick<PaperSpec, 'minSources' | 'totalWords'>, before: number, after: number): string | null {
+  const target = readTarget(spec)
+  const step = Math.ceil(target / 4)
+  const level = (reads: number) => (reads < target ? 0 : 1 + Math.floor((reads - target) / step))
+  if (level(after) === level(before)) return null
+  return `Dosad si izvore otvorio ${after} puta, a za ovaj opseg dovoljno je oko ${target}. Ako neki korak argumenta još nema dokaz, potraži samo njega ili suzi tvrdnju; inače prestani tražiti, upiši djela i piši.`
+}
+
 export function buildWriterTask(brief: WriterBrief): string {
   const { spec } = brief
   const { min, max, target } = spec.totalWords
@@ -92,14 +117,14 @@ export function buildWriterTask(brief: WriterBrief): string {
     fenceData('zadatak', facts),
     `Opseg od Uvoda do Zaključka, bez literature i sažetaka: oko ${target} riječi, najmanje ${min}, najviše ${max}.`,
     sectionLines(brief),
-    `Izvori: najmanje ${spec.minSources.total}${spec.minSources.books ? `, od toga barem ${spec.minSources.books} knjige ili poglavlja u knjizi` : ''}, ako ih možeš stvarno provjeriti. Koristi samo stvarne izvore koje nađeš; ništa ne izmišljaj.`,
+    `Izvori: najmanje ${spec.minSources.total}${spec.minSources.books ? `, od toga barem ${spec.minSources.books} knjige ili poglavlja u knjizi` : ''}, ako ih možeš stvarno provjeriti. Za ovaj opseg dovoljno je oko ${sourceTarget(spec)}: radije manje djela pročitanih temeljito, svako s jasnom ulogom u argumentu, nego mnogo usputnih navoda. Računaj s oko ${readTarget(spec)} otvaranja izvora ukupno, pa biraj što otvaraš. Koristi samo stvarne izvore koje nađeš; ništa ne izmišljaj.`,
     ...studentMaterial(brief),
     ...facultyRules(brief),
     'Čitanje: izvor otvaraj alatom procitaj_izvor i u polju trazi odmah postavi sva pitanja na koja ti taj izvor treba odgovoriti; dobivaš doslovne odlomke, uz PDF i tiskani broj stranice, označen [str. N]. Cijele stranice otvaraj samo kad bez okolnog teksta ne možeš razumjeti odlomak. Uz svaku tvrdnju iz djela koje ima stranice navedi tiskanu stranicu na kojoj to stoji. Ako stranicu nisi vidio, ne pogađaj: citiraj bez nje ili nađi izvor koji možeš otvoriti. Web stranice nemaju broj stranice.',
-    'Građa: najprije složi nacrt argumenta, pa traži ono što mu treba; ne ponavljaj pretragu na koju već imaš odgovor. Kod ključnih djela pročitaj nalaz i obrazloženje, ne samo sažetak. Uz znanstvene članke i knjige traži i službene podatke, propise, izvješća i pouzdane vijesti, da rad ima konkretne i svježe brojke. Pojmove, teoriju i tuđe nalaze oslanjaj na znanstvena djela, a brojke na izvornik (ustanovu koja ih je objavila); portal je izvor samo za događaj ili izjavu koje drugdje nema. Potpoglavlje koje iznosi tuđe nalaze ili ocjene oslanjaj na barem dva međusobno neovisna izvora; nijedno ne smije biti prepričano jedno djelo, a završni i diplomski radovi i disertacije mogu biti samo dopuna. Gdje se autori razilaze, reci u čemu i zašto. Djelo koje znaš samo iz tuđeg navoda citiraj kao sekundarni navod. Nemoj zaključiti da podatak ne postoji dok ga nisi tražio na više načina.',
-    'Teza: odgovara na istraživačko pitanje i tvrdi nešto s čime bi se upućen čitatelj mogao ne složiti: koji je uzrok, mehanizam ili uvjet presudan i zašto baš on, a ne najbliže drugo objašnjenje. Nije dovoljno reći da je nešto važno, složeno ili djelomično uspješno, ni ponoviti ono što slijedi iz definicije pojmova. Svako poglavlje dokazuje jedan njezin korak, a najjače suprotno objašnjenje provjeri na istoj građi.',
-    'Tekst: Uvod kaže koja je građa uzeta i što ostaje izvan dosega. Ne opisuj istraživanje koje nije provedeno. Vlastiti izračun označi kao vlastiti i pokaži iz čega je. Uspoređuj samo iste mjere: isto što se broji, ista osnovica i usporedivo razdoblje; kad se razlikuju, reci to i ne izvodi iz usporedbe zaključak. Podatak koji se ne slaže s tezom navedi i objasni. Uvodne rečenice, prijelazi i vlastiti zaključci ne trebaju izvor. Zaključak neka bude jak koliko i dokaz: uz ograničenu građu reci što se iz nje ne može zaključiti. Zaključak odgovara na pitanje onim što je rad pokazao, a ne prepisuje tezu iz uvoda. Piši određeno i prirodno, bez praznih fraza i nagomilanih dvotočaka. Svaka rečenica mora biti jasna čitatelju koji nije vidio izvore: jedna glavna misao, jasan subjekt, a pojam ili kratica objašnjeni pri prvom spomenu.',
-    `Predaja: najprije skupi građu i složi argument cijelog rada. Zatim alatom predaj_izvore upiši djela koja ćeš citirati (podatke prepiši s prve stranice djela ili iz zapisa časopisa, ne iz rezultata pretrage), pa alatom predaj_dio predaj tekst, dio po dio, na ${english ? 'engleskom' : 'hrvatskom'} jeziku; dio dulji od 2500 riječi predaj u više poziva, a u jednom odgovoru predaj najviše oko 4000 riječi. Djelo koje usput dodaš upiši prije dijela koji ga citira. Popis literature ne piši u tekst.`,
+    'Građa: najprije složi nacrt argumenta, pa traži ono što mu treba; ne ponavljaj pretragu na koju već imaš odgovor. Kad svaki korak argumenta ima čvrst dokaz, prestani tražiti i piši. Kod ključnih djela pročitaj nalaz i obrazloženje, ne samo sažetak. Uz znanstvene članke i knjige traži i službene podatke, propise, izvješća i pouzdane vijesti, da rad ima konkretne i svježe brojke. Pojmove, teoriju i tuđe nalaze oslanjaj na znanstvena djela, a brojke na izvornik (ustanovu koja ih je objavila); portal je izvor samo za događaj ili izjavu koje drugdje nema. Potpoglavlje koje iznosi tuđe nalaze ili ocjene oslanjaj na barem dva međusobno neovisna izvora; nijedno ne smije biti prepričano jedno djelo, a završni i diplomski radovi i disertacije mogu biti samo dopuna. Gdje se autori razilaze, reci u čemu i zašto. Djelo koje znaš samo iz tuđeg navoda citiraj kao sekundarni navod. Nemoj zaključiti da podatak ne postoji dok ga nisi tražio na više načina.',
+    'Teza: odgovara na istraživačko pitanje i tvrdi nešto s čime bi se upućen čitatelj mogao ne složiti: koji je uzrok, mehanizam ili uvjet presudan i zašto baš on, a ne najbliže drugo objašnjenje. Nije dovoljno reći da je nešto važno, složeno ili djelomično uspješno, ni ponoviti ono što slijedi iz definicije pojmova. Svako poglavlje dokazuje jedan njezin korak, a najjače suprotno objašnjenje provjeri na istoj građi. Teza smije tvrditi samo ono što skupljena građa može pokazati: prije pisanja provjeri da glavna usporedba uspoređuje istu mjeru i da se ponuđeni uzrok ne poklapa s drugim koji ne možeš odvojiti; ako se poklapa, suzi tezu. Uvjet koji u radu ne ispituješ ne stavljaj u tezu. Uzrok utvrdi podatkom koji ne ovisi o ishodu: ako se prepoznaje tek po tome što se ishod dogodio, teza objašnjava sama sebe. Napiši je u jednoj ili dvije kratke rečenice, bez brojki koje pripadaju nalazima. Kad kažeš da je neki udio velik ili poseban, pokaži s čime ga uspoređuješ.',
+    'Tekst: Uvod kaže koja je građa uzeta i što ostaje izvan dosega. Ne opisuj istraživanje koje nije provedeno. Svaka brojka iz tuđe građe, i ona usputna, ima izvor. Vlastiti izračun označi kao vlastiti i pokaži iz čega je; kod postotka reci od čega je (stanovnika, birača, prijavljenih). Uspoređuj samo iste mjere: isto što se broji, ista osnovica i usporedivo razdoblje; kad se razlikuju, reci to i ne izvodi iz usporedbe zaključak. Podatak koji se ne slaže s tezom navedi i objasni. Uvodne rečenice, prijelazi i vlastiti zaključci ne trebaju izvor. Zaključak neka bude jak koliko i dokaz: uz ograničenu građu reci što se iz nje ne može zaključiti. Zaključak odgovara na pitanje onim što je rad pokazao, a ne prepisuje tezu iz uvoda. Isti nalaz ili ogradu obrazloži jednom, na mjestu gdje pripada; poslije se na njega samo kratko osloni. U tablicu stavi samo stupce za koje građa daje podatke, a iznimnu prazninu objasni ispod nje. Piši određeno i prirodno, bez praznih fraza i nagomilanih dvotočaka. Svaka rečenica mora biti jasna čitatelju koji nije vidio izvore: jedna glavna misao, jasan subjekt, a pojam ili kratica objašnjeni pri prvom spomenu.',
+    `Predaja: najprije skupi građu i složi argument cijelog rada. Zatim alatom predaj_izvore upiši djela koja ćeš citirati (podatke prepiši s prve stranice djela ili iz zapisa časopisa, ne iz rezultata pretrage), pa alatom predaj_dio predaj tekst, dio po dio, na ${english ? 'engleskom' : 'hrvatskom'} jeziku; dio dulji od 2500 riječi predaj u više poziva, a u jednom odgovoru predaj najviše oko 4000 riječi. Prije pisanja raspodijeli ciljani opseg po dijelovima i svaki dio odmah razradi do kraja, da poslije ne dopisuješ potpoglavlja koja ponavljaju rečeno. Predani dio ne predaj ponovno zbog pojedinih mjesta: njih mijenja alat ispravi. Djelo koje usput dodaš upiši prije dijela koji ga citira. Popis literature ne piši u tekst.`,
     'Oblik teksta: običan tekst s praznim retkom između odlomaka, bez podebljanja i kurziva. Potpoglavlje počinje retkom s brojem i naslovom, npr. "2.1. Naslov". Tablica: redak "Tablica 1. Naslov", tablica u Markdownu, redak "Izvor: ...". Bez naslovnice, napomena studentu i praznih mjesta za dopunu. Kad je predan i zadnji dio, odgovori samo: gotovo.',
   ].join('\n\n')
 }
@@ -108,12 +133,12 @@ export function buildCheckTask(brief: WriterBrief, parts: readonly PaperPart[], 
   return [
     `Pred tobom je studentski rad koji je napisao netko drugi. Provjeri ga i popravi prije predaje mentoru. Današnji datum: ${brief.today}.`,
     [
-      ...(dossier ? ['Uz rad dobivaš građu za provjeru: uz svako djelo zapis iz registra (ako postoji), početak dokumenta i uz svaku tvrdnju mjesta iz tog dokumenta s tiskanim brojem stranice [str. N]. Mjesta je našao pomoćni alat, pa uvijek sam prosudi podupiru li tvrdnju. Što je u građi potvrđeno, ne otvaraj ponovno. Alatom procitaj_izvor otvori samo ono što nije potvrđeno, i to s pitanjem u polju trazi.'] : []),
-      '1) Za svako djelo iz literature provjeri autora, naslov, godinu, časopis, svezak, broj, stranice i adresu prema zapisu iz registra i početku dokumenta. Pogrešan ili nepotpun upis ispravi alatom predaj_izvore uz broj djela.',
+      ...(dossier ? ['Uz rad dobivaš građu za provjeru: uz svako djelo zapis iz registra (ako postoji), početak dokumenta i uz svaku tvrdnju mjesta iz tog dokumenta s tiskanim brojem stranice [str. N]. Mjesta je našao pomoćni alat, pa uvijek sam prosudi podupiru li tvrdnju. Što je u građi potvrđeno, ne otvaraj ponovno. Alatom procitaj_izvor otvori samo ono što nije potvrđeno, i to s pitanjem u polju trazi. Najprije prođi cijelu građu i popiši sva otvorena mjesta, pa sva čitanja i pretrage pošalji u istom odgovoru, sa svim pitanjima za isti izvor u jednom pozivu; drugi krug otvori samo za ono što je nakon toga ostalo sporno.'] : []),
+      '1) Za svako djelo iz literature provjeri autora, naslov, godinu, časopis, svezak, broj, stranice i adresu prema zapisu iz registra i početku dokumenta. Gdje je kao autor upisan portal ili ustanova ili stoji da godine nema, provjeri nema li na stranici potpisa i datuma (u građi redak Podaci stranice, ako postoji). Pogrešan ili nepotpun upis ispravi alatom predaj_izvore uz broj djela.',
       '2) Za svaku citiranu tvrdnju provjeri podupire li je mjesto u izvoru u cijelosti, a ne samo djelomično: tko, što, kada, koliko i koliko sigurno. Dodaj stranicu gdje nedostaje, a djelo ima stranice; krivu ispravi. Mjesto koje nije nađeno potraži drukčijim pitanjem. Ne pogađaj.',
       '3) Tvrdnju koju izvor ne podupire ili podupire samo dijelom ispravi prema izvoru, poveži s pravim izvorom ili, ako ne ide drukčije, izostavi, tako da odlomak ostane cjelovit. Provjeri i brojke i izračune, uspoređuju li se iste mjere (što se broji, osnovica, razdoblje), podupiru li podaci u radu zaključak koji se iz njih izvodi te slažu li se uvod, tablice i zaključak.',
       '4) Djelo koje se ne da otvoriti ostavi samo ako mu tvrdnju potvrđuje drugi pouzdan izvor koji to izrijekom kaže; tada navedi i njega.',
-      '5) Pročitaj rad i kao mentor: rečenicu koja je nejasna, dvosmislena, jezično kriva ili bez pokrića sigurna napiši jasnije, a tezu koja je samo po sebi razumljiva izoštri prema onome što rad stvarno dokazuje. Uvod i zaključak moraju se slagati u tvrdnji, ali zaključak je ne prepisuje iz uvoda, nego odgovara nalazima. Nalaz iz jednog slučaja ili razdoblja ne iznosi kao opći, a isti izraz u cijelom radu ima jedno značenje.',
+      '5) Pročitaj rad i kao mentor: rečenicu koja je nejasna, dvosmislena, jezično kriva ili bez pokrića sigurna napiši jasnije, a tezu koja je samo po sebi razumljiva ili ishod objašnjava njime samim izoštri prema onome što rad stvarno dokazuje; tezu koja tvrdi više od dokaza suzi, i u uvodu i u zaključku. Uvod i zaključak moraju se slagati u tvrdnji, ali zaključak je ne prepisuje iz uvoda, nego odgovara nalazima. Preopterećenu tezu razlomi u dvije kratke rečenice. Nalaz iz jednog slučaja ili razdoblja ne iznosi kao opći, a isti izraz u cijelom radu ima jedno značenje i isto tijelo svuda isti naziv. Nalaz ili ogradu koji se ponavljaju ostavi na jednom mjestu, a drugdje skrati.',
       `6) Svaku izmjenu teksta pošalji alatom ispravi i ne diraj ono što je dobro; više izmjena pošalji u istom odgovoru. Zadrži argument, dijelove i duljinu (${brief.spec.totalWords.min} do ${brief.spec.totalWords.max} riječi od Uvoda do Zaključka).`,
     ].join('\n'),
     ...facultyRules(brief),

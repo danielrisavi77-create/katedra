@@ -46,7 +46,7 @@ export interface ReadRequest {
 }
 
 interface ReadPage { list: number; label: string | null; section: string | null; paragraphs: string[] }
-export interface ReadSource { url: string; kind: 'pdf' | 'web'; title: string | null; pages: ReadPage[] }
+export interface ReadSource { url: string; kind: 'pdf' | 'web'; title: string | null; /** Potpis i datum iz podataka web stranice. */ byline?: string; pages: ReadPage[] }
 type Loaded = { ok: true; source: ReadSource } | { ok: false; message: string }
 
 const FAILURES: Partial<Record<FullTextFailure, string>> = {
@@ -110,6 +110,7 @@ const known = (source: ReadSource): boolean => source.pages.some((page) => page.
 function header(source: ReadSource): string {
   const lines = [`IZVOR: ${source.url}`]
   if (source.title) lines.push(`Naslov dokumenta: ${source.title}`)
+  if (source.byline) lines.push(source.byline)
   if (source.kind === 'web') lines.push('Web stranica, bez brojeva stranica.')
   else if (known(source)) {
     const labels = source.pages.flatMap((page) => page.label ?? [])
@@ -287,7 +288,8 @@ export function createSourceReader(options: Pick<FullTextOptions, 'http' | 'env'
             if (last && last.section === block.section) last.paragraphs.push(block.text)
             else pages.push({ list: pages.length + 1, label: null, section: block.section, paragraphs: [block.text] })
           }
-          source = { url, kind: 'web', title: page.titles[0] ?? null, pages }
+          const byline = [page.author ? `autor: ${page.author}` : '', page.published ? `objavljeno: ${page.published}` : ''].filter(Boolean).join(', ')
+          source = { url, kind: 'web', title: page.titles[0] ?? null, ...(byline ? { byline: `Podaci stranice: ${byline}` } : {}), pages }
           return null
         }
         let extracted: PdfExtraction

@@ -5,7 +5,7 @@ import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
 import { applyFix, paperText, submitPart, type WriterSection } from './paper-tools'
-import { buildCheckTask, buildWriterTask, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, readTarget, sourceTarget, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
 import { submitSources } from './sources'
 
@@ -61,6 +61,16 @@ describe('petlja pisca', () => {
     expect(requests[3].messages).toHaveLength(1)
     expect((requests[4].messages.at(-1)!.content as Block[]).map((block) => Boolean(block.is_error))).toEqual([false, false, true])
     expect(done.costUsd).toBeCloseTo(5 * (1000 * 4 + 100 * 20) / 1e6)
+  })
+
+  it('pisac mijenja pojedino mjesto bez ponovne predaje dijela, a studentu se to ne javlja kao nalaz provjere', async () => {
+    const { deps, requests } = harness([said([...whole('1', ' Slušanost rste.'), fix('2', 'rste', 'raste')], 'tool_use'), said([text('gotovo')])])
+    const state = await stepWriter(startWriter(brief), brief, deps)
+    expect(state.parts.at(-1)!.tekst).toMatch(/Slušanost raste\.$/)
+    expect(state.report).toBeNull()
+    expect((state.messages.at(-1)!.content as Block[])[1].content).toContain(`(orijentir 900); rad zasad ima ${length + 4} od oko ${length} riječi`)
+    expect(requests[0].tools.map((tool) => (tool as { name: string }).name)).toContain('ispravi')
+    expect(buildWriterTask(brief)).toMatch(/ne predaj ponovno zbog pojedinih mjesta: njih mijenja alat ispravi/)
   })
 
   it('nastavlja iz spremljenog stanja, a pauzu providera nastavlja bez nove poruke', async () => {
@@ -186,6 +196,16 @@ describe('jedan potez', () => {
 })
 
 describe('upute piscu', () => {
+  it('tezu u zaključku ne traži istim riječima kao u uvodu, samo pitanje', () => {
+    for (const overlay of [null, ...FACULTY_OVERLAYS]) {
+      const item = briefFor('z', overlay)
+      for (const task of [buildWriterTask(item), buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])]) {
+        expect(task).not.toMatch(/teza stoje istim riječima/)
+      }
+      expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/portal ili ustanova[^]*potpisa i datuma/)
+    }
+  })
+
   it('opseg, izvore i citiranje uzima iz specifikacije, pa vrijede za svaki fakultet i vrstu rada', () => {
     for (const overlay of [null, ...FACULTY_OVERLAYS]) for (const type of ['s', 'z', 'd'] as const) {
       const item = briefFor(type, overlay)
@@ -200,6 +220,34 @@ describe('upute piscu', () => {
     const task = buildWriterTask(briefFor('d', FACULTY_OVERLAYS[0], { citation: 'apa', writing: { accessDate: true } }))
     expect(task).toContain('mrežni izvor s datumom pristupa')
     expect(task.indexOf('Pravila fakulteta')).toBeLessThan(task.indexOf('Običaji fakulteta'))
+  })
+
+  it('nepotpisan tekst vodi se na ustanovu ili portal, a ime se ne ponavlja kao mjesto objave', () => {
+    const page = { naslov: 'Novi akti u proceduri', godina: '2022', vrsta: 'other', autori: 'Gradski portal', objavljeno: 'Gradski portal', adresa: 'https://primjer.hr/akti' }
+    const result = submitSources([], { izvori: [page, { ...page, naslov: 'Drugi tekst', autori: 'Anić, Ana' }] }, { at: '2026-01-01', citation: brief.spec.citation })
+    expect(result.ok && result.value[0]).not.toHaveProperty('venue')
+    expect(result.ok && result.value[0]?.authors).toBe('Gradski portal')
+    expect(result.ok && result.value[1]?.venue).toBe('Gradski portal')
+  })
+
+  it('kad je izvora otvoreno dovoljno, pisac uz rezultat dobiva podsjetnik, i to ne uz svako čitanje', async () => {
+    const target = readTarget(brief.spec)
+    const reads = (from: number, count: number) => Array.from({ length: count }, (_, n) => call(`${from + n}`, { url: `https://a.hr/${from + n}` }))
+    const { deps, requests } = harness([said(reads(0, target - 1), 'tool_use'), said(reads(target, 1), 'tool_use'), said(reads(target + 1, 1), 'tool_use'), said([text('gotovo')])])
+    let state = startWriter(brief)
+    for (let turn = 0; turn < 4; turn += 1) state = await stepWriter(state, brief, deps)
+    const notes = requests.slice(1).map((request) => (request.messages.at(-1)!.content as Block[]).filter((block) => block.type === 'text').map((block) => block.text))
+    expect(notes).toEqual([[], [expect.stringContaining(`otvorio ${target} puta`)], []])
+    expect(state.reads).toBe(target + 1)
+  })
+
+  it('količina izvora prati opseg, a nikad ne pada ispod minimuma fakulteta', () => {
+    const words = (target: number) => ({ min: target, max: target, target })
+    const target = (total: number, length: number) => sourceTarget({ minSources: { total }, totalWords: words(length) } as Parameters<typeof sourceTarget>[0])
+    expect(target(7, 3_250)).toBe(13)
+    expect(target(10, 5_500)).toBe(20)
+    expect(target(40, 5_000)).toBe(40)
+    expect(buildWriterTask(brief)).toContain(`dovoljno je oko ${sourceTarget(brief.spec)}`)
   })
 
   it('upute imenuju alate kojima se rad predaje i ispravlja', () => {

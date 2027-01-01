@@ -9,6 +9,9 @@ export interface PageBlock { /** Naslov odjeljka iznad odlomka; null kad ga stra
 export interface PageText {
   /** Kako se stranica sama zove: `title`, og:title, citation_title i prvi h1 (za provjeru pripada li traženom djelu). */
   titles: string[]
+  /** Potpis i datum objave iz podataka same stranice (meta oznake, JSON-LD); null kad ih nema. */
+  author: string | null
+  published: string | null
   blocks: PageBlock[]
   textChars: number
   /** Stranica se predstavlja kao zapis znanstvenog rada (meta oznake citation_*): kratak tekst je tada sažetak, ne rad. */
@@ -192,6 +195,32 @@ function metaTitle(html: string, name: string): string | null {
   return null
 }
 
+const BYLINE_CHARS = 120
+/** Ime iz podataka stranice; adresa profila i korisnički račun sustava nisu potpis. */
+const personName = (raw: string | null | undefined): string | null => {
+  const name = raw?.replace(/\s+/g, ' ').trim()
+  return name && name.length <= BYLINE_CHARS && !/^https?:|@|^(?:admin|administrator|editor|webmaster)$/i.test(name) ? name : null
+}
+const isoDay = (raw: string | null | undefined): string | null => /^\s*(\d{4}[-/]\d{2}[-/]\d{2})/.exec(raw ?? '')?.[1].replaceAll('/', '-') ?? null
+
+/** Potpis i datum iz JSON-LD zapisa članka; ostali zapisi stranice (ustanova, izbornik) preskaču se. */
+function linkedData(html: string): { author: string | null; published: string | null } {
+  for (const [, body] of html.matchAll(/<script\b[^>]{0,200}application\/ld\+json[^>]{0,200}>([^<]{1,200000})<\/script/gi)) {
+    let data: unknown
+    try { data = JSON.parse(body) } catch { continue }
+    const graph = (data as { '@graph'?: unknown } | null)?.['@graph']
+    for (const item of [data, graph].flat() as ({ datePublished?: unknown; author?: unknown } | null)[]) {
+      if (!item || typeof item !== 'object' || typeof item.datePublished !== 'string') continue
+      const names = [item.author].flat().flatMap((entry) => {
+        const name = typeof entry === 'string' ? entry : (entry as { name?: unknown } | null)?.name
+        return typeof name === 'string' ? personName(decodeText(name)) ?? [] : []
+      })
+      return { author: names.length ? [...new Set(names)].slice(0, 5).join('; ') : null, published: isoDay(item.datePublished) }
+    }
+  }
+  return { author: null, published: null }
+}
+
 export function pageText(html: string): PageText {
   let got = scan(html, true)
   // Neke stranice cijeli sadržaj drže u omotaču s klasom poput "with-sidebar": kad filtar po klasama odnese većinu teksta, ne vrijedi.
@@ -230,5 +259,8 @@ export function pageText(html: string): PageText {
     : titles.some((item) => CHALLENGE_TITLE.test(item)) || (textChars < 1500 && CHALLENGE_BODY.test(html)) ? 'bot_check'
       : got.password && textChars < 1500 ? 'login' : null
   const scholarly = ['citation_title', 'citation_doi', 'citation_journal_title'].some((name) => metaTitle(html, name) !== null)
-  return { titles, blocks, textChars, scholarly, refusal }
+  const linked = linkedData(html)
+  const author = linked.author ?? personName(metaTitle(html, 'citation_author')) ?? personName(metaTitle(html, 'author')) ?? personName(metaTitle(html, 'article:author'))
+  const published = linked.published ?? isoDay(metaTitle(html, 'article:published_time')) ?? isoDay(metaTitle(html, 'citation_publication_date'))
+  return { titles, author, published, blocks, textChars, scholarly, refusal }
 }
