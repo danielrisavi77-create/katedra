@@ -186,6 +186,15 @@ describe('jedan potez', () => {
 })
 
 describe('upute piscu', () => {
+  it('tezu u zaključku ne traži istim riječima kao u uvodu, samo pitanje', () => {
+    for (const overlay of [null, ...FACULTY_OVERLAYS]) {
+      const item = briefFor('z', overlay)
+      for (const task of [buildWriterTask(item), buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])]) {
+        expect(task).not.toMatch(/teza stoje istim riječima/)
+      }
+    }
+  })
+
   it('opseg, izvore i citiranje uzima iz specifikacije, pa vrijede za svaki fakultet i vrstu rada', () => {
     for (const overlay of [null, ...FACULTY_OVERLAYS]) for (const type of ['s', 'z', 'd'] as const) {
       const item = briefFor(type, overlay)

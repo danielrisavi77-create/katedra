@@ -36,6 +36,14 @@ function citationRules(spec: PaperSpec): string {
 }
 
 /** Pravila rada redom prednosti; vrijede i za pisanje i za provjeru. */
+/**
+ * Stari način piše poglavlje po poglavlje, pa tezu drži na okupu doslovnim ponavljanjem. Ovdje isti pisac vidi cijeli rad:
+ * u zaključku se ponavlja samo pitanje, a teza se izriče prema nalazima.
+ */
+function houseRules(rules: readonly string[]): string {
+  return rules.join(' ').replace('pitanje i teza stoje istim riječima', 'istraživačko pitanje stoji istim riječima')
+}
+
 function facultyRules(brief: WriterBrief): string[] {
   const { spec, overlay } = brief
   const writing = [...profileWritingRules(spec.writing), ...profileWritingRules(spec.writingDraft)]
@@ -44,7 +52,7 @@ function facultyRules(brief: WriterBrief): string[] {
     'Literatura: članak s časopisom, sveskom, brojem i stranicama; propis s brojem glasila; mrežni izvor s adresom. Svako djelo koje citiraš upisano je u literaturu, a prezime i godina u tekstu isti su kao u upisu.',
     ...(writing.length ? [`Pravila fakulteta: ${[...new Set(writing)].join('; ')}.`] : []),
     ...(spec.profileNotes?.length ? [`Napomene fakulteta uz tekst rada: ${spec.profileNotes.join(' ')}`] : []),
-    ...(overlay?.houseStyle?.length ? [`Običaji fakulteta (kad se razlikuju, vrijede pravila iznad): ${overlay.houseStyle.join(' ')}`] : []),
+    ...(overlay?.houseStyle?.length ? [`Običaji fakulteta (kad se razlikuju, vrijede pravila iznad): ${houseRules(overlay.houseStyle)}`] : []),
   ]
 }
 
