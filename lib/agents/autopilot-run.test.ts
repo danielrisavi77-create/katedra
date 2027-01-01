@@ -1207,7 +1207,8 @@ describe('RP7: pisanje po potpoglavlju (pisanje.md §1.2)', () => {
     const built = executor7(fixture.db, { writer, now: () => clock })
     const db = rp7WorkerDb(fixture, rp7Row(1))
     const outcome = await processClaimedAgentStep({ db, runId: RUN, workerId: executionContextFixture.workerId }, { execute: built.execute, verify: verifyAutopilotResult })
-    expect(outcome.status).toBe('reconciliation_pending')
+    // Planirana stanka bez greske: ruta je ne javlja kao kvar (503).
+    expect(outcome).toEqual({ status: 'deferred', stepId: expect.any(String) })
     expect(db.completions).toHaveLength(0)
   })
 

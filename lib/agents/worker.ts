@@ -8,7 +8,7 @@ import { AgentBillingReconciliationError } from './billed-provider-execution'
 import { AgentStepBlockedError } from './step-errors'
 import { AcademicPolicyBlockedError } from './policy-gate'
 
-export type WorkerStepStatus = 'idle' | 'verified' | 'retrying' | 'blocked' | 'failed' | 'reconciliation_pending' | AgentRunControlStatus
+export type WorkerStepStatus = 'idle' | 'verified' | 'retrying' | 'blocked' | 'failed' | 'reconciliation_pending' | 'deferred' | AgentRunControlStatus
 
 export interface AgentWorkerDependencies {
   db: { rpc: (name: string, params: Record<string, unknown>) => Promise<{ data?: unknown; error?: { message?: string } | null }> }
@@ -43,6 +43,8 @@ export async function processClaimedAgentStep(
     result = await handlers.execute(step)
     verification = await handlers.verify({ ...result, agent: step.agent }, { step })
   } catch (error) {
+    // Planirana stanka (sljedeci dio ne stane u lease) nije kvar: isti pokusaj nastavlja novi claim, bez greske prema rasporedivacu.
+    if (error instanceof AgentBillingReconciliationError && error.plannedPause) return { status: 'deferred', stepId: step.id }
     if (error instanceof AgentBillingReconciliationError) {
       // Preserve this attempt for original-response recovery after lease expiry.
       // Never publish an empty placeholder or terminal failure for uncertain billing.

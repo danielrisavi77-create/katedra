@@ -7,6 +7,8 @@ export class AgentBillingReconciliationError extends Error {
   /** Trenutak kanonskog pokretanja (ms) i razlog odbijene naplate, kad su poznati iz baze. */
   readonly startedAt?: number
   readonly insufficientBalance: boolean
+  /** Korak je stao namjerno, izmedu dva placena dijela; nista nije nejasno ni neuspjelo. */
+  readonly plannedPause: boolean = false
 
   constructor(message: string, billingState: 'released' | 'pending_reconciliation', executionStatus?: string, facts: { startedAt?: number; insufficientBalance?: boolean } = {}) {
     super(message)

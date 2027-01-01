@@ -577,6 +577,8 @@ export const PART_MAX_MS = 150_000
 export const PART_MIN_MS = PART_MAX_MS
 
 export class AutopilotStepDeferredError extends AgentBillingReconciliationError {
+  override readonly plannedPause = true
+
   constructor() {
     super('Sljedeći dio poglavlja ne stane u ostatak leasea; korak se nastavlja na istom pokušaju bez nove naplate gotovih dijelova.', 'released')
     this.name = 'AutopilotStepDeferredError'
