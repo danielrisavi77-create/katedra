@@ -11,6 +11,8 @@ const list = [
   source('c', 'Zakon o knjižnicama i knjižničnoj (informacijskoj) djelatnosti (pročišćeni tekst)', undefined, '2019'),
   source('d', 'Čitanje u gradu', 'Dom za knjigu', '2021'),
   source('e', 'Navike čitanja', 'Perić Babić, Ana'),
+  source('g', 'Plan čitanja', 'Grad Karlovac', '2021'),
+  source('h', 'Stranica knjižnice', 'Grad Karlovac'),
   source('f', 'Nespomenuto djelo', 'Marić, Ana', '2020'),
 ]
 
@@ -21,6 +23,7 @@ describe('doslovno navedena djela', () => {
     ['Mreža je obvezna (Zakon o knjižnicama i knjižničnoj (informacijskoj) djelatnosti, 2019).', 'c'],
     ['Mreža je obvezna (Zakon o knjižnicama i knjižničnoj (informacijskoj) djelatnosti, 2019: čl. 5).', 'c'],
     ['Mreža je obvezna (Zakon o knjižnicama i knjižničnoj (informacijskoj) djelatnosti, 2019, čl. 5.).', 'c'],
+    ['Izvor: izradio autor prema Grad Karlovac (2021: 5–6; b.g.).', 'g,h'],
     ['Izvor: izradio autor prema Perić Babić (b.g.: 4).', 'e'],
   ])('%s', (text, ids) => {
     const usage = citedReferenceList(text, list, 'fpzg')

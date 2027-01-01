@@ -18,6 +18,9 @@ function label(source: ManuscriptSourceV1): string | null {
 /** Iza godine samo kraj navoda ili stranica: uz nepoznatu oznaku ("2007, NN 72/07") djelo ostaje neprepoznato. */
 const END = '(?=\\s*(?:[);]|,\\s*čl\\.|:\\s*(?:\\d|čl\\.|st\\.)))'
 
+/** Djelo bez godine iza godina istog autora u istoj zagradi: "Grad Karlovac (2021: 5–6; b.g.)". */
+const EARLIER = '(?:\\d{4}[a-z]?(?::\\s*\\d[\\d\\s,–-]*)?\\s*[;,]\\s*)*'
+
 export interface LiteralCitation { index: number; raw: string }
 
 /**
@@ -29,7 +32,7 @@ export function literalCitations(text: string, sources: readonly ManuscriptSourc
   const forms = sources.map((source) => {
     const name = label(source)
     const year = source.year?.trim()
-    return name ? `(?<![\\p{L}\\p{N}])${name}\\s*,?\\s*\\(?\\s*${year ? `${escape(year)}[a-z]?(?![\\p{L}\\p{N}])` : '(?:b\\.\\s?g\\.|s\\.\\s?a\\.|n\\.\\s?d\\.)'}${END}` : null
+    return name ? `(?<![\\p{L}\\p{N}])${name}\\s*,?\\s*\\(?\\s*${year ? '' : EARLIER}${year ? `${escape(year)}[a-z]?(?![\\p{L}\\p{N}])` : '(?:b\\.\\s?g\\.|s\\.\\s?a\\.|n\\.\\s?d\\.)'}${END}` : null
   })
   const taken = new Set(Array.from(cited, (index) => forms[index]))
   return forms.flatMap((form, index) => {
