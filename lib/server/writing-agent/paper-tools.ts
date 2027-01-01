@@ -17,7 +17,7 @@ export interface PaperChange { prije: string; poslije: string; zasto: string }
 
 export const SUBMIT_PART_TOOL = {
   name: 'predaj_dio',
-  description: 'Predaje tekst jednog dijela rada, bez njegova naslova. Naslov dijela mora biti jedan od naslova iz zadatka. Dugo poglavlje predaj u više poziva: prvi bez polja nastavak, svaki sljedeći uz nastavak: true. Ponovna predaja bez polja nastavak zamjenjuje cijeli raniji tekst dijela. Vraća broj riječi dijela i cijelog rada.',
+  description: 'Predaje tekst jednog dijela rada, bez njegova naslova. Naslov dijela mora biti jedan od naslova iz zadatka. Dugo poglavlje predaj u više poziva: prvi bez polja nastavak, svaki sljedeći uz nastavak: true. Ponovna predaja bez polja nastavak zamjenjuje cijeli raniji tekst dijela. Za pojedino mjesto u predanom tekstu služi alat ispravi. Vraća broj riječi dijela i cijelog rada.',
   // Dugačak tekst stiže kako nastaje; neispravan JSON petlja vraća modelu kao grešku.
   eager_input_streaming: true,
   input_schema: { type: 'object', properties: { naslov: { type: 'string', description: 'Naslov dijela iz zadatka.' }, tekst: { type: 'string' }, nastavak: { type: 'boolean', description: 'Tekst se dodaje iza već predanog teksta istog dijela.' } }, required: ['naslov', 'tekst'], additionalProperties: false },
@@ -71,7 +71,7 @@ function sectionText(text: string, section: WriterSection): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-export function submitPart(parts: readonly PaperPart[], input: unknown, sections: readonly WriterSection[]): Outcome<PaperPart[]> {
+export function submitPart(parts: readonly PaperPart[], input: unknown, sections: readonly WriterSection[], target?: number): Outcome<PaperPart[]> {
   const part = strings(input, ['naslov', 'tekst'])
   if (!part) return { ok: false, message: 'Dio nije zaprimljen: potrebna su polja naslov i tekst.' }
   const section = sections.find((item) => titleKey(item.title) === titleKey(part.naslov))
@@ -81,7 +81,7 @@ export function submitPart(parts: readonly PaperPart[], input: unknown, sections
   const tekst = added && sectionText(earlier ? `${earlier}\n\n${added}` : added, section)
   if (!tekst) return { ok: false, message: 'Dio nije zaprimljen: tekst je prazan.' }
   const value = [...parts.filter((item) => item.id !== section.id), { id: section.id, tekst }]
-  return { ok: true, value, message: `Zaprimljeno: ${countWords(tekst)} riječi; rad zasad ima ${countPartWords(value)} riječi.` }
+  return { ok: true, value, message: `Zaprimljeno: dio ima ${countWords(tekst)} riječi${section.words ? ` (orijentir ${section.words})` : ''}; rad zasad ima ${countPartWords(value)}${target ? ` od oko ${target}` : ''} riječi.` }
 }
 
 export function applyFix(parts: readonly PaperPart[], input: unknown): Outcome<{ parts: PaperPart[]; change: PaperChange }> {

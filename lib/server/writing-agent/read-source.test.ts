@@ -39,6 +39,14 @@ describe('procitaj_izvor', () => {
     expect(text).not.toContain('[str.')
   })
 
+  it('web stranica: potpis i datum iz njezinih podataka stoje uz tekst', async () => {
+    const body = (head: string) => `<html><head><title>Vijest</title>${head}</head><body><article>${['cesta', 'most', 'trg', 'park'].map((what) => `<p>Grad je prošle godine obnovio ${what} i o tome izvijestio sve stanovnike okolnih mjesta.</p>`).join('')}</article></body></html>`
+    const open = (head: string) => read([{ match: `${HOST}/vijest`, body: body(head), headers: { 'content-type': 'text/html' } }])({ url: `https://${HOST}/vijest` })
+    expect(await open('<script type="application/ld+json">{"@graph":[{"@type":"WebSite","name":"Portal"},{"@type":"NewsArticle","datePublished":"2024-02-29T10:00:00Z","author":[{"name":"Ana Anić"}]}]}</script>')).toContain('Podaci stranice: autor: Ana Anić, objavljeno: 2024-02-29')
+    expect(await open('<meta name="author" content="admin"><meta property="article:published_time" content="2023-05-01">')).toContain('Podaci stranice: objavljeno: 2023-05-01')
+    expect(await open('<meta property="article:author" content="https://primjer.hr/ana">')).not.toContain('Podaci stranice')
+  })
+
   it('odbijeno ostaje odbijeno: robots.txt, sudska odluka, neispravna adresa', async () => {
     const closed = createSourceReader({ http: testClient([{ match: `${HOST}/robots.txt`, body: 'User-agent: *\nDisallow: /' }, { match: `${HOST}/clanak.pdf`, body: article }], {}), env: {} })
     expect(await closed({ url: `https://${HOST}/clanak.pdf` })).toContain('ne dopušta automatsko čitanje')

@@ -29,8 +29,8 @@ const PARALLEL = 10
 const START_CHARS = 600
 const PASSAGES_PER_CLAIM = 2
 const CLAIMS_PER_CALL = 15
-/** Gornja granica cijele građe; ostatak provjera otvara sama. */
-const DOSSIER_MAX_CHARS = 180_000
+/** Gornja granica cijele građe: diplomski s četrdesetak djela stane cijeli, a ostatak provjera otvara sama (skuplje). */
+const DOSSIER_MAX_CHARS = 260_000
 
 const registryLine = (record: SourceCandidate): string => [
   record.authors.map(({ family, given }) => [family, given].filter(Boolean).join(', ')).join('; '),
@@ -52,15 +52,24 @@ async function entry(source: NonNullable<SourceSlots[number]>, claims: CitedClai
   const document = url && input.read.open ? await input.read.open(url).catch(() => null) : null
   const list = (found?: string[]) => claims.map((claim, index) => `- ${claim.sentence}${found ? `\n${found[index]}` : ''}`)
   if (!document) return [`DOKUMENT SE NIJE OTVORIO${url ? ` (${url})` : ': nema mrežne adrese'}. Provjeri ga sam.`, ...(claims.length ? ['TVRDNJE BEZ PROVJERE:', ...list()] : [])]
-  const parts = [`DOKUMENT (${document.url}), početak:\n${documentStart(document, START_CHARS)}`]
+  const parts = [`DOKUMENT (${document.url}), početak:\n${document.byline ? `${document.byline}\n` : ''}${documentStart(document, START_CHARS)}`]
   if (!claims.length) return parts
   const batches = Array.from({ length: Math.ceil(claims.length / CLAIMS_PER_CALL) }, (_, index) => claims.slice(index * CLAIMS_PER_CALL, (index + 1) * CLAIMS_PER_CALL))
   // Redom: drugi poziv nad istim dokumentom čita ga iz predmemorije.
   const found: string[] = []
+  const shown = new Map<string, number>()
+  const web = document.kind === 'web'
   for (const batch of batches) {
     signal.throwIfAborted()
     const passages = await findPassages(document, batch.map((claim) => claim.claimText || claim.sentence), input.pick, document.pages, signal)
-    found.push(...passages.map((hits) => (hits.length ? hits.slice(0, PASSAGES_PER_CLAIM).map((hit) => `  > ${renderPassage(hit, document.kind === 'web').replace(/\n/g, ' ')}`).join('\n') : '  > MJESTO NIJE NAĐENO')))
+    found.push(...passages.map((hits) => (hits.length ? hits.slice(0, PASSAGES_PER_CLAIM).map((hit) => {
+      const place = renderPassage(hit, web).replace(/\n/g, ' ')
+      // Isto mjesto za više tvrdnji ispisuje se jednom, a dalje se navodi brojem.
+      const earlier = shown.get(place)
+      if (earlier) return `  > isto mjesto kao (${earlier})`
+      shown.set(place, shown.size + 1)
+      return `  > (${shown.size}) ${place}`
+    }).join('\n') : '  > MJESTO NIJE NAĐENO')))
   }
   return [...parts, 'TVRDNJE I MJESTA U DOKUMENTU:', ...list(found)]
 }

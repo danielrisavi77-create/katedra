@@ -79,7 +79,7 @@ const SOURCE_TOOLS = [
   READ_SOURCE_TOOL,
 ]
 
-const TOOLS = { write: [...SOURCE_TOOLS, SUBMIT_SOURCES_TOOL, SUBMIT_PART_TOOL], check: [...SOURCE_TOOLS, SUBMIT_SOURCES_TOOL, FIX_TOOL] }
+const TOOLS = { write: [...SOURCE_TOOLS, SUBMIT_SOURCES_TOOL, SUBMIT_PART_TOOL, FIX_TOOL], check: [...SOURCE_TOOLS, SUBMIT_SOURCES_TOOL, FIX_TOOL] }
 
 const zero = (): NormalizedUsage => ({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, cacheWriteInputTokens: 0 })
 
@@ -111,7 +111,7 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
   let next = state
   const change = (block: Block): { ok: boolean; message: string } => {
     if (block.name === SUBMIT_PART_TOOL.name && next.phase === 'write') {
-      const outcome = submitPart(next.parts, block.input, brief.sections)
+      const outcome = submitPart(next.parts, block.input, brief.sections, brief.spec.totalWords.target)
       if (outcome.ok) next = { ...next, parts: outcome.value }
       return outcome
     }
@@ -120,9 +120,10 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
       if (outcome.ok) next = { ...next, sources: outcome.value, copies: { ...next.copies, ...outcome.copies } }
       return outcome
     }
-    if (block.name === FIX_TOOL.name && next.phase === 'check') {
+    if (block.name === FIX_TOOL.name) {
       const outcome = applyFix(next.parts, block.input)
-      if (outcome.ok) next = { ...next, parts: outcome.value.parts, report: { neprovjereno: [], promjene: [...(next.report?.promjene ?? []), outcome.value.change] } }
+      // Piščev ispravak vlastitog teksta nije nalaz provjere, pa ne ide u izvještaj studentu.
+      if (outcome.ok) next = { ...next, parts: outcome.value.parts, report: next.phase === 'write' ? next.report : { neprovjereno: [], promjene: [...(next.report?.promjene ?? []), outcome.value.change] } }
       return outcome
     }
     return { ok: false, message: 'Taj alat ovdje nije dostupan.' }
@@ -161,7 +162,7 @@ function gaps(state: WriterState, brief: WriterBrief): string[] {
   return [
     ...(missing.length ? [`Nisu predani dijelovi: ${missing.map((section) => section.title).join('; ')}.`] : []),
     ...(words < min ? [`Predano je ${words} riječi, a najmanji opseg je ${min}.`] : []),
-    ...(open.length ? [`Ovi citati nemaju djelo u literaturi: ${open.join('; ')}. Upiši djelo alatom predaj_izvore ili ponovno predaj dio s točnim citatom.`] : []),
+    ...(open.length ? [`Ovi citati nemaju djelo u literaturi: ${open.join('; ')}. Upiši djelo alatom predaj_izvore ili citat popravi alatom ispravi.`] : []),
   ]
 }
 

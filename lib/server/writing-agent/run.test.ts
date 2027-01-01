@@ -63,6 +63,16 @@ describe('petlja pisca', () => {
     expect(done.costUsd).toBeCloseTo(5 * (1000 * 4 + 100 * 20) / 1e6)
   })
 
+  it('pisac mijenja pojedino mjesto bez ponovne predaje dijela, a studentu se to ne javlja kao nalaz provjere', async () => {
+    const { deps, requests } = harness([said([...whole('1', ' Slušanost rste.'), fix('2', 'rste', 'raste')], 'tool_use'), said([text('gotovo')])])
+    const state = await stepWriter(startWriter(brief), brief, deps)
+    expect(state.parts.at(-1)!.tekst).toMatch(/Slušanost raste\.$/)
+    expect(state.report).toBeNull()
+    expect((state.messages.at(-1)!.content as Block[])[1].content).toContain(`(orijentir 900); rad zasad ima ${length + 4} od oko ${length} riječi`)
+    expect(requests[0].tools.map((tool) => (tool as { name: string }).name)).toContain('ispravi')
+    expect(buildWriterTask(brief)).toMatch(/ne predaj ponovno zbog pojedinih mjesta: njih mijenja alat ispravi/)
+  })
+
   it('nastavlja iz spremljenog stanja, a pauzu providera nastavlja bez nove poruke', async () => {
     const first = harness([said(whole('1'), 'tool_use'), said([text('tražim')], 'pause_turn')], { deadline: 5, clock: vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(1).mockReturnValue(9) })
     const saved: WriterState[] = []
