@@ -5,7 +5,7 @@ import { FACULTY_OVERLAYS } from '../writing-engine/faculties'
 import { specFromProfile } from '../writing-engine'
 import { runTurn, type Block, type TurnRequest, type TurnResult } from './model-turn'
 import { applyFix, paperText, submitPart, type WriterSection } from './paper-tools'
-import { buildCheckTask, buildWriterTask, sourceTarget, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, readTarget, sourceTarget, type WriterBrief } from './prompts'
 import { advanceWriter, startWriter, stepWriter, type WriterDeps, type WriterState } from './run'
 import { submitSources } from './sources'
 
@@ -200,6 +200,25 @@ describe('upute piscu', () => {
     const task = buildWriterTask(briefFor('d', FACULTY_OVERLAYS[0], { citation: 'apa', writing: { accessDate: true } }))
     expect(task).toContain('mrežni izvor s datumom pristupa')
     expect(task.indexOf('Pravila fakulteta')).toBeLessThan(task.indexOf('Običaji fakulteta'))
+  })
+
+  it('nepotpisan tekst vodi se na ustanovu ili portal, a ime se ne ponavlja kao mjesto objave', () => {
+    const page = { naslov: 'Novi akti u proceduri', godina: '2022', vrsta: 'other', autori: 'Gradski portal', objavljeno: 'Gradski portal', adresa: 'https://primjer.hr/akti' }
+    const result = submitSources([], { izvori: [page, { ...page, naslov: 'Drugi tekst', autori: 'Anić, Ana' }] }, { at: '2026-01-01', citation: brief.spec.citation })
+    expect(result.ok && result.value[0]).not.toHaveProperty('venue')
+    expect(result.ok && result.value[0]?.authors).toBe('Gradski portal')
+    expect(result.ok && result.value[1]?.venue).toBe('Gradski portal')
+  })
+
+  it('kad je izvora otvoreno dovoljno, pisac uz rezultat dobiva podsjetnik, i to ne uz svako čitanje', async () => {
+    const target = readTarget(brief.spec)
+    const reads = (from: number, count: number) => Array.from({ length: count }, (_, n) => call(`${from + n}`, { url: `https://a.hr/${from + n}` }))
+    const { deps, requests } = harness([said(reads(0, target - 1), 'tool_use'), said(reads(target, 1), 'tool_use'), said(reads(target + 1, 1), 'tool_use'), said([text('gotovo')])])
+    let state = startWriter(brief)
+    for (let turn = 0; turn < 4; turn += 1) state = await stepWriter(state, brief, deps)
+    const notes = requests.slice(1).map((request) => (request.messages.at(-1)!.content as Block[]).filter((block) => block.type === 'text').map((block) => block.text))
+    expect(notes).toEqual([[], [expect.stringContaining(`otvorio ${target} puta`)], []])
+    expect(state.reads).toBe(target + 1)
   })
 
   it('količina izvora prati opseg, a nikad ne pada ispod minimuma fakulteta', () => {

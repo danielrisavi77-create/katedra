@@ -6,7 +6,7 @@ import type { NormalizedUsage } from '../ai/providers'
 import { WEB_SEARCH_BLOCKED_DOMAINS, WEB_SEARCH_FEE_USD, WEB_SEARCH_TOOL_TYPE } from '../sources/web-search'
 import { applyFix, countPartWords, FIX_TOOL, paperText, SUBMIT_PART_TOOL, submitPart, type PaperChange, type PaperPart } from './paper-tools'
 import { runTurn, type Block, type TurnMessage, type TurnRequest, type TurnResult } from './model-turn'
-import { buildCheckTask, buildWriterTask, WRITER_SYSTEM, type WriterBrief } from './prompts'
+import { buildCheckTask, buildWriterTask, readingNote, WRITER_SYSTEM, type WriterBrief } from './prompts'
 import { buildDossier } from './dossier'
 import { createPassagePicker, type PassagePicker } from './passages'
 import { countWholePages, READ_SOURCE_TOOL, type ReadRequest, type SourceReader } from './read-source'
@@ -36,6 +36,8 @@ export interface WriterState {
   failure: WriterFailure | null
   /** Čitanja cijelih stranica po dokumentu u ovom razgovoru. */
   wholePages?: Record<string, number>
+  /** Otvaranja izvora tijekom pisanja. */
+  reads?: number
   turns: number
   retries: number
   searches: number
@@ -136,7 +138,11 @@ async function runTools(state: WriterState, brief: WriterBrief, content: Block[]
     try { return result(true, await read(request, pick)) } catch { return result(false, 'Izvor se nije otvorio.') }
   })
   const results = await Promise.all(pending)
-  return { state: next, results }
+  if (next.phase !== 'write') return { state: next, results }
+  const before = next.reads ?? 0
+  const reads = before + content.filter((block) => block.type === 'tool_use' && block.name === READ_SOURCE_TOOL.name).length
+  const note = readingNote(brief.spec, before, reads)
+  return { state: { ...next, reads }, results: note ? [...results, { type: 'text', text: note }] : results }
 }
 
 /** Neuspjeh pisanja zaustavlja rad; prekinuta provjera predaje rad s dosadašnjim ispravcima uz oznaku. */
