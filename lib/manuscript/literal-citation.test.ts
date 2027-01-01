@@ -37,4 +37,17 @@ describe('doslovno navedena djela', () => {
     const twins = [source('x', 'Prvo', 'Marić, Ana', '2020a'), source('y', 'Drugo', 'Marić, Ana', '2020b')]
     expect(citationUsage('Tako je (Marić, 2020a).', twins).cited).toEqual([0])
   })
+
+  it.each([
+    ['Izvor: izradio autor prema podacima 24Vijesti (2022b, 2022c).', 'n,o'],
+    ['Broj je porastao (24Vijesti, 2022a, 2022c: 4).', 'm,o'],
+    ['Broj je porastao, pišu na 24Vijestima (2022b).', 'n'],
+    ['Tako je (Marić, 2020a, 2020b: 12).', 'x,y'],
+    ['Tako je (Marićević, 2020a, 2020b).', ''],
+    ['Tako je (Marić, 2020a: 2020).', 'x'],
+  ])('više godina istog autora u jednoj zagradi: %s', (text, ids) => {
+    const works = [source('m', 'Prva vijest', '24Vijesti', '2022a'), source('n', 'Druga vijest', '24Vijesti', '2022b'), source('o', 'Treća vijest', '24Vijesti', '2022c'),
+      source('x', 'Prvo', 'Marić, Ana', '2020a'), source('y', 'Drugo', 'Marić, Ana', '2020b')]
+    expect(citedReferenceList(text, works, 'fpzg').entries.map((entry) => entry.id).sort().join()).toBe(ids)
+  })
 })
