@@ -110,6 +110,8 @@ isključen i studio piše iz preglednika kao i dosad.
   plana računa server (`lib/agents/autopilot-run.ts`) i sprema ih u zamrznuti run-context kao
   `autopilot` uz rukopis. Pokretanje s tim planom je studentova potvrda plana; worker provjerava
   da plan i rukopis iz konteksta odgovaraju reviziji, a promjena konteksta za takav run se odbija.
+- U bazi se run bilježi kao `autonomous` samo za Passove s mogućnošću `autonomous_run`; seminarski je
+  nema pa se bilježi kao `accelerated` (`autopilotRunMode`), jer bi ga Lektin okidač inače odbio.
 - Mogućnost Passa je `full_generation` (kao `chapter_draft` u `/api/chat`), a pravilo fakulteta i
   mentorova potvrda provjeravaju se pri pokretanju (isti 403 kao chat) i prije svakog novog poziva
   modela. Blokada zaključuje korak kao `blocked` s kodom `academic_policy_block`, bez poziva

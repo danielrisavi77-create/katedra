@@ -7,6 +7,7 @@ import { parseAgentRunRequest, validateAgentRunSectionSelection } from '@/lib/ag
 import { validateAgentRunContext } from '@/lib/agents/run-context'
 import { storeAgentRunContext } from '@/lib/agents/run-context-storage'
 import { hasSnapshotConsent, recordSnapshotConsent } from '@/lib/agents/snapshot-consent'
+import { autopilotRunMode } from '@/lib/product/capabilities'
 import { resolveCanonicalProjectPass, resolveProjectCapability } from '@/lib/product/server-capabilities'
 import { privateJson } from '@/lib/observability/private-response.js'
 import { JSON_BODY_LIMITS, readJsonBody } from '@/lib/http/json-body.js'
@@ -144,7 +145,7 @@ async function handlePost(req) {
   const created = await createAgentRun(supabase, {
     userId: user.id,
     projectId: project.projectId,
-    mode: parsed.value.mode,
+    mode: autopilotRequested ? autopilotRunMode(decision.tier) : parsed.value.mode,
     sourcePolicy: parsed.value.sourcePolicy,
     sectionIds: autopilotSpec ? autopilotSpec.sectionIds : sectionSelection.value,
   })
