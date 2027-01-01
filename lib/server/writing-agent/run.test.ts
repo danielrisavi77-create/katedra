@@ -120,10 +120,12 @@ describe('petlja pisca', () => {
 })
 
 describe('predaja i ispravci', () => {
-  it('citat bez djela u literaturi vraća piscu jednom, a poslije ga javlja studentu', async () => {
-    const { deps, requests } = harness([said(whole('1', ' Radio je važan (Babić, 2020: 4).'), 'tool_use'), said([text('gotovo')]), said([text('gotovo')]), said([text('{"neprovjereno":[]}')])])
+  it('citat bez djela u literaturi vraća jednom piscu i jednom provjeri, a poslije ga javlja studentu', async () => {
+    const { deps, requests } = harness([said(whole('1', ' Radio je važan (Babić, 2020: 4).'), 'tool_use'), said([text('gotovo')]), said([text('gotovo')]), said([text('{"neprovjereno":[]}')]), said([text('{"neprovjereno":[]}')])])
     const done = await advanceWriter(startWriter(brief), brief, deps)
     expect(requests[2].messages.at(-1)!.content).toMatch(/nemaju djelo u literaturi: [^]*Babić, 2020/)
+    expect(requests).toHaveLength(5)
+    expect(requests[4].messages.at(-1)!.content).toMatch(/nemaju djelo u literaturi: [^]*Babić, 2020/)
     expect(done.report?.neprovjereno).toEqual([{ mjesto: expect.stringContaining('Babić, 2020'), razlog: 'Citat nema djelo u literaturi rada.' }])
   })
 

@@ -168,7 +168,10 @@ function gaps(state: WriterState, brief: WriterBrief): string[] {
 function finish(state: WriterState, brief: WriterBrief, content: Block[]): WriterState {
   if (state.phase === 'check') {
     if (state.draft && countPartWords(state.parts) < countPartWords(state.draft.parts) * MIN_CHECKED_SHARE) return { ...interruptWriter(state, 'too_short'), ...state.draft, report: null }
-    const open = openCitations(state, brief).map((mjesto) => ({ mjesto, razlog: 'Citat nema djelo u literaturi rada.' }))
+    const missing = openCitations(state, brief)
+    // Ispravak zna uvesti citat djela koje nije upisano; provjera to dobiva jednom prije predaje.
+    if (missing.length && !state.reminded) return { ...state, reminded: true, messages: [...state.messages, { role: 'user', content: `Ovi citati nemaju djelo u literaturi: ${missing.join('; ')}. Upiši djelo alatom predaj_izvore ili citat popravi alatom ispravi, pa ponovno pošalji završni JSON.` }] }
+    const open = missing.map((mjesto) => ({ mjesto, razlog: 'Citat nema djelo u literaturi rada.' }))
     const unchecked = parseUnchecked(answerText(content))
     // Nečitljiv popis nije prazan popis: rad se predaje, ali ne kao provjeren.
     return { ...state, phase: 'done', messages: [], checkFailed: unchecked ? null : 'unreadable', report: { promjene: state.report?.promjene ?? [], neprovjereno: [...(unchecked ?? []), ...open] } }
@@ -191,7 +194,7 @@ function withSideCost(state: WriterState, model: ModelSpec, usd: number): Writer
 async function prepareCheck(state: WriterState, brief: WriterBrief, deps: WriterDeps, pick: PassagePicker): Promise<WriterState> {
   const { parts, sources } = state
   const dossier = await buildDossier({ text: paperText(parts, brief.sections), sources, copies: state.copies ?? {}, citation: brief.spec.citation, read: deps.read, pick, signal: deps.signal }).catch(() => '')
-  return { ...state, phase: 'check', retries: 0, reads: 0, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
+  return { ...state, phase: 'check', retries: 0, reads: 0, reminded: false, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
 }
 
 /** Jedan potez. Ulazno stanje se ne mijenja, pa ga pozivatelj smije ponoviti. */
