@@ -142,16 +142,16 @@ function locate(pages: ReadPage[]): Located[] {
 }
 
 /** Poredak po riječima upita, najbolji prvi. */
-function byWords(located: Located[], query: string): Located[] {
+function byWords(located: Located[], query: string, tokensOf = focusTokens): Located[] {
   const passages = located.map(({ page, text, order }): EvidencePassage => ({ id: String(order).padStart(7, '0'), sourceId: '', pageLabel: page.label, pageKind: 'none', passage: order + 1, text, charStart: 0, charEnd: 0 }))
   const at = new Map(located.map((item) => [item.order, item]))
-  return rankPassages(focusTokens(query), passages, (passage) => focusTokens(passage.text)).map(({ passage }) => at.get(Number(passage.id))!)
+  return rankPassages(focusTokens(query), passages, (passage) => tokensOf(passage.text)).map(({ passage }) => at.get(Number(passage.id))!)
 }
 
-function pickable(located: Located[], questions: string[]): Located[] {
+function pickable(located: Located[], questions: string[], tokensOf: typeof focusTokens): Located[] {
   const size = (items: Located[]) => items.reduce((sum, { text }) => sum + text.length + 8, 0)
   if (size(located) <= PICKABLE_CHARS) return located
-  const ranked = byWords(located, questions.join(' '))
+  const ranked = byWords(located, questions.join(' '), tokensOf)
   const seen = new Set(ranked)
   let left = PICKABLE_CHARS
   return [...ranked, ...located.filter((item) => !seen.has(item))]
@@ -164,9 +164,17 @@ function pickable(located: Located[], questions: string[]): Located[] {
  */
 export async function findPassages(source: ReadSource, questions: string[], pick?: PassagePicker, pages = source.pages, signal?: AbortSignal): Promise<FoundPassage[][]> {
   const located = locate(pages)
-  const candidates = pick ? pickable(located, questions) : []
+  // Rastavljanje na riječi je najskuplji dio, pa ga svaki odlomak prolazi jednom.
+  const known = new Map<string, string[]>()
+  const tokensOf = (text: string) => {
+    const tokens = known.get(text) ?? focusTokens(text)
+    known.set(text, tokens)
+    return tokens
+  }
+  const candidates = pick ? pickable(located, questions, tokensOf) : []
   const picked = pick && candidates.length ? await pick(questions, candidates, signal).catch(() => null) : null
-  return questions.map((question, index) => (picked ? (picked[index] ?? []).flatMap((at) => candidates[at] ?? []) : byWords(located, question)).slice(0, HITS))
+  signal?.throwIfAborted()
+  return questions.map((question, index) => (picked ? (picked[index] ?? []).flatMap((at) => candidates[at] ?? []) : byWords(located, question, tokensOf)).slice(0, HITS))
 }
 
 /** Početak dokumenta u jednom komadu: naslov, autori i časopis. */

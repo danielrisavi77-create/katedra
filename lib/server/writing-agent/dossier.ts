@@ -58,6 +58,7 @@ async function entry(source: NonNullable<SourceSlots[number]>, claims: CitedClai
   // Redom: drugi poziv nad istim dokumentom čita ga iz predmemorije.
   const found: string[] = []
   for (const batch of batches) {
+    signal.throwIfAborted()
     const passages = await findPassages(document, batch.map((claim) => claim.claimText || claim.sentence), input.pick, document.pages, signal)
     found.push(...passages.map((hits) => (hits.length ? hits.slice(0, PASSAGES_PER_CLAIM).map((hit) => `  > ${renderPassage(hit, document.kind === 'web').replace(/\n/g, ' ')}`).join('\n') : '  > MJESTO NIJE NAĐENO')))
   }

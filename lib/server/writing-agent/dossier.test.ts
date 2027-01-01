@@ -40,6 +40,14 @@ describe('građa za provjeru', () => {
     expect(await buildDossier(input({ read, budgetMs: 20 }))).toContain('NIJE PROVJERENO. Otvori ga sam.')
   })
 
+  it('nakon prekida ne pretražuje dalje dokument', async () => {
+    const stop = new AbortController()
+    const pick = vi.fn(async () => { stop.abort(); return null })
+    const text = Array.from({ length: 30 }, (_, n) => `Most ${n} je srušen (Anić, 2020).`).join(' ')
+    expect(await buildDossier(input({ text, pick, signal: stop.signal }))).not.toContain('The toll')
+    expect(pick).toHaveBeenCalledTimes(1)
+  })
+
   it('bez čitača koji otvara dokumente nema građe', async () => {
     expect(await buildDossier(input({ read: async () => '' }))).toBe('')
   })

@@ -36,7 +36,7 @@ export const SUBMIT_SOURCES_TOOL = {
             autori: field('"Prezime, Ime; Prezime, Ime" ili puni naziv tijela. Propis i nepotpisan tekst nemaju autora.'),
             urednici: { type: 'boolean', description: 'Navedene osobe su urednici knjige.' },
             godina: field('Godina objave.'),
-            naslov: field('Naslov točno kako stoji na djelu.'),
+            naslov: field('Cijeli naslov točno kako stoji na djelu, zajedno s podnaslovom.'),
             objavljeno: field('Časopis, naslov knjige za poglavlje, nakladnik za knjigu, portal ili ustanova, a za propis glasilo s brojem ("Narodne novine 93/14").'),
             mjesto: field('Mjesto izdavanja.'),
             svezak: field('Svezak časopisa.'),

@@ -233,7 +233,8 @@ describe('upute piscu', () => {
     ].map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } })) as typeof fetch
     const cited = await stepWriter(startWriter(brief), brief, deps)
     expect(cited.copies).toEqual({ [cited.sources[0]!.id]: 'https://kopija.example/rad.pdf' })
-    const ready = await stepWriter({ ...cited, phase: 'prepare', parts: [{ id: sections[0].id, tekst: 'Radio je dosegnuo birače (Anić, 2018).' }] }, brief, deps)
+    const ready = await stepWriter({ ...cited, phase: 'prepare', retries: 2, parts: [{ id: sections[0].id, tekst: 'Radio je dosegnuo birače (Anić, 2018).' }] }, brief, deps)
+    expect(ready.retries).toBe(0)
     expect(open).toHaveBeenCalledWith('https://kopija.example/rad.pdf')
     expect(ready.phase).toBe('check')
     expect(requests).toHaveLength(1)

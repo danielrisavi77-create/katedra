@@ -185,7 +185,7 @@ function withSideCost(state: WriterState, model: ModelSpec, usd: number): Writer
 async function prepareCheck(state: WriterState, brief: WriterBrief, deps: WriterDeps, pick: PassagePicker): Promise<WriterState> {
   const { parts, sources } = state
   const dossier = await buildDossier({ text: paperText(parts, brief.sections), sources, copies: state.copies ?? {}, citation: brief.spec.citation, read: deps.read, pick, signal: deps.signal }).catch(() => '')
-  return { ...state, phase: 'check', messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
+  return { ...state, phase: 'check', retries: 0, messages: [{ role: 'user', content: buildCheckTask(brief, parts, sources, dossier) }] }
 }
 
 /** Jedan potez. Ulazno stanje se ne mijenja, pa ga pozivatelj smije ponoviti. */
