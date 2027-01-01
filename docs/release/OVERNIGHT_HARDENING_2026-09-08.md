@@ -144,7 +144,7 @@ See [current architecture](../architecture/CURRENT_ARCHITECTURE.md),
 | [katedra-pkg #48](https://github.com/danielrisavi77-create/katedra-pkg/pull/48) | Parallel explicit-plan-approval service work, `8ce1f924` previously checked | Local service/application checks are evidence of that scope only; service is not activated |
 
 Issues #23–#32 remain open as classified in
-[CURRENT_STATUS.md](CURRENT_STATUS.md). No other PR was merged or silently
+[RELEASE_STATUS_2026-09-08.md](RELEASE_STATUS_2026-09-08.md). No other PR was merged or silently
 cherry-picked. Full integration between the service repository and the app is
 **not** claimed: canonical deployment and the authenticated end-to-end journey
 remain required.
@@ -224,7 +224,7 @@ Final documentation is committed separately after these verified implementation 
 - `docs/architecture/DOCX_RESOURCE_SAFETY.md`
 - `docs/architecture/LOCAL_AI_PROVENANCE.md`
 - `docs/architecture/SERVER_CONFIGURATION.md`
-- `docs/release/CURRENT_STATUS.md`
+- `docs/release/RELEASE_STATUS_2026-09-08.md` (tada `CURRENT_STATUS.md`)
 - `docs/release/HTTP_AUTHORITY_MATRIX_2026-09-08.md`
 - `docs/release/LOCAL_VERIFICATION_2026-09-07.md`
 - `docs/release/OVERNIGHT_HARDENING_2026-09-08.md`
