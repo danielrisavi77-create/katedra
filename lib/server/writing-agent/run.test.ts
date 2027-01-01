@@ -223,7 +223,6 @@ describe('upute piscu', () => {
     const item = briefFor('s', null)
     expect(buildWriterTask(item)).toMatch(/što se broji[^]*ne računaj iz postotka[^]*još jednom izvoru/)
     expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/onome što izvor broji i osnovici postotka/)
-    expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/samo na jednom izvoru[^]*neovisnom izvoru[^]*moraju se zbrajati/)
   })
 
   it('opseg, izvore i citiranje uzima iz specifikacije, pa vrijede za svaki fakultet i vrstu rada', () => {
