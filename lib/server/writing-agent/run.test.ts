@@ -214,15 +214,16 @@ describe('upute piscu', () => {
   it('traži mjeru koja odgovara pitanju i podatak koji ruši tezu, i pri pisanju i pri provjeri', () => {
     const item = briefFor('s', null)
     const write = buildWriterTask(item)
-    expect(write).toMatch(/izravno mjeri ono što pitanje traži[^]*srušili/)
+    expect(write).toMatch(/izravno mjeri ono što pitanje traži[^]*srušila/)
     expect(write.indexOf('Pojam i mjera:')).toBeLessThan(write.indexOf('Teza: odgovara'))
     expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/nedostaje glavna mjera[^]*ruši tezu/)
   })
 
   it('brojka se prepisuje s onim što broji, a ne računa iz postotka kad je izvor sam daje', () => {
     const item = briefFor('s', null)
-    expect(buildWriterTask(item)).toMatch(/što se broji[^]*ne računaj iz postotka[^]*neovisnom izvoru[^]*razilaze/)
+    expect(buildWriterTask(item)).toMatch(/što se broji[^]*ne računaj iz postotka[^]*još jednom izvoru/)
     expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/onome što izvor broji i osnovici postotka/)
+    expect(buildCheckTask(item, [{ id: 'u', tekst: 'tekst' }], [])).toMatch(/samo na jednom izvoru[^]*neovisnom izvoru[^]*moraju se zbrajati/)
   })
 
   it('opseg, izvore i citiranje uzima iz specifikacije, pa vrijede za svaki fakultet i vrstu rada', () => {
