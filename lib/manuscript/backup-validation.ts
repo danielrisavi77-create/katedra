@@ -109,7 +109,7 @@ function validateSection(value: unknown, limits: Limits): value is ManuscriptSec
 function validateSource(value: unknown, limits: Limits): boolean {
   if (!isRecord(value) || !nonEmptyString(value.id, 200) || !validString(value.title, limits.sectionTitle) || typeof value.verified !== 'boolean') return false
   if (value.origin !== undefined && value.origin !== 'registry' && value.origin !== 'student') return false
-  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage', 'volume', 'issue', 'pages', 'place'].every((field) => value[field] === undefined || validString(value[field], limits.field))
+  return ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage', 'volume', 'issue', 'pages', 'place', 'bookEditors', 'publisher'].every((field) => value[field] === undefined || validString(value[field], limits.field))
 }
 
 function validateMeta(value: unknown, limits: Limits): boolean {

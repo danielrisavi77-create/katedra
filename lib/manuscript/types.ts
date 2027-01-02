@@ -56,6 +56,9 @@ export interface ManuscriptSourceV1 {
   pages?: string
   /** Mjesto izdavanja, kad ga registar navodi. */
   place?: string
+  /** Urednici i nakladnik knjige u kojoj poglavlje stoji ("Prezime, Ime; …"); kod knjige je nakladnik `venue`. */
+  bookEditors?: string
+  publisher?: string
   /** Kad je izvor dohvaćen iz registra (ISO); datum pristupa mrežnom izvoru u popisu literature. */
   retrievedAt?: string
   /** Porijeklo zapisa; bez njega se izvor smatra studentovim (nikad "provjerenim"). */

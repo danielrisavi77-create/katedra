@@ -68,7 +68,7 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
   void pdfLink // Crossref linkovi nisu dokaz otvorenog pristupa; OA url dolazi samo iz Unpaywalla/OpenAlexa.
   const authors = people(item.author)
   const editors = type === 'book' && !authors.length ? people(item.editor) : []
-  const bookEditors = type === 'chapter' && !authors.length ? people(item.editor).map(normalizeAuthor) : []
+  const bookEditors = type === 'chapter' ? people(item.editor).map(normalizeAuthor) : []
   const [first, last] = (item.page ?? '').trim().split(/\s*[-–]\s*/)
   const candidate = baseCandidate('crossref', doi, now, {
     title, doi, type,
@@ -76,6 +76,7 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     ...yearOf(item, type),
     venue: item['container-title']?.[0] ?? (type === 'book' || type === 'report' ? item.publisher?.trim() || null : null),
     ...(type === 'book' || type === 'chapter' ? { place: item['publisher-location']?.trim() || undefined } : {}),
+    ...(type === 'chapter' ? { publisher: item.publisher?.trim() || undefined } : {}),
     url: isHttpUrl(item.URL) ? item.URL : `https://doi.org/${doi}`,
     abstract: item.abstract ? stripTags(item.abstract).replace(/^Abstract\s*/i, '') : null,
     language: normalizeLanguage(item.language),
@@ -84,7 +85,7 @@ export function normalizeCrossrefItem(item: CrossrefItem, now: Date): SourceCand
     firstPage: type === 'book' ? null : registryFirstPage(first, last),
     ...(type === 'book' ? {} : { volume: registryVolume(item.volume), issue: registryVolume(item.issue), pages: registryPages(first, last) ?? registryPages(item['article-number'], null) ?? undefined }),
   })
-  if (bookEditors.length) return { ...candidate, bookEditors }
+  if (bookEditors.length) return { ...candidate, bookEditors, ...(authors.length ? {} : { editorsOnly: true }) }
   return editors.length ? { ...candidate, registryNote: EDITORS_NOTE } : candidate
 }
 

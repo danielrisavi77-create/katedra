@@ -10,6 +10,7 @@ import type { ChartData } from './charts'
 import type { DiagramData } from './diagrams'
 import { displayColors, tableView, type DisplayContext, type TableView } from './display-look'
 import type { ColorsValue } from './palette'
+import { titlePageProgram } from './academic-catalog'
 import { captionKind, generatedPartOf, isNumberedSection, stripHeadingNumber, stripRunsNumber, tocIndex, type ListKind, type TitlePageInfo } from './docx-document'
 import { manuscriptToExportModel, runsOfText, type ExportBlock, type ExportRun } from './docx-model'
 import type { FigureData } from './figures'
@@ -256,7 +257,8 @@ function titlePart(title: string, manuscript: ManuscriptV1, format: DocumentForm
   const sameUnit = Boolean(info.unitName && info.institution) && normalizeSectionTitle(info.unitName ?? '') === normalizeSectionTitle(info.institution ?? '')
   if (info.unitName && !sameUnit) line(info.unitName, { ...standard(base + 2), caps: true })
   for (const extra of page.extraLines) line(extra, { ...standard(base + 2), caps: true })
-  if (info.program) line(info.program, social ? standard(base) : {})
+  const program = titlePageProgram(info.program)
+  if (program) line(program, social ? standard(base) : {})
   line(info.author || 'Ime i prezime upisuješ pri preuzimanju', { ...standard(base + 2), before: 120, hint: !info.author })
   line(title, { size: social ? 16 : Math.max(base + 6, 16), bold: true, caps: social, before: 60 })
   line(strings.workType[manuscript.workType], { ...standard(base + 2), caps: true, before: 24 })

@@ -29,8 +29,10 @@ export interface SourceCandidate {
   year: number | null
   /** Godina je samo datum mrežne objave (Crossref bez `published-print`): može kasniti za tiskanim sveskom i desetljećima. */
   onlineYear?: boolean
-  /** Urednici knjige iz zapisa poglavlja koje autora ne navodi (crossref-record.ts). */
+  /** Urednici knjige u kojoj poglavlje stoji, za popis literature. */
   bookEditors?: SourceAuthor[]
+  /** Zapis poglavlja navodi samo urednike, a ne autora (crossref-record.ts); podloga provjere, ne izlazi iz pretrage. */
+  editorsOnly?: boolean
   venue: string | null
   type: SourceType
   doi: string | null
@@ -59,6 +61,8 @@ export interface SourceCandidate {
   pages?: string
   /** Mjesto izdavanja knjige, samo kad ga registar navodi (Crossref publisher-location). */
   place?: string
+  /** Nakladnik knjige u kojoj poglavlje stoji (kod knjige je nakladnik `venue`). */
+  publisher?: string
   /** ISO 639-1 (hr, en) ili null kad registar ne kaze. */
   language: string | null
   citedBy: number | null
@@ -111,6 +115,9 @@ export class SourceError extends Error {
 /** Sažetak koji ide uz izvor u rukopis (isto kao WRITING_TASK_LIMITS.sourceAbstractChars). */
 const ABSTRACT_CHARS = 3_000
 
+/** Zapis osoba kakav nosi rukopis: "Prezime, Ime; Prezime, Ime", bez titula. */
+export const authorLine = (people: readonly SourceAuthor[]): string | undefined => normalizeAuthorList(people.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')) || undefined
+
 /**
  * Predlozak ManuscriptSourceV1: verified je uvijek false dok student/Lekta ne potvrde. Porijeklo je
  * registar, pa uputa modelu kaže "pronađeno u registru", nikad da ga je korisnik provjerio.
@@ -120,7 +127,7 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     id: c.id,
     ...(c.sourceProof ? { sourceProof: c.sourceProof } : {}),
     title: c.title,
-    authors: normalizeAuthorList(c.authors.map((a) => (a.given ? `${a.family}, ${a.given}` : a.family)).join('; ')) || undefined,
+    authors: authorLine(c.authors),
     year: c.year === null ? undefined : String(c.year),
     urlOrDoi: c.doi ? `https://doi.org/${c.doi}` : c.url ?? undefined,
     ...(c.venue ? { venue: c.venue } : {}),
@@ -132,6 +139,8 @@ export function candidateToManuscriptSource(c: SourceCandidate): ManuscriptSourc
     ...(c.issue ? { issue: c.issue } : {}),
     ...(c.pages ? { pages: c.pages } : {}),
     ...(c.place ? { place: c.place } : {}),
+    ...(c.publisher ? { publisher: c.publisher } : {}),
+    ...(c.bookEditors?.length ? { bookEditors: authorLine(c.bookEditors) } : {}),
     // Atribucija registra i napomena koju student mora vidjeti (npr. web pogodak koji registar nije potvrdio).
     ...(c.attribution || c.registryNote ? { notes: [c.attribution ? `${c.attribution}${c.url ? `: ${c.url}` : ''}` : '', c.registryNote ?? ''].filter(Boolean).join(' ') } : {}),
     origin: 'registry',

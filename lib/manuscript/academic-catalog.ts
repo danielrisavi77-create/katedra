@@ -133,9 +133,27 @@ export function displayAcademicProfile(profile: AcademicProfile): string {
   const visible = parts
     .slice(1)
     .filter((part) => !isWorkTypeLabel(part))
-    .map((part) => part.replace(/^(prijediplomska|prijediplomsko|diplomska|diplomsko|doktorski studij)\s+/i, ''))
+    .map((part) => part.replace(STUDY_PREFIX, ''))
     .filter(Boolean)
   return visible.length ? visible.join(' — ') : profile.label
+}
+
+const STUDY_PREFIX = /^(prijediplomska|prijediplomsko|diplomska|diplomsko|doktorski studij)\s+/i
+/** Vrsta rada u oznaci profila, i u širem obliku ("specijalistički završni rad", "doktorska disertacija"). */
+const namesWorkType = (part: string): boolean => /\b(seminarski|zavrsni|diplomski|magistarski|specijalisticki|doktorski|akademski)\b.*\brad\b|disertacija|master s thesis/.test(normalizeCatalogText(part))
+
+/**
+ * Redak sa studijem na naslovnici. Podaci rada čuvaju cijelu oznaku profila ("FPZG · diplomsko Novinarstvo · diplomski rad"), a na
+ * naslovnicu ide samo studij; oznaka bez studija ("FPZG · opći akademski rad") ne daje redak. Studij koji je upisao student ostaje kako je napisan.
+ */
+export function titlePageProgram(program: string | undefined): string {
+  const value = program?.trim() ?? ''
+  const parts = value.split('·').map((part) => part.trim()).filter(Boolean)
+  if (parts.length < 2) return /,.*\b(rad|radovi|seminar\w*|disertacija)\b/i.test(value) ? '' : value
+  const end = parts.findIndex(namesWorkType)
+  if (end < 1) return value
+  const study = parts.slice(1, end).map((part) => part.replace(STUDY_PREFIX, '')).filter(Boolean).join(' · ')
+  return study.charAt(0).toLocaleUpperCase('hr') + study.slice(1)
 }
 
 function toUnit(value: unknown): AcademicUnit[] {

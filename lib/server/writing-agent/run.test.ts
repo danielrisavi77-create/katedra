@@ -249,6 +249,13 @@ describe('upute piscu', () => {
     expect(result.ok && result.value[1]?.venue).toBe('Gradski portal')
   })
 
+  it('poglavlje nosi urednike i nakladnika knjige, a naslov ne nosi redni broj poglavlja', () => {
+    const chapter = { naslov: '4. Otoci bez mostova', vrsta: 'chapter', autori: 'Anić, Ana', godina: '2019', objavljeno: 'Gradovi i otoci', urednici_knjige: 'Perić, Iva; Lang, Otto', nakladnik: 'Izmišljena naklada', mjesto: 'Split', stranice: '11-30' }
+    const result = submitSources([], { izvori: [chapter, { ...chapter, vrsta: 'article' }] }, { at: '2026-01-01', citation: brief.spec.citation })
+    expect(result.ok && result.value[0]).toMatchObject({ title: 'Otoci bez mostova', bookEditors: 'Perić, Iva; Lang, Otto', publisher: 'Izmišljena naklada', place: 'Split' })
+    expect(result.ok && result.value[1]).not.toHaveProperty('bookEditors')
+  })
+
   it('kad je izvora otvoreno dovoljno, pisac uz rezultat dobiva podsjetnik, i to ne uz svako čitanje', async () => {
     const target = readTarget(brief.spec)
     const reads = (from: number, count: number) => Array.from({ length: count }, (_, n) => call(`${from + n}`, { url: `https://a.hr/${from + n}` }))

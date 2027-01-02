@@ -8,6 +8,7 @@ import { citationKeyTag, numericFamily } from '../../manuscript/citation-keys'
 import { referenceText } from '../../manuscript/reference-format'
 import { WHOLE_PAPER_LIMITS } from '../../manuscript/whole-paper'
 import type { ManuscriptSourceV1 } from '../../manuscript/types'
+import { withoutChapterNumber } from '../sources/normalize'
 import type { PaperSpec } from '../writing-engine/paper-spec'
 
 const TYPES = ['article', 'book', 'chapter', 'conference', 'report', 'thesis', 'legal', 'dataset', 'other'] as const
@@ -38,7 +39,9 @@ export const SUBMIT_SOURCES_TOOL = {
             godina: field('Godina objave.'),
             naslov: field('Cijeli naslov točno kako stoji na djelu, zajedno s podnaslovom.'),
             objavljeno: field('Časopis, naslov knjige za poglavlje, nakladnik za knjigu, portal ili ustanova, a za propis glasilo s brojem ("Narodne novine 93/14").'),
-            mjesto: field('Mjesto izdavanja.'),
+            urednici_knjige: field('Za poglavlje: urednici knjige u kojoj stoji, "Prezime, Ime; Prezime, Ime".'),
+            nakladnik: field('Za poglavlje: nakladnik knjige u kojoj stoji.'),
+            mjesto: field('Mjesto izdavanja knjige, i one u kojoj poglavlje stoji.'),
             svezak: field('Svezak časopisa.'),
             broj_casopisa: field('Broj časopisa.'),
             stranice: field('Stranice članka ili poglavlja, npr. "15-32".'),
@@ -73,14 +76,15 @@ function toSource(raw: Record<string, unknown>, at: string, id?: string): Manusc
     const value = raw[key]
     return (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '').replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS)
   }
-  const title = text('naslov')
+  const chapter = raw.vrsta === 'chapter'
+  const title = chapter ? withoutChapterNumber(text('naslov')) : text('naslov')
   if (!title) return null
   const authors = normalizeAuthorList(text('autori')) ?? ''
   // Razmak u adresi prekida poveznicu u popisu literature.
   const address = /^https?:\/\//i.test(text('adresa')) ? text('adresa').replace(/ /g, '%20') : text('adresa')
   // Mrežna stranica koju je objavio sam autor (ustanova, portal) ne ponavlja njegovo ime kao mjesto objave.
   const venue = raw.vrsta === 'other' && text('objavljeno').toLowerCase() === text('autori').toLowerCase() ? '' : text('objavljeno')
-  const optional = Object.entries({ authors, year: text('godina'), urlOrDoi: address, venue, place: text('mjesto'), volume: text('svezak'), issue: text('broj_casopisa'), pages: text('stranice') })
+  const optional = Object.entries({ authors, year: text('godina'), urlOrDoi: address, venue, place: text('mjesto'), ...(chapter ? { bookEditors: normalizeAuthorList(text('urednici_knjige')) ?? '', publisher: text('nakladnik') } : {}), volume: text('svezak'), issue: text('broj_casopisa'), pages: text('stranice') })
     .filter(([, value]) => value)
   return {
     id: id ?? sourceId(title, authors, address),

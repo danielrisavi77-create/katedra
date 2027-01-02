@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { resolvePaperSpec } from '../writing-engine/paper-spec'
 import { crossrefByDois, EDITORS_NOTE, normalizeCrossrefItem } from './connectors/crossref'
 import { applyCrossrefRecord, settleSwappedNames } from './crossref-record'
-import { discoverSources } from './discover'
-import { baseCandidate, normalizeAuthor, registryPages, suspectAuthor } from './normalize'
+import { discoverSources, mergeCandidates } from './discover'
+import { baseCandidate, normalizeAuthor, registryPages, suspectAuthor, withoutChapterNumber } from './normalize'
 import { testClient } from './testing'
 import { candidateToManuscriptSource, type SourceAuthor, type SourceCandidate } from './types'
 
@@ -64,6 +64,23 @@ describe('autori prema izdavaču', () => {
     expect(names(c)).toHaveLength(2)
     // Negativna kontrola: autor koji nije među urednicima jest autor poglavlja.
     expect(applied(own({ type: 'chapter', authors: [person('Moen', 'Ola')] }), chapter).registryNote).toBeUndefined()
+  })
+
+  it('poglavlje zadržava urednike, nakladnika i mjesto knjige, a urednik smije biti i autor poglavlja', () => {
+    const chapter = record({ type: 'book-chapter', title: ['7. Gradovi i otoci'], author: [{ family: 'Lang', given: 'Otto' }], editor: [{ family: 'Lang', given: 'Otto' }, { family: 'Perić', given: 'Iva' }], publisher: 'Izmišljena naklada', 'publisher-location': 'Split' })
+    expect(chapter.title).toBe('Gradovi i otoci')
+    expect(chapter.editorsOnly).toBeUndefined()
+    expect(applied(own({ type: 'chapter', authors: [person('Lang', 'Otto')] }), chapter).registryNote).toBeUndefined()
+    expect(candidateToManuscriptSource(chapter)).toMatchObject({ bookEditors: 'Lang, Otto; Perić, Iva', publisher: 'Izmišljena naklada', place: 'Split' })
+    // Spajanje s drugim registrom ne gubi podatke, bez obzira na redoslijed.
+    const other = own({ type: 'chapter', authors: [person('Lang', 'Otto')] })
+    for (const merged of [mergeCandidates(other, chapter), mergeCandidates(chapter, other)]) expect(merged).toMatchObject({ publisher: 'Izmišljena naklada', place: 'Split', bookEditors: [{ family: 'Lang' }, { family: 'Perić' }] })
+  })
+
+  it('samo se redni broj poglavlja skida s naslova, a datum i stoljeće ostaju', () => {
+    expect(withoutChapterNumber('10. Otoci')).toBe('Otoci')
+    for (const title of ['10. travnja 1941.', '20. stoljeće na otoku', '1984. Roman i politika', '3D modeli']) expect(withoutChapterNumber(title)).toBe(title)
+    expect(own({ type: 'article', title: '10. Otoci' }).title).toBe('10. Otoci')
   })
 
   it('prezime i popis autora vrijede kako ih navodi izdavač, a bogatije ime ostaje', () => {

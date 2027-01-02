@@ -57,7 +57,8 @@ export function applyCrossrefRecord(c: SourceCandidate, record: SourceCandidate)
     c.year = year.year
     if (year.note) notes.add(year.note)
     if (year.year === record.year && !record.onlineYear) delete c.onlineYear
-    const editors = record.bookEditors ?? []
+    // Urednik smije biti i autor poglavlja: dvojba postoji samo kad zapis autora uopće ne navodi.
+    const editors = record.editorsOnly ? record.bookEditors ?? [] : []
     const words = new Set(editors.flatMap(nameWords))
     if (editors.length && c.authors.every((author) => nameWords(author).every((word) => words.has(word)))) {
       notes.add(`Crossref uz ovo poglavlje navodi samo urednike knjige (${editors.map(named).join(', ')}), a ne autora: provjeri tko je autor poglavlja.`)

@@ -70,6 +70,11 @@ describe('službena pravila FPZG-a', () => {
     const style = { style: 'fpzg' }
     expect(referenceText(src({ authors: 'Prpić, Ivan', year: '2001', title: 'Napomena o shvaćanju suverena', venue: 'Politička misao', volume: '38', issue: '1', pages: '5-11' }), style)).toBe('Prpić, Ivan (2001) Napomena o shvaćanju suverena. Politička misao 38(1): 5-11.')
     expect(referenceText(src({ type: 'chapter', venue: 'Hrvatska politika', pages: '101–131' }), style)).toContain('U: Hrvatska politika (str. 101-131).')
+    const full = src({ type: 'chapter', venue: 'Hrvatska politika', pages: '101–131', bookEditors: 'Perić, Iva; Lang, Otto', publisher: 'Izmišljena naklada', place: 'Split' })
+    expect(referenceText(full, style)).toBe('Horvat, Ivan (2016) Naslov rada. U: Perić, Iva i Lang, Otto (ur) Hrvatska politika (str. 101-131). Split: Izmišljena naklada.')
+    expect(referenceText({ ...full, place: undefined, bookEditors: undefined }, style)).toBe('Horvat, Ivan (2016) Naslov rada. U: Hrvatska politika (str. 101-131). Izmišljena naklada.')
+    expect(referenceText({ ...full, publisher: undefined }, style)).not.toContain('Split')
+    expect(referenceText(full, { style: 'apa' })).not.toContain('Perić')
     expect(referenceText(src({ type: 'thesis', venue: 'Diplomski rad, Fakultet političkih znanosti' }), style)).toBe('Horvat, Ivan (2016) Naslov rada (neobjavljen diplomski rad). Fakultet političkih znanosti.')
     expect(referenceText(src({ title: 'POVIJEST I POLITIKA' }), style)).toContain('POVIJEST I POLITIKA')
     expect(referenceText(src({ authors: 'Anić, Vladimir; Silić, Josip', type: 'book', venue: 'Školska knjiga', place: 'Zagreb' }), style)).toBe('Anić, Vladimir i Silić, Josip (2016) Naslov rada. Zagreb: Školska knjiga.')

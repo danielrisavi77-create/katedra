@@ -37,6 +37,7 @@ describe('literatura cijelog rada u rukopisu', () => {
   it('ispravak mijenja samo podatke djela; porijeklo i bilješka ostaju studentovi', () => {
     const [next] = withPaperSources([own], { sources: [found({ id: 'moj', title: 'Turizam', year: '2020', authors: 'Horvat, Anamarija', place: 'Zagreb' })] })
     expect(next).toEqual({ ...own, authors: 'Horvat, Anamarija', place: 'Zagreb', verified: false })
+    expect(withPaperSources([own], { sources: [found({ id: 'moj', title: 'Turizam', bookEditors: 'Perić, Iva', publisher: 'Naklada' })] })[0]).toMatchObject({ bookEditors: 'Perić, Iva', publisher: 'Naklada' })
   })
 
   it('ispravljena godina poništava presudu jer potpis za nju ne vrijedi', () => {

@@ -21,7 +21,7 @@ export interface WholePaperV1 {
 
 export const WHOLE_PAPER_LIMITS = { texts: 60, text: 400_000, sources: 150, field: 4_000, changes: 300, unchecked: 200 } as const
 const STATUSES: ReadonlySet<unknown> = new Set<WholePaperV1['status']>(['checked', 'unchecked', 'incomplete'])
-const SOURCE_FIELDS = ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage', 'volume', 'issue', 'pages', 'place', 'retrievedAt'] as const
+const SOURCE_FIELDS = ['authors', 'year', 'urlOrDoi', 'notes', 'venue', 'type', 'abstract', 'firstPage', 'volume', 'issue', 'pages', 'place', 'bookEditors', 'publisher', 'retrievedAt'] as const
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max
@@ -44,7 +44,7 @@ export function isWholePaper(value: unknown): value is WholePaperV1 {
 }
 
 /** Bibliografski podaci koje pisac smije ispraviti; porijeklo, sažetak, bilješke i studentova odluka ostaju njegovi. */
-const CORRECTED_FIELDS = ['authors', 'title', 'year', 'urlOrDoi', 'venue', 'type', 'volume', 'issue', 'pages', 'place'] as const
+const CORRECTED_FIELDS = ['authors', 'title', 'year', 'urlOrDoi', 'venue', 'type', 'volume', 'issue', 'pages', 'place', 'bookEditors', 'publisher'] as const
 
 function corrected(source: ManuscriptSourceV1, found: ManuscriptSourceV1): ManuscriptSourceV1 {
   const next: ManuscriptSourceV1 = { ...source, ...Object.fromEntries(CORRECTED_FIELDS.flatMap((field) => (found[field] ? [[field, found[field]]] : []))) }
