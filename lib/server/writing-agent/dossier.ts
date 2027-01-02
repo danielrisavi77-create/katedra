@@ -1,6 +1,6 @@
 import { cleanDoi } from '../sources/normalize'
 import { citedClaims, type CitedClaim } from '../../manuscript/citation-check'
-import type { SourceCandidate } from '../sources/types'
+import { authorLine, type SourceCandidate } from '../sources/types'
 import type { PaperSpec } from '../writing-engine/paper-spec'
 import { documentStart, findPassages, renderPassage, type SourceReader } from './read-source'
 import type { PassagePicker } from './passages'
@@ -35,6 +35,7 @@ const DOSSIER_MAX_CHARS = 260_000
 const registryLine = (record: SourceCandidate): string => [
   record.authors.map(({ family, given }) => [family, given].filter(Boolean).join(', ')).join('; '),
   record.title, record.year, record.venue,
+  record.bookEditors?.length ? `urednici knjige: ${authorLine(record.bookEditors)}` : '', record.publisher ? `nakladnik: ${record.publisher}` : '', record.place ? `mjesto: ${record.place}` : '',
   record.volume ? `sv. ${record.volume}` : '', record.issue ? `br. ${record.issue}` : '', record.pages ? `str. ${record.pages}` : '',
 ].filter(Boolean).join(' | ')
 

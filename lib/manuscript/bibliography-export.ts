@@ -24,6 +24,10 @@ const KINDS: Record<string, Kind> = {
 interface Fields {
   kind: Kind
   authors: Array<{ family: string; given: string }>
+  /** Urednici, nakladnik i mjesto knjige u kojoj poglavlje stoji; mjesto i kod knjige. */
+  editors: Array<{ family: string; given: string }>
+  publisher: string
+  place: string
   title: string
   year: string
   venue: string
@@ -48,6 +52,9 @@ function fields(source: ManuscriptSourceV1): Fields {
   return {
     kind: KINDS[source.type ?? ''] ?? MISC,
     authors: authorNames(source.authors),
+    editors: authorNames(source.bookEditors),
+    publisher: KINDS[source.type ?? '']?.venue[1] === 'PB' ? '' : one(source.publisher),
+    place: one(source.place),
     title: one(source.title),
     year: /\d{4}/.exec(source.year ?? '')?.[0] ?? '',
     venue: one(source.venue),
@@ -68,12 +75,15 @@ const tex = (value: string) => value.replace(/[\\~^&%$#_{}]/g, (char) => ESCAPES
 function bibtexEntry(source: ManuscriptSourceV1, key: string): string {
   const data = fields(source)
   // Naziv ustanove u vitičastim zagradama da ga BibTeX ne rastavi na ime i prezime.
-  const authors = data.authors.map((author) => (author.given ? `${tex(author.family)}, ${tex(author.given)}` : author.family.includes(' ') ? `{${tex(author.family)}}` : tex(author.family)))
+  const people = (list: Fields['authors']) => list.map((author) => (author.given ? `${tex(author.family)}, ${tex(author.given)}` : author.family.includes(' ') ? `{${tex(author.family)}}` : tex(author.family))).join(' and ')
   const rows: Array<[string, string]> = [
-    ['author', authors.join(' and ')],
+    ['author', people(data.authors)],
     ['title', data.title ? `{${tex(data.title)}}` : ''],
     ['year', data.year],
     [data.kind.venue[0], tex(data.venue)],
+    ['editor', people(data.editors)],
+    ['publisher', tex(data.publisher)],
+    ['address', tex(data.place)],
     ['volume', tex(data.volume)],
     ['number', tex(data.issue)],
     // Sama prva stranica u `pages` bi značila rad od jedne stranice, pa se upisuje samo upisani zapis.
@@ -95,6 +105,9 @@ function risEntry(source: ManuscriptSourceV1): string {
     ['TI', data.title],
     ['PY', data.year],
     [data.kind.venue[1], data.venue],
+    ...data.editors.map((editor): [string, string] => ['A2', editor.given ? `${editor.family}, ${editor.given}` : editor.family]),
+    ['PB', data.publisher],
+    ['CY', data.place],
     ['VL', data.volume],
     ['IS', data.issue],
     ['SP', data.start],

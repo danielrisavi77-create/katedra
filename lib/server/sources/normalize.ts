@@ -242,11 +242,14 @@ export function makeId(doi: string | null, provider: ProviderId, nativeId: strin
   return doi ? `doi:${doi}` : `${provider}:${nativeId}`
 }
 
+/** Redni broj poglavlja ispred naslova ("10. Otoci i mostovi") nije dio naslova; "10. travnja" i "20. stoljeće" jesu. */
+export const withoutChapterNumber = (title: string): string => title.replace(/^\s*\d{1,2}\.\s+(?=\p{Lu})/u, '')
+
 export function baseCandidate(provider: ProviderId, nativeId: string, now: Date, fields: Partial<SourceCandidate> & { title: string }): SourceCandidate {
   const doi = fields.doi ?? null
   return {
     id: makeId(doi, provider, nativeId),
-    title: fields.title.replace(/\s+/g, ' ').trim(),
+    title: (fields.type === 'chapter' ? withoutChapterNumber(fields.title) : fields.title).replace(/\s+/g, ' ').trim(),
     authors: (fields.authors ?? []).map(normalizeAuthor).filter((author) => author.family),
     year: fields.year ?? null,
     ...(fields.onlineYear ? { onlineYear: true } : {}),
@@ -263,6 +266,7 @@ export function baseCandidate(provider: ProviderId, nativeId: string, now: Date,
     ...(fields.issue ? { issue: fields.issue } : {}),
     ...(fields.pages ? { pages: fields.pages } : {}),
     ...(fields.place ? { place: fields.place } : {}),
+    ...(fields.publisher ? { publisher: fields.publisher } : {}),
     language: languageOf(fields.language, [fields.url, fields.oaPdfUrl]),
     citedBy: fields.citedBy ?? null,
     provider: [provider],

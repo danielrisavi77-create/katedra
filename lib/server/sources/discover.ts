@@ -272,6 +272,9 @@ export function mergeCandidates(a: SourceCandidate, b: SourceCandidate): SourceC
     year: a.year ?? b.year,
     ...mergedPlace(a, b),
     ...(a.place || b.place ? { place: a.place ?? b.place } : {}),
+    ...(a.publisher || b.publisher ? { publisher: a.publisher ?? b.publisher } : {}),
+    ...(a.bookEditors || b.bookEditors ? { bookEditors: a.bookEditors ?? b.bookEditors } : {}),
+    ...(a.editorsOnly || b.editorsOnly ? { editorsOnly: true } : {}),
     url: a.url ?? b.url,
     oaPdfUrl: a.oaPdfUrl ?? b.oaPdfUrl,
     ...(a.webPageUrl || b.webPageUrl ? { webPageUrl: a.webPageUrl ?? b.webPageUrl } : {}),
@@ -902,9 +905,9 @@ export async function gatherPool(opts: DiscoverOptions): Promise<DiscoverPool> {
   }
   await confirmBookAuthors(ranked, http, env, now, isLate)
   for (const c of ranked) {
-    if (c.bookEditors) applyCrossrefRecord(c, c)
+    if (c.editorsOnly) applyCrossrefRecord(c, c)
     // Podloga provjere, ne podatak za studenta.
-    delete c.bookEditors
+    delete c.editorsOnly
     delete c.onlineYear
   }
   settleSwappedNames(ranked)
@@ -949,7 +952,10 @@ async function completeFromCrossref(ranked: RankedSource[], http: HttpClient, en
         if (!c.provider.includes('crossref')) c.provider = [...c.provider, 'crossref']
         Object.assign(c, mergedPlace(c, record))
         if (!c.place && record.place) c.place = record.place
+        if (!c.publisher && record.publisher) c.publisher = record.publisher
+        if (!c.bookEditors && record.bookEditors) c.bookEditors = record.bookEditors
         if (!chapterAuthor(c) || record.registryNote === EDITORS_NOTE) applyCrossrefRecord(c, record)
+        delete c.editorsOnly
       }
     } catch { left += open /* Crossref nedostupan: polja ostaju prazna */ }
   }

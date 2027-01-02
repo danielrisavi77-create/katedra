@@ -211,7 +211,16 @@ export function referenceSegments(source: ManuscriptSourceV1, options: Reference
     else push(endStop(title))
   }
   /** Poglavlje: "U: *Naslov knjige* (str. 71–96)." */
-  const chapterPart = (lead: string): void => { push(` ${lead} `); push(venue.replace(/\.$/, ''), true); push(`${pages ? ` (${words.pages}${pages})` : ''}.`) }
+  const chapterPart = (lead: string): void => {
+    push(` ${lead} `)
+    // FPZG: "U: Prezime, Ime (ur) *Knjiga* (str. 101-131). Mjesto: Nakladnik."; nepoznato se izostavlja, a samo mjesto bez nakladnika ne stoji.
+    const editors = fpzg ? fpzgAuthors(authorNames(source.bookEditors), true, words) : ''
+    if (editors) push(`${editors} `)
+    push(venue.replace(/\.$/, ''), true)
+    push(`${pages ? ` (${words.pages}${pages})` : ''}.`)
+    const publisher = fpzg ? source.publisher?.trim() ?? '' : ''
+    if (publisher) push(` ${source.place?.trim() ? `${source.place.trim()}: ` : ''}${endStop(publisher)}`)
+  }
   const venuePart = (sep = ' '): void => {
     if (!venue) return
     if (chapter) { chapterPart(words.in); return }

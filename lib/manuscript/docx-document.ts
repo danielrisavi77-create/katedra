@@ -29,6 +29,7 @@ import {
   WidthType,
 } from 'docx'
 
+import { titlePageProgram } from './academic-catalog'
 import { sectionRole, normalizeSectionTitle } from '../academic/section-roles'
 import { partKeys, type CaptionPosition, type DocumentFormat, type PageNumberScheme, type PartKey, type TocPlacement } from '../academic/document-format'
 import { withCitedReferences } from './reference-list'
@@ -361,7 +362,8 @@ function titlePageChildren(model: ManuscriptExportModel, info: TitlePageInfo, wo
   if (info.unitName && !sameUnit) out.push(line(info.unitName, { ...standard(base + 2), caps: true }))
   // Retci koje profil traži, a nisu sveučilište ni sastavnica (npr. Studijski centar socijalnog rada).
   for (const extra of page.extraLines) out.push(line(extra, { ...standard(base + 2), caps: true }))
-  if (info.program) out.push(line(info.program, social ? standard(base) : {}))
+  const program = titlePageProgram(info.program)
+  if (program) out.push(line(program, social ? standard(base) : {}))
   out.push(line(info.author || '', { ...standard(base + 2), before: 2400 }))
   out.push(line(model.title, { size: social ? 16 : Math.max(base + 6, 16), bold: true, caps: social, before: 1200 }))
   out.push(line(stringsOf(format).workType[workType], { ...standard(base + 2), caps: true, before: 480 }))

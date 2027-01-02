@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, listProfilesForUnit, resolveUniqueAcademicUnit, unitRuleStatus } from './academic-catalog'
+import { createAcademicCatalog, displayAcademicProfile, findAcademicUnits, findProfilesForUnit, listProfilesForUnit, resolveUniqueAcademicUnit, titlePageProgram, unitRuleStatus } from './academic-catalog'
 
 const pack = {
   units: [
@@ -101,5 +101,23 @@ describe('puni službeni naziv fakulteta (stvarni paket)', () => {
       expect(resolveUniqueAcademicUnit(real, query), query).toBeNull()
     }
     expect(findAcademicUnits(real, 'Pravni fakultet Sveučilišta u Mostaru')).toEqual([])
+  })
+})
+
+describe('redak sa studijem na naslovnici', () => {
+  it('oznaka profila daje samo studij, a oznaka bez studija ne daje redak', () => {
+    expect(titlePageProgram('FPZG · prijediplomska Politologija · završni rad')).toBe('Politologija')
+    expect(titlePageProgram('FPZG · prijediplomsko novinarstvo · završni rad · audiovizualni')).toBe('Novinarstvo')
+    for (const label of ['FPZG · opći akademski rad', 'FOI, diplomski rad', 'FFZG · doktorska disertacija', '', undefined]) expect(titlePageProgram(label)).toBe('')
+  })
+
+  it('negativna kontrola: što je student sam upisao ostaje kako je napisano', () => {
+    for (const own of ['Politologija', 'Politologija · Novinarstvo', 'Novinarstvo, izvanredni studij', 'Diplomski studij politologije']) expect(titlePageProgram(own)).toBe(own)
+  })
+
+  it('nijedna oznaka iz paketa ne ostavlja na naslovnici kraticu fakulteta ni vrstu rada', () => {
+    const real = JSON.parse(readFileSync('public/katedra-pack.json', 'utf8')) as { profiles: Array<{ label: string }> }
+    const lines = real.profiles.map((profile) => [profile.label, titlePageProgram(profile.label)])
+    expect(lines.filter(([label, line]) => line && (line === label || /(završni|diplomski|seminarski|akademski) rad/i.test(line)))).toEqual([])
   })
 })

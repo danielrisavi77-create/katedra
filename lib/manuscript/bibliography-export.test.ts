@@ -27,6 +27,16 @@ describe('izvoz izvora', () => {
     expect(toRis([bare])).toBe('TY  - GEN\r\nTI  - Bilješke\r\nER  - \r\n')
   })
 
+  it('poglavlje nosi urednike, nakladnika i mjesto knjige, a knjiga nakladnika samo jednom', () => {
+    const chapter: ManuscriptSourceV1 = { id: 'c', title: 'Otoci', type: 'chapter', venue: 'Gradovi', bookEditors: 'Perić, Iva; Lang, Otto', publisher: 'Izmišljena naklada', place: 'Split', verified: false }
+    const bib = toBibtex([chapter])
+    for (const line of ['booktitle = {Gradovi}', 'editor = {Perić, Iva and Lang, Otto}', 'publisher = {Izmišljena naklada}', 'address = {Split}']) expect(bib).toContain(line)
+    const ris = toRis([chapter])
+    for (const line of ['A2  - Perić, Iva', 'A2  - Lang, Otto', 'PB  - Izmišljena naklada', 'CY  - Split']) expect(ris).toContain(line)
+    const book = toRis([{ ...chapter, type: 'book', venue: 'Izmišljena naklada', bookEditors: undefined }])
+    expect(book.match(/PB {2}-/g)).toHaveLength(1)
+  })
+
   it('mrežni izvor dobiva adresu i datum pristupa, a ključevi se ne ponavljaju', () => {
     const web: ManuscriptSourceV1 = { id: 'w', title: 'Stranica', urlOrDoi: 'https://example.hr/a', retrievedAt: '2026-12-01T10:00:00Z', firstPage: '7', verified: true }
     expect(toBibtex([web])).toContain('urldate = {2026-12-01}')
